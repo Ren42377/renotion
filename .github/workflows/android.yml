@@ -47,17 +47,18 @@ jobs:
           submodules: recursive
 
       - name: Select JDK 21 and install the Android toolchain
+        id: toolchain
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-          if ! command -v ninja; then
-            sudo apt-get update -qq
-            sudo apt-get install -y ninja-build
-          fi
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ninja-build ccache
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
+          # Tree IDs include the pinned submodule revisions without scanning the checkout.
+          echo "native=$(git rev-parse HEAD:shared/cpp HEAD:third_party HEAD:android/build.gradle.kts | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
@@ -85,10 +86,25 @@ jobs:
           key: ${{ steps.skia.outputs.cache-primary-key }}
           path: *skia_paths
 
+      - name: Reuse C and C++ compilation results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-arm64-ndk30-${{ env.VARIANT }}-${{ steps.toolchain.outputs.native }}
+          restore-keys: ccache-arm64-ndk30-${{ env.VARIANT }}-
+
       - name: Build and check unsigned APK
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_DIR: ${{ runner.temp }}/ccache
+          CCACHE_MAXSIZE: 1G
+          CCACHE_COMPILERCHECK: content
         run: |
-          ./gradlew ":app:assembleFoss${VARIANT^}" --no-daemon --max-workers=2 \
+          ccache --zero-stats
+          ./gradlew ":app:assembleFoss${VARIANT^}" --no-daemon --build-cache --max-workers=2 \
             -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+          ccache --show-stats
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
           if [[ "$VARIANT" == release ]]; then
             python3 tools/apk_check.py --unsigned "$RUNNER_TEMP/unsigned.apk"
@@ -139,7 +155,12 @@ jobs:
             --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
             --v4-signing-enabled false --out "$apk" unsigned.apk
           "$signer" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/certs"
-          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/certs"
+          # apksigner uses different signer labels for each signature scheme.
+          actual=$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs" | sort -u)
+          if [[ "$actual" != "$CERT_SHA256" ]]; then
+            echo "::error::Unexpected signing certificate"
+            exit 1
+          fi
           sha256sum "$apk"
 
       - name: Publish signed APK to GitHub Releases
