@@ -21,6 +21,7 @@ const tools = [
   tool('ren_call', 'Invoke one discovered Ren Motion action. Use string IDs. Supply projectId and revision from status to detect manual edits.', {
     action: string, args: { type: 'object', additionalProperties: true }
   }, ['action']),
+  tool('ren_screen', 'Capture the focused Ren Motion window. Use ui.gesture with its one-use screenId and snapshot pixels when no direct action is available.'),
   tool('ren_preview', 'Get a PNG of the paused canvas. Optionally render a specific time in milliseconds.', { atMs: { type: 'integer', minimum: 0 } }),
   tool('ren_import', 'Transfer a file from one configured asset folder. Media is inserted at the playhead. Project imports require Home.', {
     path: string, kind: { type: 'string', enum: ['media','effect','project','tool','font','brush'] }
@@ -109,7 +110,7 @@ async function transfer({ path: filename, kind = 'media' }, signal) {
 async function call(name, args, signal) {
   const value = name === 'ren_import' ? await transfer(args, signal)
     : name === 'ren_call' ? await rpc(args.action, args.args, signal)
-    : await rpc(({ ren_status:'status', ren_actions:'list', ren_preview:'preview', ren_pair:'pair' })[name], args, signal)
+    : await rpc(({ ren_status:'status', ren_actions:'list', ren_preview:'preview', ren_screen:'screen', ren_pair:'pair' })[name], args, signal)
   if (name === 'ren_status') value.assetFolders = roots
   const { png, ...meta } = value
   const content = [text(meta)]

@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { spawn, execFileSync } from 'node:child_process'
+import { createServer } from 'node:tls'
+import { createHash } from 'node:crypto'
+import { mkdtemp, mkdir, rm, writeFile, stat, readFile, symlink } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+
+test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries', { timeout: 30000 }, async t => {
+  const home = await mkdtemp(join(tmpdir(), 'ren-test-'))
+  const root = join(home, 'assets')
+  await mkdir(root)
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const makeCert = () => execFileSync('openssl', ['req','-x509','-newkey','ec','-pkeyopt','ec_paramgen_curve:P-256',
+    '-keyout','key.pem','-out','cert.pem','-nodes','-days','1','-subj','/CN=localhost'], { cwd: home, stdio:'ignore' })
+  makeCert()
+  const requests = []
+  const server = createServer({
+    cert: await readFile(join(home,'cert.pem')), key: await readFile(join(home,'key.pem')), minVersion:'TLSv1.3'
+  }, socket => {
+    let bytes = Buffer.alloc(0)
+    socket.on('data', part => {
+      bytes = Buffer.concat([bytes, part])
+      if (bytes.length < 4 || bytes.length < 4 + bytes.readUInt32BE()) return
+      const req = JSON.parse(bytes.subarray(4).toString())
+      requests.push(req)
+      const response = ({
+        pair: { pending:true }, status: { screen:'home' }, list:{ actions:{ 'project.create':'title' } },
+        preview: { png:'ZmFrZQ==', atMs:50 }, 'upload.begin':{ id:'f' },
+        'upload.chunk':{ ok:true }, 'upload.finish':{ added:['123456789123456789'] }
+      })[req.action] ?? { error:'Unknown action' }
+      const body = Buffer.from(JSON.stringify(response))
+      const header = Buffer.alloc(4)
+      header.writeUInt32BE(body.length)
+      socket.write(header.subarray(0, 2))
+      socket.end(Buffer.concat([header.subarray(2), body]))
+    })
+  })
+  server.listen(39581, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const child = spawn(process.execPath, ['tools/ren-motion-mcp.mjs', root], { env:{ ...process.env, HOME:home }, stdio:['pipe','pipe','inherit'] })
+  t.after(() => child.kill())
+  const lines = createInterface({ input:child.stdout })[Symbol.asyncIterator]()
+  let id = 0
+  async function send(method, params = {}) {
+    child.stdin.write(JSON.stringify({ jsonrpc:'2.0', id:++id, method, params }) + '\n')
+    const response = JSON.parse((await lines.next()).value)
+    assert.equal(response.id, id)
+    return response
+  }
+  const call = async (name, args = {}) => (await send('tools/call', { name, arguments:args })).result
+  assert.equal((await send('initialize', { protocolVersion:'2025-06-18' })).result.protocolVersion, '2025-06-18')
+  assert.equal((await send('tools/list')).result.tools.length, 7)
+  assert.equal((await call('ren_status')).isError, true)
+  const pair = JSON.parse((await call('ren_pair')).content[0].text)
+  const cert = execFileSync('openssl', ['x509','-in','cert.pem','-outform','DER'], { cwd:home })
+  assert.equal(pair.verifyInApp, createHash('sha256').update(cert).update(requests[0].token).digest('hex').slice(0,10))
+  const file = join(home,'.local/share/ren-motion-mcp/pair.json')
+  assert.equal((await stat(file)).mode & 0o777, 0o600)
+  assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen, 'home')
+  assert.equal(requests[1].token, requests[0].token)
+  assert.equal((await call('ren_preview', { atMs:50 })).content[1].type, 'image')
+  assert.equal((await call('ren_call', { action:'unknown' })).isError, true)
+  assert.ok((await send('tools/call', { name:'ren_call', arguments:{ action:'pair' } })).error)
+  await symlink(file, join(root, 'escape'))
+  const before = requests.length
+  assert.equal((await call('ren_import', { path:join(root,'escape') })).isError, true)
+  assert.equal(requests.length, before)
+  const media = join(root,'movie.webm')
+  const bytes = Buffer.alloc(800000, 123)
+  await writeFile(media, bytes)
+  const upload = await call('ren_import', { path:media })
+  assert.equal(JSON.parse(upload.content[0].text).added[0], '123456789123456789')
+  const chunks = requests.filter(req => req.action === 'upload.chunk')
+  assert.deepEqual(chunks.map(req => req.args.offset), [0, 768*1024])
+  assert.ok(Buffer.concat(chunks.map(req => Buffer.from(req.args.data,'base64'))).equals(bytes))
+  const count = requests.length
+  makeCert()
+  server.setSecureContext({ key:await readFile(join(home, 'key.pem')), cert:await readFile(join(home, 'cert.pem')) })
+  assert.equal((await call('ren_status')).isError, true)
+  assert.equal(requests.length, count, 'credentials must not be sent when the certificate changes')
+})

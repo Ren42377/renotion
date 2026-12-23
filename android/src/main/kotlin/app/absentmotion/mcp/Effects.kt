@@ -2,6 +2,7 @@ package app.absentmotion.mcp
 
 import app.absentmotion.effects.*
 import app.absentmotion.model.*
+import app.absentmotion.i18n.LanguagePacks
 import app.absentmotion.ui.editor.effects.blockedCategory
 import app.absentmotion.ui.editor.effects.usable
 import org.json.JSONArray
@@ -57,6 +58,27 @@ internal fun Commands.effectActions() {
         json("total" to list.size, "effects" to list.drop(a.optInt("offset", 0)).take(a.optInt("limit", 80).coerceIn(1, 500)).map { d ->
             json("id" to d.id, "name" to d.name, "category" to d.category, "plugin" to d.isAdded, "available" to d.available)
         })
+    }
+    action("help.list", "Topics from the app's own help library") {
+        disk { app.assets.list("help").orEmpty().filter { it.endsWith(".html") }.map { it.removeSuffix(".html") } }
+    }
+    action("help.read", "topic from help.list or effectId. Optional language id (default) or en, offset for long pages") { a ->
+        val topic = if (a.has("effectId")) {
+            val def = find(a)
+            require(!def.isAdded && def.page.matches(Regex("[a-zA-Z0-9_.-]+"))) { "Use effect.describe for plugins" }
+            "effects/" + def.page
+        } else a.getString("topic").also { require(it.matches(Regex("[a-zA-Z0-9-]+"))) }
+        val tag = a.optString("language", "id").also { require(it == "id" || it == "en") }
+        disk {
+            LanguagePacks.prepare(app, tag)
+            val page = "help/" + (if (tag == "id") "id/" else "") + topic + ".html"
+            val html = runCatching { LanguagePacks.open(app, tag, page) }
+                .getOrElse { app.assets.open("help/$topic.html") }.bufferedReader().use { it.readText() }
+            val main = html.substringAfter("<main").substringAfter(">").substringBefore("</main>")
+                .replace(Regex("(?is)<(script|style|svg)\\b.*?</\\1>"), "")
+            val text = android.text.Html.fromHtml(main, android.text.Html.FROM_HTML_MODE_COMPACT).toString()
+            json("topic" to topic, "length" to text.length, "content" to text.drop(a.optInt("offset", 0)).take(10000))
+        }
     }
     action("effect.describe", "effectId. Read current schema, bounds, options and presets") { find(it).details() }
     action("effect.get", "Layer id and index in layer effects. Read values and dynamic bounds at playhead") { a ->

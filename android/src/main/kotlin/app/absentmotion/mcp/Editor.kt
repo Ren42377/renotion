@@ -5,6 +5,7 @@ import app.absentmotion.desk.DeskShortcuts
 import app.absentmotion.desk.Shortcut
 import app.absentmotion.editor.*
 import app.absentmotion.model.*
+import app.absentmotion.ui.editor.publicKind
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.roundToInt
@@ -17,7 +18,7 @@ internal fun EditorState.target(a: JSONObject, writable: Boolean = true): Layer 
 }
 
 private fun Layer.summary() = json(
-    "id" to id.toString(), "kind" to kind, "label" to label, "shape" to shape, "parent" to node["parent"],
+    "id" to id.toString(), "kind" to kind, "mediaType" to publicKind(), "label" to label, "shape" to shape, "parent" to node["parent"],
     "startMs" to startTime, "endMs" to endTime, "hidden" to hidden, "lock" to node["lock"],
     "location" to location.toList(), "pivot" to pivot.toList(), "scale" to scale.toList(), "rotation" to rotation,
     "opacity" to opacity, "skew" to skew.toList(), "tilt" to tilt.toList(), "color" to formatColor(fillColor),
@@ -30,7 +31,7 @@ internal fun JSONObject.vector(key: String, size: Int): FloatArray {
     return FloatArray(size) { v.getDouble(it).toFloat().also { n -> require(n in -1000000f..1000000f) } }
 }
 
-private fun Layer.patch(a: JSONObject): Layer {
+internal fun Layer.patch(a: JSONObject): Layer {
     var l = this
     if (a.has("startMs") || a.has("endMs")) {
         check(!timingLocked)
@@ -148,6 +149,7 @@ internal fun Commands.editorActions() {
             a.optBoolean("all") -> s.selectAll()
             ids.size == 1 -> s.switchLayer(ids.single())
             ids.isNotEmpty() -> { MultiSelect.ids = ids.toSet(); MultiSelect.active = true }
+            else -> Unit
         }
     }
     action("layer.parent", "Parent selected layer to parentId or null") { a ->
@@ -192,7 +194,9 @@ internal fun Commands.editorActions() {
     action("audio.extract", "Extract audio from selected video") { editor().extractAudio() }
     action("video.speed", "Set selected clip speed multiplier, value 0.1..10") { a ->
         val s = editor()
-        s.setVideoSpeed(a.number("value", 0.1f..10f), checkNotNull(s.selected))
+        val selected = checkNotNull(s.selected)
+        require(!selected.timingLocked && !selected.remapped)
+        s.oneStep { s.setVideoSpeed(a.number("value", 0.1f..10f), selected) }
     }
     action("preview", "Paused scene PNG at optional atMs") { a ->
         val s = editor()

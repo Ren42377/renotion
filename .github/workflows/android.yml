@@ -46,6 +46,10 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
+      - name: Check the local MCP connector against a temporary TLS endpoint
+        if: env.VARIANT == 'debug'
+        run: node --test tools/ren-motion-mcp.test.mjs
+
       - name: Select JDK 21 and install the Android toolchain
         id: toolchain
         run: |
@@ -107,7 +111,7 @@ jobs:
           if [[ "$VARIANT" == debug ]]; then
             mkdir -p testdata
             ./gradlew :app:testFossDebugUnitTest --no-daemon --build-cache --max-workers=2 \
-              --tests '*AlphaImportTest' --tests '*TransparentExportTest' \
+              --tests '*AlphaImportTest' --tests '*TransparentExportTest' --tests '*McpTest' \
               -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
           fi
           ccache --show-stats

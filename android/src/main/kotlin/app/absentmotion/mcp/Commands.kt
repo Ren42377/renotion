@@ -32,11 +32,15 @@ internal class Commands(val app: MainActivity) {
     private var counter = 0L
     private var root: Any? = null
     private var focus = emptyList<Long>()
+    private var selected: Long? = null
+    private var selectionVersion = 0L
+    private var frame: Int? = null
     private var catalog: Any? = null
     private var catalogCounter = 0L
     var export: ((String, JSONObject) -> JSONObject)? = null
     var home: ((JSONObject) -> JSONObject)? = null
     val uploads = Uploads(app)
+    val screen = Screen(this)
     val visible get() = app.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
 
     fun foreground() = check(visible) { "needs_foreground" }
@@ -56,11 +60,13 @@ internal class Commands(val app: MainActivity) {
     }
 
     init {
+        screenActions()
         projectActions()
         editorActions()
+        styleActions()
         effectActions()
         fileActions()
-        action("home.navigate", "Optional page, tab, settings (boolean). Return to Home with project.close first.") {
+        action("home.navigate", "Home only. page 0 projects, 1 templates, 2 tools, 3 community. tab 0 projects, 1 elements, 2 presets. settings boolean.") {
             atHome()
             checkNotNull(home) { "Home not ready" }(it)
         }
@@ -83,6 +89,7 @@ internal class Commands(val app: MainActivity) {
     }
 
     fun clear() {
+        screen.clear()
         uploads.clear()
         root = null
         catalog = null
@@ -92,7 +99,10 @@ internal class Commands(val app: MainActivity) {
         val s = app.editor
         val node = s?.project?.node
         val path = s?.groupPath.orEmpty()
-        if (root !== node || focus != path) {
+        if (root !== node || focus != path || s?.selectedId != selected || MultiSelect.revision != selectionVersion || frame != s?.frame) {
+            selected = s?.selectedId
+            selectionVersion = MultiSelect.revision
+            frame = s?.frame
             root = node
             focus = path
             counter++
@@ -136,7 +146,7 @@ internal class Commands(val app: MainActivity) {
         if (args.has("catalogRevision")) check(catalogRevision == args.getString("catalogRevision")) { "Catalog changed. Refresh effects and tools." }
         val handler = handlers[action] ?: error("Unknown action. Use ren_actions.")
         val result = handler(args)
-        if (action.startsWith("upload.") || action == "preview") return result as JSONObject
+        if (action.startsWith("upload.") || action == "preview" || action == "screen") return result as JSONObject
         return json("result" to (if (result is Unit) true else result), "state" to status())
     }
 }
