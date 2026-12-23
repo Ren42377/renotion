@@ -1,0 +1,68 @@
+name: Initialize Android sources and signing
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/bootstrap.yml]
+
+permissions: {}
+
+jobs:
+  key:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Seal the signing material to this repository's Actions public key
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          trap 'rm -f ren-motion.p12' EXIT
+          if ! /usr/bin/python3 -c 'import nacl.public'; then
+            sudo apt-get update -qq
+            sudo apt-get install -y python3-nacl
+          fi
+          export PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -storetype PKCS12 -keystore ren-motion.p12 -alias ren-motion \
+            -storepass:env PASSWORD -keypass:env PASSWORD -keyalg RSA -keysize 4096 \
+            -sigalg SHA256withRSA -validity 15000 -dname 'CN=Ren Motion'
+          keytool -exportcert -keystore ren-motion.p12 -alias ren-motion -storepass:env PASSWORD | sha256sum
+          /usr/bin/python3 - <<'PY'
+          from base64 import b64encode, b64decode
+          from pathlib import Path
+          from nacl.public import PublicKey, SealedBox
+          import os
+          box = SealedBox(PublicKey(b64decode("op6MP/61u86aPgHNgjQ3NPzVDCIxzFp3omONU6hArBc=")))
+          for name, value in (
+              ("ANDROID_KEYSTORE_BASE64", b64encode(Path("ren-motion.p12").read_bytes())),
+              ("ANDROID_KEYSTORE_PASSWORD", os.environ["PASSWORD"].encode()),
+          ):
+              print("SEALED_" + name + "=" + b64encode(box.encrypt(value)).decode())
+          PY
+
+  import:
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Import the Android source tree and retain the original license and attribution
+        env:
+          REV: 50f3bc2891d17558e65302ba3047d06d3c3c5c92
+        run: |
+          git remote add upstream https://github.com/Comett1225/AbsentMotion.git
+          git fetch --depth=1 --no-tags --filter=blob:none upstream "$REV"
+          git restore --source="$REV" --staged --worktree -- \
+            .gitattributes .gitignore .gitmodules LICENSE NOTICE \
+            android shared third_party gradle gradlew gradlew.bat \
+            build.gradle.kts settings.gradle.kts gradle.properties version.properties \
+            tools/build_gn.sh tools/build_skia.sh tools/skia_sync.py tools/skia-args.gn \
+            tools/skia-patches tools/api_floor.py tools/apk_check.py \
+            ':(exclude,icase)**/README*'
+          git config -f .gitmodules submodule.third_party/FFamp.url https://github.com/Comett1225/FFamp.git
+          sed -i '/^site\//d' .gitattributes
+          printf '\n*.sh text eol=lf\ngradlew text eol=lf\n' >> .gitattributes
+          git add .gitmodules .gitattributes
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --quiet -m "Import Android sources from Comett1225/AbsentMotion 5.7.1" -m "Upstream: https://github.com/Comett1225/AbsentMotion/commit/$REV"
+          git push origin HEAD:main
