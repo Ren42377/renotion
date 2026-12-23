@@ -62,6 +62,10 @@ android {
     // GitHub Actions signs both APKs on a separate runner after Gradle finishes.
     buildTypes {
         debug {
+            if (!testCopy && !testerBuild) {
+                applicationIdSuffix = ".mcp"
+                manifestPlaceholders["appLabel"] = "Ren Motion MCP"
+            }
             signingConfig = null
             buildConfigField("boolean", "TOOL_VERIFY_OFF", (toolVerificationOff || testerBuild).toString())
         }

@@ -44,6 +44,7 @@ internal object FfampNative {
     external fun csd(handle: Long, track: Int): Array<ByteArray>
     external fun table(handle: Long, track: Int, pts: LongArray, sizes: IntArray, syncs: BooleanArray)
     external fun read(handle: Long, track: Int, index: Int, buffer: ByteBuffer, offset: Int): Int
+    external fun readAlpha(handle: Long, track: Int, index: Int, buffer: ByteBuffer): Int
     external fun videoOpen(handle: Long, track: Int): Long
     external fun videoName(video: Long): String
     external fun videoFeed(video: Long, index: Int): Int
@@ -65,6 +66,14 @@ internal object FfampNative {
     external fun pictureRelease(picture: Long)
 }
 
+// FFamp uses a private MIME for ProRes even though its Android software decoder
+// supports all six variants. Keep unknown private tracks out of the demuxer.
+internal fun videoMime(raw: String): String = when (raw) {
+    "video/x-ffamp-ap4h", "video/x-ffamp-ap4x", "video/x-ffamp-apch",
+    "video/x-ffamp-apcn", "video/x-ffamp-apcs", "video/x-ffamp-apco" -> "video/prores"
+    else -> raw
+}
+
 internal class FfampSource private constructor(private val descriptor: ParcelFileDescriptor?, val handle: Long) : Closeable {
     val tracks: Int = FfampNative.tracks(handle)
 
@@ -75,7 +84,7 @@ internal class FfampSource private constructor(private val descriptor: ParcelFil
     fun format(track: Int): MediaFormat {
         val v = info(track)
         return MediaFormat().apply {
-            setString(MediaFormat.KEY_MIME, FfampNative.mime(handle, track))
+            setString(MediaFormat.KEY_MIME, videoMime(FfampNative.mime(handle, track)))
             if (v[6] > 0) setLong(MediaFormat.KEY_DURATION, v[6])
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, (v[8] + v[8] / 4 + 4096).toInt())
             if (v[0] == 1L) {
@@ -417,7 +426,14 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
         fun openIfNeeded(context: Context, uri: String, rescue: Boolean = false): DesktopFrameInput? {
             val source = runCatching { FfampSource.open(context, uri) }.getOrNull() ?: return null
             val track = source.first(1)
-            val video = if (track >= 0 && (rescue || source.info(track)[15] == MPEG4_PART2 || !source.systemDecodes(track))) FfampNative.videoOpen(source.handle, track) else 0L
+            val video = try {
+                if (track < 0) { source.close(); return null }
+                val info = source.info(track)
+                val mime = videoMime(FfampNative.mime(source.handle, track))
+                if (mime == MediaFormat.MIMETYPE_VIDEO_VP9 && info[14] != 0L) return AlphaVp9(source, track)
+                if (rescue || mime == "video/prores" || info[15] == MPEG4_PART2 || !source.systemDecodes(track))
+                    FfampNative.videoOpen(source.handle, track) else 0L
+            } catch (t: Throwable) { source.close(); throw t }
             if (video == 0L) { source.close(); return null }
             return try { FfampSoftFrames(context, uri, source, track, video) } catch (e: Exception) {
                 FfampNative.videoClose(video)

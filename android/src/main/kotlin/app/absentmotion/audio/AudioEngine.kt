@@ -18,7 +18,7 @@ import app.absentmotion.export.ExportAudio
 import app.absentmotion.model.Scene
 import kotlin.math.max
 
-class AudioEngine(context: Context) {
+class AudioEngine(context: Context, publishMix: Boolean = true) {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var clips: List<AudioClip> = emptyList()
@@ -85,7 +85,7 @@ class AudioEngine(context: Context) {
         TextBlips.dir = java.io.File(this.context.cacheDir, "text-blips")
         TextBlips.context = this.context
         TextBlips.listeners += blipsReady
-        ExportAudio.mixFor = mixFor
+        if (publishMix) ExportAudio.mixFor = mixFor
     }
 
     fun setScene(scene: Scene) {

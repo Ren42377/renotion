@@ -209,6 +209,19 @@ JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_read(JNIEnv* env,
     return jint(size);
 }
 
+// BlockAdditional is a separate compressed VP9 image, not part of the colour packet.
+JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_readAlpha(JNIEnv* env, jobject, jlong h, jint track, jint index, jobject buffer) {
+    const Track* t = trackOf(h, track);
+    if (!t || index < 0 || size_t(index) >= t->samples.size()) return -1;
+    auto* data = static_cast<uint8_t*>(env->GetDirectBufferAddress(buffer));
+    if (!data) return -1;
+    std::vector<uint8_t> alpha;
+    if (!opened(h)->reader->readAlpha(*t, uint32_t(index), alpha) || alpha.empty() ||
+        jlong(alpha.size()) > env->GetDirectBufferCapacity(buffer)) return -1;
+    std::memcpy(data, alpha.data(), alpha.size());
+    return jint(alpha.size());
+}
+
 JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoOpen(JNIEnv*, jobject, jlong h, jint t) {
     const Track* k = trackOf(h, t);
     if (!k) return 0;

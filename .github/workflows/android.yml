@@ -104,6 +104,12 @@ jobs:
           ccache --zero-stats
           ./gradlew ":app:assembleFoss${VARIANT^}" --no-daemon --build-cache --max-workers=2 \
             -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+          if [[ "$VARIANT" == debug ]]; then
+            mkdir -p testdata
+            ./gradlew :app:testFossDebugUnitTest --no-daemon --build-cache --max-workers=2 \
+              --tests '*AlphaImportTest' --tests '*TransparentExportTest' \
+              -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+          fi
           ccache --show-stats
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
           if [[ "$VARIANT" == release ]]; then
