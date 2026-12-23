@@ -1,0 +1,5 @@
+shared/assets/help/** linguist-generated
+tools/skia-patches/*.patch -text
+
+*.sh text eol=lf
+gradlew text eol=lf
