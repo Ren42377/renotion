@@ -1,5 +1,8 @@
 package app.absentmotion.ui.export
 
+import app.absentmotion.mcp.configured
+import app.absentmotion.mcp.summary
+
 import app.absentmotion.ui.tutorial.tutorialGuard
 import app.absentmotion.ui.AppDialog
 import app.absentmotion.globalState
@@ -837,6 +840,66 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         }
     }
 
+    val remote = app.absentmotion.mcp.LocalMcp.current?.commands
+    androidx.compose.runtime.DisposableEffect(remote) { onDispose { remote?.export = null } }
+    androidx.compose.runtime.SideEffect {
+        val readyKind = kind
+        val readySettings = settings.getValue(kind)
+        remote?.export = { command, args ->
+            fun info(): org.json.JSONObject {
+                val current = phase
+                val done = current as? Phase.Done
+                return app.absentmotion.mcp.json(
+                    "phase" to when (current) {
+                        is Phase.Running -> "running"
+                        is Phase.Done -> "done"
+                        Phase.Idle -> if (checking) "checking" else "idle"
+                    },
+                    "kind" to kind.name, "name" to exportName.value, "settings" to settings.getValue(kind).summary(),
+                    "progress" to (current as? Phase.Running)?.progress, "saving" to saving,
+                    "saved" to done?.let { it.staged == null || it.saved },
+                    "where" to done?.result?.where, "uris" to done?.result?.uris?.map { it.toString() },
+                    "blocked" to blocked?.resolve(context), "failure" to failure?.text?.resolve(context),
+                    "confirmation" to (risk != null))
+            }
+            when (command) {
+                "options" -> app.absentmotion.mcp.exportOptions(kinds)
+                "status" -> info()
+                else -> {
+                    when (command) {
+                        "configure" -> {
+                            require(phase is Phase.Idle && !checking && risk == null && !saving)
+                            val next = ExportKind.valueOf(args.optString("kind", kind.name))
+                            require(next in kinds)
+                            settings[next] = settings.getValue(next).configured(args, next, scene.fps)
+                            kind = next
+                            if (args.has("name")) {
+                                exportName.random = false
+                                exportName.value = args.getString("name").take(120)
+                            }
+                        }
+                        "start" -> {
+                            require(phase is Phase.Idle && !checking && risk == null && failure == null && !saving)
+                            require(readyKind == kind && readySettings == settings.getValue(kind)) { "Waiting for settings. Retry after export.status" }
+                            start()
+                        }
+                        "cancel" -> checkNotNull(phase as? Phase.Running).job.cancel()
+                        "save" -> {
+                            val result = checkNotNull(phase as? Phase.Done)
+                            require(!saving && !result.saved && result.staged != null)
+                            saveStaged(result)
+                        }
+                        "close" -> {
+                            require(phase !is Phase.Running && !checking && !saving && risk == null)
+                            onClose()
+                        }
+                        else -> error("Unknown export action")
+                    }
+                    info()
+                }
+            }
+        }
+    }
     app.absentmotion.ui.editor.panels.NativeOverlayLayer {
     androidx.compose.runtime.CompositionLocalProvider(LocalRiskAsk provides askRisk) {
     if (DESK) DeskExport(

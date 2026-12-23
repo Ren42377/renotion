@@ -149,9 +149,10 @@ class MainActivity : ComponentActivity() {
     private val projectPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) importUris(it) }
     internal lateinit var store: ProjectStore
     internal lateinit var settings: AppSettings
-    private lateinit var templates: TemplateStore
+    internal val mcp by lazy { if (BuildConfig.DEBUG && packageName == "app.absentmotion.mcp") app.absentmotion.mcp.McpSession(this) else null }
+    internal lateinit var templates: TemplateStore
     internal val engine by lazy { EngineThread(background = Am.PreviewBg.toArgb(), context = applicationContext) { settings.openGl } }
-    private val addedEffects by lazy { AddedEffectImport(applicationContext) { engine } }
+    internal val addedEffects by lazy { AddedEffectImport(applicationContext) { engine } }
     private var addedEffectsOnHome by mutableStateOf(false)
     internal var editor by mutableStateOf<EditorState?>(null)
     private var crashSaver: RecoveryHandler? = null
@@ -160,7 +161,19 @@ class MainActivity : ComponentActivity() {
     private val sendChanged: () -> Unit = { projectsChanged++ }
     private val sendImporter: suspend (java.io.File) -> List<ImportReport> = { file -> importProjectFiles(listOf(Uri.fromFile(file)), quiet = true) }
     private val sendOpener: (String) -> Unit = ::open
-    private var closingEditor = false
+    internal var closingEditor = false
+    internal val canControlHome get() = editor == null && startupChecked && firstRun == null && !opening && !openingProject &&
+        !closingEditor && editingTemplate == null && exportingFromList == null && !recovering && recovered == null
+    internal val mcpScreen get() = when {
+        opening || openingProject -> "opening"
+        closingEditor -> "closing"
+        saveFailed -> "saveFailed"
+        editingTemplate != null -> "template"
+        recovered != null -> "recovery"
+        exportingFromList != null || editor?.exportOpen == true -> "export"
+        editor != null -> "editor"
+        else -> "home"
+    }
     private var cameFromEditor = false
     private var exportingFromList by mutableStateOf<Scene?>(null)
     private var imported by mutableStateOf<List<ImportReport>>(emptyList())
@@ -180,7 +193,7 @@ class MainActivity : ComponentActivity() {
     private var closeAnyway = false
     private var saveFailed by mutableStateOf(false)
     private var historyFor by mutableStateOf<Triple<String, String, Boolean>?>(null)
-    private var projectsChanged by mutableIntStateOf(0)
+    internal var projectsChanged by mutableIntStateOf(0)
     private lateinit var recovery: Recovery
     private var recovered by mutableStateOf<RecoveryOffer?>(null)
     private var crashed by mutableStateOf<CrashEntry?>(null)
@@ -326,7 +339,7 @@ class MainActivity : ComponentActivity() {
             val homePress = remember(Am.PressHome, softPress) { PressIndication(Am.PressHome, soft = softPress) }
             val systemHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val haptics = remember(systemHaptics) { app.absentmotion.platform.AppHaptics(applicationContext, systemHaptics) { settings.vibration } }
-            CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
+            CompositionLocalProvider(app.absentmotion.mcp.LocalMcp provides mcp, androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
                 val first = firstRun
                 val outdated = outdatedNow(settings)
                 val screen = when {
@@ -394,6 +407,7 @@ class MainActivity : ComponentActivity() {
                         if (open.exportOpen) ExportScreen(open.exportScene, open.exportFrame, engine, settings, fromProjectList = false, outdated, group = open.inGroup) { open.exportOpen = false }
                     }
                 }
+                app.absentmotion.mcp.AccessIndicator()
                 if ((opening || openingProject) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
                 AddedEffectDialogs(addedEffects, showImport = first == null && (!addedEffectsOnHome || open == null))
                 chooseLinkApp?.let { link ->
@@ -489,7 +503,7 @@ class MainActivity : ComponentActivity() {
 
 
 
-    private fun openTemplate(id: String) {
+    internal fun openTemplate(id: String) {
         if (opening || openingProject) return
         openingProject = true
         openJob = lifecycleScope.launch { try { if (engineWorks()) editingTemplate = id } finally { openingProject = false } }
@@ -640,7 +654,7 @@ class MainActivity : ComponentActivity() {
         return batch.messages()
     }
 
-    private suspend fun importProjectFiles(
+    internal suspend fun importProjectFiles(
         uris: List<Uri>, asProjects: Boolean = false, fromLink: Boolean = false, quiet: Boolean = false, homeBatch: HomeImportBatch? = null,
     ): List<ImportReport> =
         kotlinx.coroutines.coroutineScope {
@@ -842,7 +856,7 @@ class MainActivity : ComponentActivity() {
         openJob = lifecycleScope.launch { try { if (engineWorks()) exportingFromList = loadInBackground(id) } finally { openingProject = false } }
     }
 
-    private fun open(id: String) {
+    internal fun open(id: String) {
         if (opening || openingProject || closingEditor) return
         openingProject = true
         openJob = lifecycleScope.launch { try { openNow(id) } finally { openingProject = false } }
@@ -868,7 +882,7 @@ class MainActivity : ComponentActivity() {
         return EditorState(id, scene, store, engine, settings, saver).also { next -> path.forEach(next::enterGroup); installFonts(next); CrashLogs.opened(scene) }
     }
 
-    private fun collectMedia(id: String) {
+    internal fun collectMedia(id: String) {
         if (opening) return
         opening = true
         openJob = lifecycleScope.launch {
@@ -932,7 +946,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun restoreVersion(id: String, version: ProjectVersions.Version) {
+    internal fun restoreVersion(id: String, version: ProjectVersions.Version) {
         val state = editor?.takeIf { it.projectId == id }
         state?.let { it.playing = false; it.commitTyping(); it.endGesture(); it.historyOpen = false }
         opening = true
@@ -969,7 +983,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun closeEditor() {
+    internal fun closeEditor() {
         val closing = editor ?: return
         if (closingEditor) return
         closingEditor = true
@@ -1109,6 +1123,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        mcp?.stop()
         super.onDestroy()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(devices)
         if (app.absentmotion.editor.ElementNav.open === elementNav) app.absentmotion.editor.ElementNav.open = null

@@ -327,6 +327,19 @@ fun HomeScreen(
                 Spacer(Modifier.height(if (HomeChrome.systemBar) navInset + 72.dp else BarHeight + navInset))
             }
             val goPage = { it: Int -> page = it; if (it >= 2) search = null; if (it != 2) customizingTools = false }
+            val control = app.absentmotion.mcp.LocalMcp.current?.commands
+            DisposableEffect(control) {
+                control?.home = { args ->
+                    val nextPage = args.optInt("page", page)
+                    val nextTab = args.optInt("tab", tab)
+                    require(nextPage in 0..3 && nextTab in 0..2)
+                    if (args.has("page")) goPage(nextPage)
+                    if (args.has("tab")) tab = nextTab
+                    if (args.has("settings")) settingsOpen = args.getBoolean("settings")
+                    app.absentmotion.mcp.json("page" to page, "tab" to tab, "settings" to settingsOpen)
+                }
+                onDispose { control?.home = null }
+            }
             val covered = settingsOpen || creating || drawer.isOpen || drawer.targetValue == DrawerValue.Open || chosen.isNotEmpty() || deletingMany != null || toReport.isNotEmpty() || customizingTools
             DisposableEffect(covered) { HomeChrome.covered = covered; onDispose { HomeChrome.covered = false } }
             LaunchedEffect(HomeChrome.newAsked) { if (HomeChrome.newAsked) { HomeChrome.newAsked = false; newProject() } }
