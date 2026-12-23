@@ -59,27 +59,15 @@ android {
         }
     }
 
-    val signingFile = rootProject.file("signing.properties")
-    if (signingFile.isFile) {
-        val keys = Properties().apply { signingFile.inputStream().use { load(it) } }
-        signingConfigs.create("release") {
-            enableV1Signing = false
-            enableV2Signing = true
-            enableV3Signing = true
-            storeFile = rootProject.file(keys.getProperty("storeFile"))
-            storePassword = keys.getProperty("storePassword")
-            keyAlias = keys.getProperty("keyAlias")
-            keyPassword = keys.getProperty("keyPassword")
-        }
-    }
-
+    // GitHub Actions signs both APKs on a separate runner after Gradle finishes.
     buildTypes {
         debug {
+            signingConfig = null
             buildConfigField("boolean", "TOOL_VERIFY_OFF", (toolVerificationOff || testerBuild).toString())
         }
         release {
             buildConfigField("boolean", "TOOL_VERIFY_OFF", testerBuild.toString())
-            signingConfig = signingConfigs.findByName("release")
+            signingConfig = null
             vcsInfo.include = false
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), file("proguard-rules.pro"))

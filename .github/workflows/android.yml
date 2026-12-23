@@ -1,0 +1,177 @@
+name: Android APK
+run-name: "${{ github.event_name == 'workflow_dispatch' && 'Release' || 'Debug' }} APK • ${{ github.ref_name }} • #${{ github.run_number }}"
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag release baru, misalnya v1.0.0 (kosongkan untuk memakai nomor build)'
+        type: string
+        required: false
+
+permissions: {}
+
+env:
+  VARIANT: ${{ github.event_name == 'workflow_dispatch' && 'release' || 'debug' }}
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.transfer.outputs.artifact-id }}
+    steps:
+      - name: Check manual release tag
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${TAG:-v$GITHUB_RUN_NUMBER}"
+          if [[ ! "$tag" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] || ! git check-ref-format "refs/tags/$tag"; then
+            echo "::error::Use a version tag such as v1.0.0"
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then
+            echo "::error::Tag $tag already exists"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Select JDK 21 and install the Android toolchain
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          if ! command -v ninja; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ninja-build
+          fi
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Restore Skia for ARM64
+        id: skia
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: skia-arm64-ndk30-${{ hashFiles('tools/build_*.sh', 'tools/skia*.*', 'tools/skia-patches/*') }}
+          path: &skia_paths |
+            third_party/skia/include
+            third_party/skia/src
+            third_party/skia/modules
+            third_party/skia/third_party/externals/expat/expat/lib
+            third_party/skia/third_party/externals/icu/source/common
+            third_party/skia/out/android-arm64/*.a
+
+      - name: Compile Skia
+        if: steps.skia.outputs.cache-hit != 'true'
+        run: tools/build_skia.sh
+
+      - name: Cache Skia before building the APK
+        if: steps.skia.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.skia.outputs.cache-primary-key }}
+          path: *skia_paths
+
+      - name: Build and check unsigned APK
+        run: |
+          ./gradlew ":app:assembleFoss${VARIANT^}" --no-daemon --max-workers=2 \
+            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+          cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
+          if [[ "$VARIANT" == release ]]; then
+            python3 tools/apk_check.py --unsigned "$RUNNER_TEMP/unsigned.apk"
+          fi
+          python3 tools/api_floor.py "$RUNNER_TEMP/unsigned.apk"
+
+      - name: Pass unsigned APK to isolated signing runner
+        id: transfer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/unsigned.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: publish-${{ github.event_name == 'push' && 'debug' || github.run_id }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+
+      - name: Remove temporary transfer from Actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.artifact }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+
+      - name: Sign APK and verify signing certificate
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CERT_SHA256: c70b0c7c8a9d9f48276e44a48216263026506e625ea5f41134c5155b3ca9019a
+        run: |
+          set -euo pipefail
+          umask 077
+          ks="$RUNNER_TEMP/ren-motion.p12"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$ks"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          apk="RenMotion-$VARIANT.apk"
+          "$signer" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias ren-motion \
+            --ks-pass env:PASSWORD --key-pass env:PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+            --v4-signing-enabled false --out "$apk" unsigned.apk
+          "$signer" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/certs"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" "$RUNNER_TEMP/certs"
+          sha256sum "$apk"
+
+      - name: Publish signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          apk="RenMotion-$VARIANT.apk"
+          notes="Build #$GITHUB_RUN_NUMBER · $GITHUB_SHA"
+          if [[ "$VARIANT" == release ]]; then
+            tag="${TAG:-v$GITHUB_RUN_NUMBER}"
+            gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Ren Motion $tag" --notes "$notes"
+          else
+            tag=debug
+            title="Ren Motion Debug"
+            if body=$(gh release view debug --json body --jq .body 2>/dev/null); then
+              if [[ "$body" =~ ^Build\ \#([0-9]+) ]] && (( BASH_REMATCH[1] > GITHUB_RUN_NUMBER )); then
+                echo "A newer debug APK has already been published."
+                exit 0
+              fi
+              gh release upload debug "$apk" --clobber
+              gh api -X PATCH "repos/$GH_REPO/git/refs/tags/debug" -f sha="$GITHUB_SHA" -F force=true --silent
+              gh release edit debug --title "$title" --notes "$notes" --prerelease --latest=false
+            else
+              gh release create debug "$apk" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --prerelease --latest=false
+            fi
+          fi
+          echo "[$apk]($GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag/$apk)" >> "$GITHUB_STEP_SUMMARY"
