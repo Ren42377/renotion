@@ -78,6 +78,11 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   const chunks = requests.filter(req => req.action === 'upload.chunk')
   assert.deepEqual(chunks.map(req => req.args.offset), [0, 768*1024])
   assert.ok(Buffer.concat(chunks.map(req => Buffer.from(req.args.data,'base64'))).equals(bytes))
+  const cues = join(root, 'captions.srt')
+  await writeFile(cues, '1\n00:00:00,000 --> 00:00:02,000\nHello')
+  await call('ren_import', {path:cues, kind:'srt', options:{offsetMs:50}})
+  assert.equal(requests.at(-3).args.kind, 'srt')
+  assert.equal(requests.at(-1).args.options.offsetMs, 50)
   const count = requests.length
   makeCert()
   server.setSecureContext({ key:await readFile(join(home, 'key.pem')), cert:await readFile(join(home, 'cert.pem')) })

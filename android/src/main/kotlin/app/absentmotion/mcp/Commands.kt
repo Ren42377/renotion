@@ -61,6 +61,8 @@ internal class Commands(val app: Workspace) {
 
     init {
         workspaceActions()
+        subtitleActions()
+        elementActions()
         screenActions()
         projectActions()
         editorActions()

@@ -23,8 +23,8 @@ const tools = [
   }, ['action']),
   tool('ren_screen', 'Capture the focused AbsentMotion window. Use ui.gesture with its one-use screenId and snapshot pixels when no direct action is available.'),
   tool('ren_preview', 'Get a PNG of the paused canvas. Optionally render a specific time in milliseconds.', { atMs: { type: 'integer', minimum: 0 } }),
-  tool('ren_import', 'Transfer a file from one configured asset folder. Media is inserted at the playhead. Project imports require Home.', {
-    path: string, kind: { type: 'string', enum: ['media','effect','project','tool','font','brush'] }
+  tool('ren_import', 'Transfer a file from one configured asset folder. Media is inserted at the playhead. SRT becomes a group of editable text layers. Project imports require Home.', {
+    path: string, kind: { type: 'string', enum: ['media','effect','project','tool','font','brush','srt'] }, options: { type: 'object', description: 'SRT options: layerId, offsetMs, style', additionalProperties: true }
   }, ['path'])
 ]
 
@@ -81,7 +81,7 @@ async function rpc(action, args = {}, signal) {
   return reply
 }
 
-async function transfer({ path: filename, kind = 'media' }, signal) {
+async function transfer({ path: filename, kind = 'media', options }, signal) {
   const file = await realpath(filename)
   const allowed = await Promise.all(roots.map(r => realpath(r).catch(() => null)))
   const inside = (p, root) => root && p.startsWith(root + path.sep)
@@ -100,7 +100,7 @@ async function transfer({ path: filename, kind = 'media' }, signal) {
       await rpc('upload.chunk', { id: upload.id, offset, data: buffer.subarray(0, bytesRead).toString('base64') }, signal)
       offset += bytesRead
     }
-    return await rpc('upload.finish', { id: upload.id }, signal)
+    return await rpc('upload.finish', { id: upload.id, options }, signal)
   } catch (e) {
     if (upload) await rpc('upload.abort', { id: upload.id }).catch(() => {})
     throw e

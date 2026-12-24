@@ -235,7 +235,7 @@ fun srtCues(text: String): List<Chunk> {
     return cues.sortedBy { it.startMs }
 }
 
-internal fun Scene.srtChunks(text: String, layerId: Long? = null): List<Chunk> {
+internal fun Scene.srtChunks(text: String, layerId: Long? = null, offsetMs: Int = 0): List<Chunk> {
     val clip = layerId?.let(::layer)
     val timing = clip?.let { app.absentmotion.model.VideoTiming(it) }
     fun place(ms: Int) = if (clip == null) ms else clip.startTime + timing!!.localMs(ms.toDouble()).roundToInt()
@@ -246,7 +246,7 @@ internal fun Scene.srtChunks(text: String, layerId: Long? = null): List<Chunk> {
         else -> Int.MAX_VALUE
     }
     val cues = srtCues(text).mapNotNull { cue ->
-        val a = place(cue.startMs); val b = place(cue.endMs)
+        val a = place(cue.startMs) + offsetMs; val b = place(cue.endMs) + offsetMs
         val from = frameAt(minOf(a, b))
         val to = maxOf(frameAt(maxOf(a, b)), from + 1).coerceAtMost(end)
         if (from.coerceAtLeast(first) < to) Triple(cue.text, from.coerceAtLeast(first), to) else null

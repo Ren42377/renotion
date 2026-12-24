@@ -111,7 +111,7 @@ jobs:
           if [[ "$VARIANT" == debug ]]; then
             mkdir -p testdata
             ./gradlew :app:testFossDebugUnitTest --no-daemon --build-cache --max-workers=2 \
-              --tests '*AlphaImportTest' --tests '*TransparentExportTest' --tests '*McpTest' \
+              --tests '*AlphaImportTest' --tests '*TransparentExportTest' --tests '*McpTest' --tests '*SrtCaptionsTest' \
               -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
           fi
           ccache --show-stats

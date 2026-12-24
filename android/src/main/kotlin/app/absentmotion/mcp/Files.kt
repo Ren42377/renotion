@@ -1,5 +1,6 @@
 package app.absentmotion.mcp
 
+import app.absentmotion.ai.srtText
 import android.content.ContentUris
 import android.net.Uri
 import android.provider.MediaStore
@@ -28,7 +29,8 @@ internal class Uploads(private val app: Workspace) {
         val name = a.getString("name")
         val size = a.getLong("size")
         val kind = a.getString("kind")
-        require(kind in setOf("project", "media", "effect", "font", "brush", "tool"))
+        require(kind in setOf("project", "media", "effect", "font", "brush", "tool", "srt"))
+        if (kind == "srt") require(size in 1..8388608L && name.endsWith(".srt", true))
         require(name.length in 1..240 && name == File(name).name && !name.startsWith(".") && name.none { it.isISOControl() })
         val id = UUID.randomUUID().toString()
         val root = File(checkNotNull(app.getExternalFilesDir(null)), "mcp")
@@ -72,6 +74,13 @@ internal class Uploads(private val app: Workspace) {
             check(file.length() == item.size)
             val uri = FileProvider.getUriForFile(app, app.packageName + ".files", file)
             return when (item.kind) {
+                "srt" -> {
+                    val state = commands.editor()
+                    check(state.projectId == item.project) { "Project changed during upload" }
+                    val text = disk { srtText(file.readBytes()) }
+                    check(commands.editor() === state)
+                    state.importSubtitles(text, a.optJSONObject("options") ?: JSONObject())
+                }
                 "media" -> {
                     check(commands.editor().projectId == item.project) { "Project changed during upload" }
                     commands.addMedia(uri)
@@ -139,7 +148,7 @@ private fun collection(kind: String): Uri = when (kind) {
 internal fun Commands.fileActions() {
     action("upload.begin", "Use ren_import to start a transfer") {
         when (it.getString("kind")) {
-            "media" -> editor()
+            "media", "srt" -> editor()
             "project" -> atHome()
         }
         uploads.begin(it)
