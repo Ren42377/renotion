@@ -50,11 +50,16 @@ private fun endpoint(): Pair<SSLContext, ByteArray> {
 
 internal class McpSession(activity: MainActivity) {
     val app = Workspace(activity)
+    var showSettings by mutableStateOf(false)
+    var startedAt = 0L
+        private set
+    val listening get() = enabled && server?.let { it.isBound && !it.isClosed } == true
     fun detach(activity: MainActivity) {
         if (app.activity === activity) {
             commands.screen.clear()
             commands.home = null
             commands.export = null
+            showSettings = false
             app.activity = null
             app.live = false
         }
@@ -124,6 +129,7 @@ internal class McpSession(activity: MainActivity) {
     fun stop(revoke: Boolean = false, fromService: Boolean = false) {
         generation++
         enabled = false
+        startedAt = 0L
         wakeReceiver?.let { runCatching { app.applicationContext.unregisterReceiver(it) } }
         wakeReceiver = null
         lastWake = null
@@ -148,6 +154,7 @@ internal class McpSession(activity: MainActivity) {
     fun start() {
         if (enabled) return
         val epoch = ++generation
+        startedAt = SystemClock.elapsedRealtime()
         enabled = true
         listenForWake()
         notice = "Menyiapkan koneksi…"

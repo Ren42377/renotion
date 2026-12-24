@@ -62,6 +62,7 @@ android {
     // GitHub Actions signs both APKs on a separate runner after Gradle finishes.
     buildTypes {
         debug {
+            manifestPlaceholders["mcpWidgetEnabled"] = (!testCopy && !testerBuild).toString()
             if (!testCopy && !testerBuild) {
                 applicationIdSuffix = ".mcp"
                 manifestPlaceholders["appLabel"] = "AbsentMotion"

@@ -318,6 +318,8 @@ class MainActivity : ComponentActivity() {
         Updater.atLaunch(applicationContext, open = intent.action == UpdateService.OpenUpdate)
         lifecycleScope.launch { engineWorks() }
         firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
+            intent.action == app.absentmotion.mcp.OPEN_MCP_SETTINGS) mcp?.showSettings = true
         whatsNew = app.absentmotion.ui.home.WhatsNewNotes.pending(this, settings)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Am.HomeBg.toArgb()))
         importShared()
@@ -407,7 +409,7 @@ class MainActivity : ComponentActivity() {
                         if (open.exportOpen) ExportScreen(open.exportScene, open.exportFrame, engine, settings, fromProjectList = false, outdated, group = open.inGroup) { open.exportOpen = false }
                     }
                 }
-                app.absentmotion.mcp.AccessIndicator()
+                app.absentmotion.mcp.AccessIndicator(ready = first == null && startupChecked)
                 if ((opening || openingProject) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
                 AddedEffectDialogs(addedEffects, showImport = first == null && (!addedEffectsOnHome || open == null))
                 chooseLinkApp?.let { link ->
@@ -1091,6 +1093,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == app.absentmotion.mcp.OPEN_MCP_SETTINGS) mcp?.showSettings = true
         if (intent.action == UpdateService.OpenUpdate) Updater.atLaunch(applicationContext, open = true)
         if (BuildConfig.DEBUG && intent.hasExtra("desklayout")) {
             app.absentmotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)

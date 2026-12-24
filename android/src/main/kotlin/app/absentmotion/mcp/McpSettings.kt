@@ -17,26 +17,31 @@ import app.absentmotion.ui.home.DialogPill
 import app.absentmotion.ui.theme.Am
 
 @Composable
-internal fun AccessIndicator() {
+internal fun AccessIndicator(ready: Boolean) {
     val session = LocalMcp.current ?: return
     session.review?.let { item ->
         app.absentmotion.ui.home.ToolReviewDialog(item) { session.review = null }
     }
-
+    if (ready && session.showSettings) McpDialog(session)
 }
 
 @Composable
 internal fun McpSettings() {
     val session = LocalMcp.current ?: return
-    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { if (it) session.activate() else session.denied() }
-    var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().background(Am.Card, RoundedCornerShape(16.dp)).clickable { open = true }.padding(18.dp)) {
+    Row(Modifier.fillMaxWidth().background(Am.Card, RoundedCornerShape(16.dp)).clickable { session.showSettings = true }.padding(18.dp)) {
         Text("MCP", Modifier.weight(1f), color = Am.Navy, fontWeight = FontWeight.Bold)
         Text(if (session.enabled) "Aktif" else "Termux", color = Am.Accent)
     }
-    if (open) Dialog(onDismissRequest = { open = false }) {
+}
+
+internal const val OPEN_MCP_SETTINGS = "app.absentmotion.mcp.SETTINGS"
+
+@Composable
+private fun McpDialog(session: McpSession) {
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { if (it) session.activate() else session.denied() }
+    Dialog(onDismissRequest = { session.showSettings = false }) {
         Column(Modifier.fillMaxWidth().background(Am.Card, RoundedCornerShape(20.dp))
             .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("MCP · Termux", color = Am.Navy, fontWeight = FontWeight.Bold)
@@ -56,7 +61,7 @@ internal fun McpSettings() {
             }
             if (session.paired) DialogPill("Cabut pasangan", Modifier.fillMaxWidth()) { session.stop(revoke = true) }
             session.recent.forEach { Text(it, color = Am.HomeDim) }
-            DialogPill("Tutup", Modifier.fillMaxWidth()) { open = false }
+            DialogPill("Tutup", Modifier.fillMaxWidth()) { session.showSettings = false }
         }
     }
 }

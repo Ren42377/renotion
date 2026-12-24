@@ -14,7 +14,8 @@ class McpService : Service() {
     companion object {
         private const val CHANNEL = "mcp-control"
         private const val ID = 39581
-        private var session: McpSession? = null
+        internal var session: McpSession? = null
+            private set
         internal fun attach(activity: MainActivity): McpSession =
             (session ?: McpSession(activity).also { session = it }).also { it.app.activity = activity }
 
@@ -63,6 +64,7 @@ class McpService : Service() {
                         else -> "Mengedit"
                     }
                     val message = listOfNotNull(action, project).joinToString(" · ")
+                    McpWidgetUpdates.refresh(this@McpService)
                     if (message != last) {
                         getSystemService(NotificationManager::class.java)?.notify(ID, notification(message))
                         last = message
@@ -76,6 +78,7 @@ class McpService : Service() {
     override fun onDestroy() {
         monitor?.cancel()
         session?.stop(fromService = true)
+        McpWidgetUpdates.refresh(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
