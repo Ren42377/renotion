@@ -35,7 +35,7 @@ internal fun Commands.projectActions() {
         val scene = Scene.create(a.title(), if (a.has("width")) a.int("width", 16..8192) else 1080,
             if (a.has("height")) a.int("height", 16..8192) else 1920, if (a.has("fps")) a.int("fps", 1..120) else 30,
             if (a.has("background")) a.color("background") else 0)
-        val id = disk { if (a.optBoolean("element")) store.createElement(scene) else store.create(scene) }
+        val id = disk { if (a.optBoolean("element")) store.createElement(Scene(scene.node.with("type", "element").with("retime", "off"))) else store.create(scene) }
         app.projectsChanged++
         if (a.optBoolean("open", true) && app.canControlHome) app.open(id)
         json("id" to id)
@@ -49,6 +49,7 @@ internal fun Commands.projectActions() {
     }
     action("project.delete", "Home. Permanently delete id and unused media") {
         val id = known(it)
+        check(app.user?.projectId != id && app.ai?.projectId != id) { "Project in use" }
         disk { store.delete(id, app.getExternalFilesDir(null)?.resolve("ai")) }
         app.projectsChanged++
     }
@@ -60,17 +61,18 @@ internal fun Commands.projectActions() {
         val id = known(a)
         val version = disk { store.versions.list(id).single { it.time == a.getLong("time") } }
         atHome()
-        app.restoreVersion(id, version)
+        app.ui.restoreVersion(id, version)
     }
-    action("project.collectMedia", "Home. Copy media for project id") { app.collectMedia(known(it)) }
+    action("project.collectMedia", "Home. Copy media for project id") { app.ui.collectMedia(known(it)) }
     action("project.save", "Flush current editor changes") {
+        if (!app.live) return@action app.sync()
         val saver = editor().saver
         disk { saver.flush().get() }
         check(!saver.failing) { "Save failed" }
     }
     action("project.close", "Save and close current project. Poll ren_status for Home or a save error") {
         editor(false).playing = false
-        app.closeEditor()
+        if (app.live) app.ui.closeEditor() else app.sync(close = true)
     }
     action("project.update", "Current scene. Optional title, width, height, fps, background #AARRGGBB") { a ->
         val s = editor()
@@ -104,20 +106,25 @@ internal fun Commands.projectActions() {
         val preset = disk { PresetStore(app).list().single { it.id == a.getString("id") } }
         editor().applyPreset(preset)
     }
-    val p = app.settings
-    val switches = listOf(p::askMobileData, p::computerLayout, p::lighterPreview, p::loopingPlay,
+    fun switchesFor(p: AppSettings) = listOf(p::askMobileData, p::computerLayout, p::lighterPreview, p::loopingPlay,
         p::timelineAutoScroll, p::overwriteRecording, p::basicTransform, p::rotate3d, p::rotateFree,
         p::moveXyzRotation, p::legacyRotationDial, p::openGl, p::ffamp, p::vibration, p::timelineSnap,
         p::scrubSnap, p::transitionInPreview, p::dragPastEdge, p::packsInCategories, p::previewCopies,
         p::useProxies, p::fullMotionBlur, p::backgroundPreview, p::highDetailModels, p::keepMediaCopies,
         p::scrimCloses, p::allowLandscape, p::xmlUpload, p::demoMode).associateBy { it.name }
     val themes = Palette.BuiltIn.map { it.first } + Themes.SYSTEM
-    fun settings() = json("booleans" to switches.mapValues { it.value.get() }, "theme" to p.theme,
+    fun settings(): JSONObject {
+        val p = app.settings
+        val switches = switchesFor(p)
+        return json("booleans" to switches.mapValues { it.value.get() }, "theme" to p.theme,
         "themes" to themes, "previewQuality" to p.previewQuality.name, "qualities" to PreviewQuality.entries.map { it.name },
         "accent" to p.accent?.let(::formatColor), "defaultLayerDuration" to p.defaultLayerDuration,
         "playbackSpeed" to p.playbackSpeed, "countIn" to p.countIn, "homePictureOpacity" to p.homePictureOpacity)
+    }
     action("settings.get", "Read available app settings and choices") { settings() }
     action("settings.set", "key, value. One boolean from settings.get, theme, previewQuality, accent (#AARRGGBB or null), defaultLayerDuration (seconds), playbackSpeed (1,2,4), countIn (0..3), homePictureOpacity (0..100)") { a ->
+        val p = app.settings
+        val switches = switchesFor(p)
         check(app.canControlHome || app.mcpScreen == "editor")
         when (val key = a.getString("key")) {
             "theme" -> p.theme = a.getString("value").also { require(it in themes) }

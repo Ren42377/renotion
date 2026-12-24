@@ -16,7 +16,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-internal class Uploads(private val app: MainActivity) {
+internal class Uploads(private val app: Workspace) {
     private data class Item(val id: String, val file: File, val size: Long, val kind: String, val project: String?)
     private var current: Item? = null
     fun clear() {
@@ -78,7 +78,7 @@ internal class Uploads(private val app: MainActivity) {
                 }
                 "project" -> {
                     commands.atHome()
-                    val result = app.importProjectFiles(listOf(uri), quiet = true)
+                    val result = app.ui.importProjectFiles(listOf(uri), quiet = true)
                     check(result.isNotEmpty()) { "Project import failed" }
                     json("projects" to result.map { json("id" to it.id, "title" to it.title, "warnings" to it.sections.size) })
                 }

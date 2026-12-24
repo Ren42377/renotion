@@ -40,7 +40,24 @@ private fun endpoint(): Pair<SSLContext, ByteArray> {
     return tls to store.getCertificate(KEY).encoded
 }
 
-internal class McpSession(val app: MainActivity) {
+internal class McpSession(activity: MainActivity) {
+    val app = Workspace(activity)
+    fun detach(activity: MainActivity) {
+        if (app.activity === activity) {
+            commands.screen.clear()
+            commands.home = null
+            commands.export = null
+            app.activity = null
+            app.live = false
+        }
+    }
+    fun notificationsAllowed() = McpService.allowed(app)
+    fun denied() { notice = "Izinkan notifikasi MCP di Pengaturan Android agar sesi bisa diputus." }
+    fun activate() {
+        if (!notificationsAllowed()) return denied()
+        runCatching { androidx.core.content.ContextCompat.startForegroundService(app, android.content.Intent(app, McpService::class.java)) }
+            .onFailure { notice = "Tidak dapat memulai MCP: " + it.javaClass.simpleName }
+    }
     private val prefs = app.getSharedPreferences("mcp_pair", Context.MODE_PRIVATE)
     private var client by mutableStateOf(prefs.getString("digest", null))
     private var pending by mutableStateOf<Candidate?>(null)
@@ -67,7 +84,7 @@ internal class McpSession(val app: MainActivity) {
         notice = "Termux terhubung"
     }
 
-    fun stop(revoke: Boolean = false) {
+    fun stop(revoke: Boolean = false, fromService: Boolean = false) {
         generation++
         enabled = false
         pending = null
@@ -79,6 +96,8 @@ internal class McpSession(val app: MainActivity) {
         review?.discard()
         review = null
         commands.clear()
+        app.shutdown()
+        if (!fromService) app.stopService(android.content.Intent(app, McpService::class.java))
         if (revoke) {
             client = null
             prefs.edit().clear().apply()
@@ -91,7 +110,7 @@ internal class McpSession(val app: MainActivity) {
         val epoch = ++generation
         enabled = true
         notice = "Menyiapkan koneksi…"
-        job = app.lifecycleScope.launch {
+        job = app.scope.launch {
             try {
                 val (context, cert) = withContext(Dispatchers.IO) { endpoint() }
                 val listener = (context.serverSocketFactory.createServerSocket() as SSLServerSocket).apply {
@@ -142,6 +161,7 @@ internal class McpSession(val app: MainActivity) {
             withContext(Dispatchers.Main.immediate) {
                 check(epoch == generation && enabled)
                 if (action == "pair") {
+                    require(app.visible) { "needs_foreground" }
                     require(!paired) { "Sudah dipasangkan. Cabut akses lama di aplikasi untuk memasangkan ulang." }
                     val candidate = Candidate(digest, sha(cert + token.toByteArray()).hex().take(10))
                     require(pending == null || pending == candidate) { "Tolak permintaan lama di aplikasi" }
@@ -155,7 +175,10 @@ internal class McpSession(val app: MainActivity) {
                         if (action !in listOf("status", "list", "upload.chunk")) {
                             recent = (listOf(action.take(60)) + recent).take(5)
                         }
-                        commands.call(action, req.optJSONObject("args") ?: JSONObject())
+                        check(notificationsAllowed()) { "Notifications disabled" }
+                        app.operation = action
+                        try { commands.call(action, req.optJSONObject("args") ?: JSONObject()) }
+                        finally { app.operation = null }
                     }
                 }
             }

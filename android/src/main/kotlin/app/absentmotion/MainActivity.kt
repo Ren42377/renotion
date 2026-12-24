@@ -149,7 +149,7 @@ class MainActivity : ComponentActivity() {
     private val projectPicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) importUris(it) }
     internal lateinit var store: ProjectStore
     internal lateinit var settings: AppSettings
-    internal val mcp by lazy { if (BuildConfig.DEBUG && packageName == "app.absentmotion.mcp") app.absentmotion.mcp.McpSession(this) else null }
+    internal val mcp by lazy { if (BuildConfig.DEBUG && packageName == "app.absentmotion.mcp") app.absentmotion.mcp.McpService.attach(this) else null }
     internal lateinit var templates: TemplateStore
     internal val engine by lazy { EngineThread(background = Am.PreviewBg.toArgb(), context = applicationContext) { settings.openGl } }
     internal val addedEffects by lazy { AddedEffectImport(applicationContext) { engine } }
@@ -871,7 +871,9 @@ class MainActivity : ComponentActivity() {
 
     internal suspend fun openNow(id: String): EditorState? {
         if (!engineWorks()) return null
-        val scene = loadInBackground(id) ?: return null
+        val gate = mcp?.app?.ioGate
+        gate?.lock()
+        val scene = try { loadInBackground(id) } finally { gate?.unlock() } ?: return null
         addedEffects.confirmMissing(scene, id)
         cameFromEditor = true
         return prepareOpenedProject(id, scene, emptyList()).also { editor = it }
@@ -1103,9 +1105,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    internal var touching = false
+        private set
+    private var touchEpoch = 0
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        val action = event.actionMasked
+        if (action == android.view.MotionEvent.ACTION_DOWN) {
+            touching = true
+            touchEpoch++
+        }
+        return try { super.dispatchTouchEvent(event) } finally {
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                touching = false
+                val epoch = touchEpoch
+                val target = editor
+                if (target != null) window.decorView.postDelayed({
+                    if (epoch == touchEpoch && !touching && editor === target && target.gestureOpen &&
+                        !target.playing && target.typing == null && !target.addingMedia) target.endGesture()
+                }, 220)
+            }
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         distrustVideoThumbnails()
+        touching = false
+        editor?.let { if (it.gestureOpen && it.typing == null && !it.addingMedia) it.endGesture() }
         editor?.saver?.flush()
         app.absentmotion.export.ExportRun.resumeService(this)
         app.absentmotion.export.DownloadRun.resumeService(this)
@@ -1118,12 +1144,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        mcp?.app?.live = false
         app.absentmotion.export.ImportRun.visible = false
         editor?.let { it.playing = false; engine.audio?.stop() }
     }
 
     override fun onDestroy() {
-        mcp?.stop()
+        mcp?.detach(this)
         super.onDestroy()
         getSystemService(android.hardware.input.InputManager::class.java)?.unregisterInputDeviceListener(devices)
         if (app.absentmotion.editor.ElementNav.open === elementNav) app.absentmotion.editor.ElementNav.open = null

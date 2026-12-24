@@ -11,6 +11,22 @@ import org.junit.Test
 class McpTest {
     private val layer = Layer(XmlNode("shape", mapOf("id" to "9007199254740993", "endTime" to "2000")))
 
+    @Test fun independentEditsMergeByLayerPropertyAndLogicalTime() {
+        fun scene(x: String, color: String) = Scene(XmlNode("scene", children = listOf(
+            XmlNode("shape", mapOf("id" to "1", "x" to x, "color" to color)))))
+        val base = scene("1", "red")
+        val manual = scene("2", "red")
+        val ai = scene("3", "blue")
+        val merge = SceneMerge()
+        merge.record(base.node, manual.node, false)
+        merge.record(base.node, ai.node, true)
+        assertEquals(ai, merge.merge(base, manual, ai))
+        merge.record(manual.node, scene("4", "red").node, false)
+        assertEquals(scene("4", "blue"), merge.merge(base, scene("4", "red"), ai))
+        merge.merge(base, Scene(XmlNode("scene")), ai)
+        assertTrue(merge.conflicts.isNotEmpty())
+    }
+
     @Test fun jsonPreservesLongIdsAsStringsAndNestedArrays() {
         val fields = json("id" to layer.id.toString(), "names" to listOf("A", "B"), "optional" to null)
         val decoded = JSONObject(fields.toString())

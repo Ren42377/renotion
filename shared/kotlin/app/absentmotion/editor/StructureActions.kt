@@ -59,7 +59,9 @@ import app.absentmotion.model.effects
 import app.absentmotion.model.finiteFloat
 import app.absentmotion.model.valueAt
 
-object MultiSelect {
+object MultiSelect : LayerSelection()
+
+open class LayerSelection {
     var active by globalState { mutableStateOf(false) }
     private var chosen by globalState { mutableStateOf(setOf<Long>()) }
     var revision = 0L
@@ -168,7 +170,7 @@ fun EditorState.groupLayers(ids: Set<Long>, blend: String? = null, anchor: Pair<
     val label = numbered(AppText.get(R.string.model_layer_group))
     edit { s -> s.grouped(ids, blend, id, label, sampleMs).let { g -> anchor?.let { (x, y) -> g.withAnchorAt(id, x, y) } ?: g } }
     if (scene.layer(id) == null) return
-    MultiSelect.clear()
+    layerSelection.clear()
     selectedId = id
     panel = EditorPanel.Tools
 }
@@ -575,7 +577,7 @@ internal fun Scene.parented(ids: Collection<Long>, parentId: Long?, atMs: Int? =
 }
 
 fun EditorState.setParentOfChosen(parentId: Long?): Int {
-    val (next, skipped) = scene.parented(MultiSelect.ids, parentId, sampleMs)
+    val (next, skipped) = scene.parented(layerSelection.ids, parentId, sampleMs)
     if (next.node !== scene.node) edit { next }
     return skipped
 }
@@ -583,7 +585,7 @@ fun EditorState.setParentOfChosen(parentId: Long?): Int {
 suspend fun EditorState.alignSelection(edge: Int) {
     val document = scene
     val at = sampleMs
-    val layers = MultiSelect.ids.mapNotNull { scene.layer(it) }
+    val layers = layerSelection.ids.mapNotNull { scene.layer(it) }
     val bounds = layers.mapNotNull { l -> engine.layerBounds(l.id, at)?.let { l to it } }
     if (bounds.isEmpty() || scene.node !== document.node) return
     val horizontal = edge < 3
@@ -616,7 +618,7 @@ internal fun Scene.movedTogether(ids: Set<Long>, timeMs: Int, aboutX: Float, abo
 suspend fun EditorState.distributeSelection(horizontal: Boolean) {
     val document = scene
     val at = sampleMs
-    val items = MultiSelect.ids.mapNotNull { scene.layer(it) }.mapNotNull { l -> engine.layerBounds(l.id, at)?.let { l to it } }
+    val items = layerSelection.ids.mapNotNull { scene.layer(it) }.mapNotNull { l -> engine.layerBounds(l.id, at)?.let { l to it } }
         .sortedBy { (_, b) -> if (horizontal) b[0] else b[1] }
     if (items.size < 3 || scene.node !== document.node) return
     fun from(b: FloatArray) = if (horizontal) b[0] else b[1]
@@ -653,7 +655,7 @@ private var lastBlockMove: BlockMove? = null
 
 fun EditorState.moveClipEdges(end: Boolean, extend: Boolean) {
     val ids = chosenLayers.map { it.id }
-    val again = lastBlockMove?.let { it.scene.get() === scene.node && it.end == end && it.frame == frame && it.selection == MultiSelect.revision } == true
+    val again = lastBlockMove?.let { it.scene.get() === scene.node && it.end == end && it.frame == frame && it.selection == layerSelection.revision } == true
     lastBlockMove = null
     if (extend || ids.size < 2 || again) {
         edit { it.withClipEdgesAt(ids, frame, end, extend) }
@@ -663,7 +665,7 @@ fun EditorState.moveClipEdges(end: Boolean, extend: Boolean) {
     val lined = scene.withClipEdgesAt(ids, frame, end, false)
     edit { block }
     if (block == lined) return
-    lastBlockMove = BlockMove(java.lang.ref.WeakReference(scene.node), end, frame, MultiSelect.revision)
+    lastBlockMove = BlockMove(java.lang.ref.WeakReference(scene.node), end, frame, layerSelection.revision)
     hint(R.string.history_line_up_hint)
 }
 

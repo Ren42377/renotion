@@ -22,15 +22,15 @@ internal fun AccessIndicator() {
     session.review?.let { item ->
         app.absentmotion.ui.home.ToolReviewDialog(item) { session.review = null }
     }
-    if (session.enabled) Box(Modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.TopCenter) {
-        Text("MCP · Putus", color = Am.OnAccent, modifier = Modifier.background(Am.Accent, RoundedCornerShape(16.dp))
-            .clickable { session.stop() }.padding(horizontal = 12.dp, vertical = 5.dp))
-    }
+
 }
 
 @Composable
 internal fun McpSettings() {
     val session = LocalMcp.current ?: return
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { if (it) session.activate() else session.denied() }
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().background(Am.Card, RoundedCornerShape(16.dp)).clickable { open = true }.padding(18.dp)) {
         Text("MCP", Modifier.weight(1f), color = Am.Navy, fontWeight = FontWeight.Bold)
@@ -47,8 +47,12 @@ internal fun McpSettings() {
                 Text(code, fontWeight = FontWeight.Bold, color = Am.Navy)
                 DialogPill("Kode sama, pasangkan", Modifier.fillMaxWidth()) { session.confirm() }
             }
-            DialogPill(if (session.enabled) "Putuskan" else "Aktifkan akses penuh", Modifier.fillMaxWidth()) {
-                if (session.enabled) session.stop() else session.start()
+            if (session.enabled) {
+                Text("Sesi berlanjut di latar belakang. Putuskan lewat notifikasi AbsentMotion MCP.", color = Am.Navy)
+            } else DialogPill("Aktifkan akses penuh", Modifier.fillMaxWidth()) {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && !session.notificationsAllowed())
+                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                else session.activate()
             }
             if (session.paired) DialogPill("Cabut pasangan", Modifier.fillMaxWidth()) { session.stop(revoke = true) }
             session.recent.forEach { Text(it, color = Am.HomeDim) }

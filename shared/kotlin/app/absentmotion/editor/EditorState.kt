@@ -96,7 +96,21 @@ class EditorState(
     val settings: AppSettings,
     val saver: ProjectSaver,
     val lookOnly: Boolean = false,
+    isolatedEditor: Boolean = false,
 ) {
+    internal val layerSelection: LayerSelection = if (isolatedEditor) LayerSelection() else MultiSelect
+    internal val isolated get() = layerSelection !== MultiSelect
+    internal var documentChanged: ((Scene, Scene) -> Unit)? = null
+    internal fun rebaseWorkspace(next: Scene) {
+        check(isolated)
+        history = EditHistory({ root }, ::apply)
+        apply(next, true)
+    }
+    internal fun mergeDocument(next: Scene) {
+        check(!gestureOpen && typing == null && !addingMedia)
+        history.edit(null, next)
+    }
+
     private var root by mutableStateOf(initial.withMattesFollowing())
 
     var groupPath by mutableStateOf<List<Long>>(emptyList())
@@ -131,7 +145,7 @@ class EditorState(
         endGesture()
         playing = false
         shownChange = null
-        MultiSelect.clear()
+        layerSelection.clear()
         panel = EditorPanel.Tools
         effectIndex = -1
         keyTarget = null
@@ -148,7 +162,7 @@ class EditorState(
         enteredMs = enteredMs.take(target)
         selectedId = exited
         frame = scene.frameAt(ms.toInt()).coerceIn(0, maxOf(scene.lastFrame, 0))
-        PreviewCache.interaction()
+        if (!isolated) PreviewCache.interaction()
         if (!lookOnly) engine.setScene(scene, timeMs)
     }
 
@@ -160,7 +174,7 @@ class EditorState(
         shownChange = null
         val hostMs = timeMs
         val hostFps = scene.fps
-        MultiSelect.clear()
+        layerSelection.clear()
         selectedId = null
         panel = EditorPanel.Tools
         effectIndex = -1
@@ -168,7 +182,7 @@ class EditorState(
         enteredMs = enteredMs.take(groupPath.size) + hostMs
         groupPath = groupPath + id
         frame = inner.frameAt(group.nestedTime(hostMs.toDouble(), hostFps, quantize = false).ms.toInt().coerceIn(0, maxOf(inner.totalTime, 0))).coerceIn(0, maxOf(scene.lastFrame, 0))
-        PreviewCache.interaction()
+        if (!isolated) PreviewCache.interaction()
         if (!lookOnly) engine.setScene(scene, timeMs)
     }
 
@@ -208,7 +222,7 @@ class EditorState(
         set(value) {
             if (value != null && value != selection && scene.layer(value)?.locked == true) return hint(R.string.layer_locked_hint)
             if (value != selection) {
-                Glide.interrupt()
+                if (!isolated) Glide.interrupt()
                 if (liveRecording != null) endGesture()
                 val oldKind = selection?.let { scene.layer(it)?.kind }
                 val newKind = value?.let { scene.layer(it)?.kind }
@@ -412,7 +426,7 @@ class EditorState(
         return landed(fresh, land.slot)
     }
 
-    private val history = EditHistory({ root }, ::apply)
+    private var history = EditHistory({ root }, ::apply)
 
     internal var copyScope: kotlinx.coroutines.CoroutineScope? = null
     internal val copying = HashSet<String>()
@@ -501,7 +515,7 @@ class EditorState(
 
     fun edit(key: Any? = null, pivot: Long? = null, change: (Scene) -> Scene) {
         val step = key ?: batchKey
-        Glide.interrupt()
+        if (!isolated) Glide.interrupt()
         val previous = liveRecording
         if (previous != null && (step != previous.key || pivot != previous.pivotId)) endGesture()
         if (staleKey != null && step != staleKey) followStalePaths()
@@ -666,14 +680,14 @@ class EditorState(
     }
 
     fun undo() {
-        Glide.interrupt()
+        if (!isolated) Glide.interrupt()
         if (liveRecording != null) endGesture()
         val before = root
         history.undo()?.let { note(true, it, before) }
     }
 
     fun redo() {
-        Glide.interrupt()
+        if (!isolated) Glide.interrupt()
         if (liveRecording != null) endGesture()
         val before = root
         history.redo()?.let { note(false, before, it) }
@@ -684,15 +698,16 @@ class EditorState(
         val oldRoot = root
         val oldPath = groupPath
         root = next
+        documentChanged?.invoke(oldRoot, next)
         groupPath = next.openablePath(groupPath)
         if (groupPath.size < oldPath.size) {
             enteredMs = enteredMs.take(groupPath.size)
             shownChange = null
         }
         val now = scene
-        if (MultiSelect.active) {
+        if (layerSelection.active) {
             val alive = now.layers.filterNot { it.locked }.mapTo(HashSet()) { it.id }
-            MultiSelect.ids = MultiSelect.ids.filterTo(LinkedHashSet()) { it in alive }
+            layerSelection.ids = layerSelection.ids.filterTo(LinkedHashSet()) { it in alive }
         }
         canUndo = history.canUndo
         canRedo = history.canRedo

@@ -267,8 +267,8 @@ internal fun EditorState.addCaptions(chunks: List<Chunk>, style: CaptionStyle, f
     val layers = scene.captionLayers(chunks, style) { text, size -> captionTextHeight(fonts, text, style.font, size, wrap) }
     edit { s -> layers.fold(s) { acc, layer -> acc.add(layer) } }
     selectedId = null
-    MultiSelect.ids = layers.map { it.id }.toSet()
-    MultiSelect.active = true
+    layerSelection.ids = layers.map { it.id }.toSet()
+    layerSelection.active = true
     frame = scene.frameAt(layers.first().startTime)
     addOpen = false
 }

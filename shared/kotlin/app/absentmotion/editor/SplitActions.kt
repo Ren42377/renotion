@@ -45,7 +45,7 @@ internal suspend fun EditorState.addSplitParts(context: android.content.Context,
     val label = app.absentmotion.i18n.AppText.get(app.absentmotion.R.string.split_group, sourceName.ifBlank { app.absentmotion.i18n.AppText.get(app.absentmotion.R.string.split_layers_title) })
     oneStep { edit { it.withSplitParts(source, medias, id, label, frame, settings.defaultLayerDuration, sampleMs) } }
     if (scene.layer(id) != null) {
-        MultiSelect.clear()
+        layerSelection.clear()
         selectedId = id
         panel = EditorPanel.Tools
     }

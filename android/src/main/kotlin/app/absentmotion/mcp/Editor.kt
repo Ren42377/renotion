@@ -148,7 +148,7 @@ internal fun Commands.editorActions() {
         when {
             a.optBoolean("all") -> s.selectAll()
             ids.size == 1 -> s.switchLayer(ids.single())
-            ids.isNotEmpty() -> { MultiSelect.ids = ids.toSet(); MultiSelect.active = true }
+            ids.isNotEmpty() -> { s.layerSelection.ids = ids.toSet(); s.layerSelection.active = true }
             else -> Unit
         }
     }
@@ -158,7 +158,7 @@ internal fun Commands.editorActions() {
         require(parent == null || (parent != s.selectedId && s.scene.layer(parent) != null))
         s.setParent(parent)
     }
-    action("group.create", "Group selected layers") { editor().groupLayers(MultiSelect.ids.also { require(it.isNotEmpty()) }) }
+    action("group.create", "Group selected layers") { editor().run { groupLayers(layerSelection.ids.also { require(it.isNotEmpty()) }) } }
     action("group.enter", "id of nested scene") { a ->
         val s = editor()
         val layer = s.target(a)
@@ -173,7 +173,9 @@ internal fun Commands.editorActions() {
     action("shortcut.run", "name from shortcut.list. Applies to current selection and editor context") { a ->
         val shortcut = Shortcut.valueOf(a.getString("name"))
         if (shortcut in listOf(Shortcut.PlayPause, Shortcut.Export)) foreground()
-        DeskShortcuts.run(editor(shortcut != Shortcut.PlayPause), shortcut, app::closeEditor)
+        val state = editor(shortcut != Shortcut.PlayPause)
+        if (app.live) DeskShortcuts.run(state, shortcut, app.ui::closeEditor)
+        else app.shortcut(state, shortcut)
     }
     action("timeline.seek", "frame or atMs") { a ->
         val s = editor(false)

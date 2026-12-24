@@ -25,7 +25,7 @@ internal fun JSONObject.id(key: String = "id"): Long = getString(key).toLong()
 internal fun JSONObject.keysList() = keys().asSequence().toList()
 internal suspend fun <T> disk(block: () -> T) = withContext(Dispatchers.IO) { block() }
 
-internal class Commands(val app: MainActivity) {
+internal class Commands(val app: Workspace) {
     private val descriptions = linkedMapOf<String, String>()
     private val handlers = mutableMapOf<String, suspend (JSONObject) -> Any?>()
     private val session = UUID.randomUUID().toString()
@@ -41,13 +41,13 @@ internal class Commands(val app: MainActivity) {
     var home: ((JSONObject) -> JSONObject)? = null
     val uploads = Uploads(app)
     val screen = Screen(this)
-    val visible get() = app.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    val visible get() = app.visible
 
     fun foreground() = check(visible) { "needs_foreground" }
     fun atHome() = check(app.canControlHome) { "Home required. Check status first." }
     fun editor(paused: Boolean = true): EditorState {
         val s = checkNotNull(app.editor) { "Open a project first" }
-        check(app.mcpScreen == "editor" && !s.lookOnly && !s.addingMedia && !s.gestureOpen && s.typing == null) {
+        check(!(app.live && app.activity?.touching == true) && app.mcpScreen == "editor" && !s.lookOnly && !s.addingMedia && !s.gestureOpen && s.typing == null) {
             "Editor busy. Finish the active edit or close the overlay first."
         }
         if (paused) check(!s.playing && s.countInRemaining == 0) { "Pause playback first" }
@@ -60,6 +60,7 @@ internal class Commands(val app: MainActivity) {
     }
 
     init {
+        workspaceActions()
         screenActions()
         projectActions()
         editorActions()
@@ -99,15 +100,15 @@ internal class Commands(val app: MainActivity) {
         val s = app.editor
         val node = s?.project?.node
         val path = s?.groupPath.orEmpty()
-        if (root !== node || focus != path || s?.selectedId != selected || MultiSelect.revision != selectionVersion || frame != s?.frame) {
+        if (root !== node || focus != path || s?.selectedId != selected || (s?.layerSelection?.revision ?: 0L) != selectionVersion || frame != s?.frame) {
             selected = s?.selectedId
-            selectionVersion = MultiSelect.revision
+            selectionVersion = (s?.layerSelection?.revision ?: 0L)
             frame = s?.frame
             root = node
             focus = path
             counter++
         }
-        val effects = app.engine.effects.value
+        val effects = app.catalog
         if (catalog !== effects) {
             catalog = effects
             catalogCounter++
@@ -121,17 +122,20 @@ internal class Commands(val app: MainActivity) {
         return json(
             "version" to BuildConfig.VERSION_NAME, "screen" to app.mcpScreen,
             "foreground" to visible, "homeReady" to app.canControlHome,
-            "home" to home?.invoke(JSONObject()), "export" to export?.invoke("status", JSONObject()),
+            "home" to if (app.live) home?.invoke(JSONObject()) else null, "export" to if (app.live) export?.invoke("status", JSONObject()) else null,
             "projectId" to s?.projectId, "revision" to revision, "catalogRevision" to catalogRevision,
             "scene" to s?.let {
                 json("title" to it.scene.title, "width" to it.scene.width, "height" to it.scene.height,
                     "fps" to it.scene.fps, "durationMs" to it.scene.totalTime, "layers" to it.scene.layers.size,
                     "groups" to it.groupPath.map(Long::toString), "frame" to it.frame, "timeMs" to it.timeMs,
-                    "selectedId" to it.selectedId?.toString(), "selection" to MultiSelect.ids.map(Long::toString),
+                    "selectedId" to it.selectedId?.toString(), "selection" to it.layerSelection.ids.map(Long::toString),
                     "playing" to it.playing, "panel" to it.panel.name, "undo" to it.canUndo, "redo" to it.canRedo,
                     "missingMedia" to it.missingMedia.size, "saveFailed" to it.saver.failing,
-                    "busy" to (it.addingMedia || it.gestureOpen || it.typing != null))
-            })
+                    "busy" to (app.reason() != null))
+            }).apply {
+            val meta = app.info()
+            for (key in meta.keysList()) put(key, meta.get(key))
+        }
     }
 
     suspend fun call(action: String, args: JSONObject): JSONObject {
@@ -140,12 +144,14 @@ internal class Commands(val app: MainActivity) {
             val q = args.optString("query")
             return json("actions" to descriptions.filter { (k, v) -> k.contains(q, true) || v.contains(q, true) })
         }
+        app.checkAvailable(action)
         val (revision, catalogRevision) = revisions()
         if (args.has("projectId")) check(app.editor?.projectId == args.getString("projectId")) { "Project changed" }
         if (args.has("revision")) check(revision == args.getString("revision")) { "Scene changed. Refresh status." }
         if (args.has("catalogRevision")) check(catalogRevision == args.getString("catalogRevision")) { "Catalog changed. Refresh effects and tools." }
         val handler = handlers[action] ?: error("Unknown action. Use ren_actions.")
         val result = handler(args)
+        if (action == "export.close") app.live = false
         if (action.startsWith("upload.") || action == "preview" || action == "screen") return result as JSONObject
         return json("result" to (if (result is Unit) true else result), "state" to status())
     }

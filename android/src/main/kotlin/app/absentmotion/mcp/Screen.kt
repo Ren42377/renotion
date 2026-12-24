@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 
 // Only the app's focused activity receives gestures. No global screen capture or input service.
 internal class Screen(private val commands: Commands) {
-    private val app get() = commands.app
+    private val app get() = commands.app.ui
     private val decor get() = app.window.decorView
     private class Shot(val id: String, val page: String, val width: Int, val height: Int, val w: Int, val h: Int)
     private var last: Shot? = null
@@ -100,7 +100,7 @@ internal fun Commands.screenActions() {
     action("ui.gesture", "One tap, hold or drag on the focused AbsentMotion window. screenId, x, y in ren_screen pixels. Optional toX, toY, durationMs. Refresh after each gesture.") { screen.gesture(it) }
     action("ui.back", "Navigate back within the foreground activity") {
         foreground()
-        require(app.hasWindowFocus() && app.onBackPressedDispatcher.hasEnabledCallbacks())
-        app.onBackPressedDispatcher.onBackPressed()
+        require(app.ui.hasWindowFocus() && app.ui.onBackPressedDispatcher.hasEnabledCallbacks())
+        app.ui.onBackPressedDispatcher.onBackPressed()
     }
 }

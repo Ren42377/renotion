@@ -74,7 +74,7 @@ fun EditorState.goTo(spot: EditSpot): Boolean {
     endGesture()
     playing = false
     addOpen = false
-    MultiSelect.clear()
+    layerSelection.clear()
     exitTo(groupPath.zip(path).takeWhile { (a, b) -> a == b }.size)
     path.drop(groupPath.size).forEach(::enterGroup)
     val here = scene
