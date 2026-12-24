@@ -186,13 +186,18 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
             filters.forEach { (key,value) -> put(key,value) }
         }.toString()
     }
-    var list by remember(criteria) { mutableStateOf(emptyList<OvAsset>()) }
+    val picks = remember(criteria, audio) {
+        if (audio && query.isEmpty() && !creator && filters.isEmpty()) openversePicks(category) else emptyList()
+    }
+    var list by remember(criteria) { mutableStateOf(picks) }
     var page by remember(criteria) { mutableIntStateOf(1) }
     var more by remember(criteria) { mutableStateOf(false) }
     var loading by remember(criteria) { mutableStateOf(false) }
     var retry by remember(criteria) { mutableIntStateOf(0) }
     var searched by remember(criteria) { mutableStateOf(false) }
-    var note by remember(criteria) { mutableStateOf<String?>(null) }
+    var note by remember(criteria) {
+        mutableStateOf(if (picks.isNotEmpty()) "Pilihan CC0 · Tekan Cari untuk hasil lain" else null)
+    }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun search() {
         if (loading) return

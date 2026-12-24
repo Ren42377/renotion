@@ -112,6 +112,24 @@ class McpTest {
         assertThrows(IllegalArgumentException::class.java) { Openverse.query(true, json("page" to 13)) }
     }
 
+    @Test fun soundPicksUseLicensedOpenverseIdsAndOnlyFetchHttps() {
+        val effects = openversePicks("SFX")
+        val ambience = openversePicks("Ambience")
+        assertEquals(3, effects.size)
+        assertEquals(3, ambience.size)
+        assertTrue(openversePicks("Musik").isEmpty())
+        assertEquals(6, (effects + ambience).distinctBy { it.id }.size)
+        for (asset in effects + ambience) {
+            assertTrue(asset.audio && !asset.music && asset.license == "cc0")
+            assertTrue(asset.credit.contains(asset.page))
+            assertTrue(asset.field("url").startsWith("https://cdn.freesound.org/previews/"))
+        }
+        val legacy = JSONObject(effects.first().source.toString())
+            .put("url","http://cdn.freesound.org/previews/398/398026_7586736-hq.mp3")
+        assertEquals(effects.first().field("url"), OvAsset(legacy, true).field("url"))
+        assertFalse(Openverse.valid(OvAsset(legacy.put("url","http://example.org/sample.mp3"), true)))
+    }
+
     @Test fun svgPreviewUsesOriginalGeometryWithNoThumbnailOrExternalLoad() {
         val image = OvAsset(json("id" to "12345678-1234-1234-1234-123456789abc",
             "url" to "https://example.org/ICON.SVG?width=400", "license" to "by"), false)

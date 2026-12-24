@@ -25,7 +25,13 @@ import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
 internal data class OvAsset(val source: JSONObject, val audio: Boolean) {
-    fun field(key: String) = if (source.isNull(key)) "" else source.optString(key).trim()
+    fun field(key: String): String {
+        val value = if (source.isNull(key)) "" else source.optString(key).trim()
+        // Some indexed Freesound previews still use the old HTTP scheme.
+        if (key == "url" && value.startsWith("http://cdn.freesound.org/previews/"))
+            return "https://" + value.removePrefix("http://")
+        return value
+    }
     val id = field("id").also { UUID.fromString(it) }
     val title = field("title").ifEmpty { "Openverse" }.take(160)
     val author = field("creator")
@@ -53,7 +59,7 @@ internal data class OvAsset(val source: JSONObject, val audio: Boolean) {
     }
     private companion object {
         val musicHint = Regex("""\b(music|musical|song|soundtrack|melody|vocals?|instrumental|guitar|piano|chords?|beats?|drums?|bpm|remix|synth|jingle|band|orchestra|singing)\b""")
-        val soundHint = Regex("""\b(sfx|fx|foley|sound effects?|ambience|ambiance|field recording|soundscape|room tone|rain|rainfall|thunder|wind|water|waves|forest|birds?|footsteps?|doors?|traffic|whoosh|swoosh|click|explosion|impacts?|applause|typing|nature|fire|machine|thud|rustle)\b""")
+        val soundHint = Regex("""\b(sfx|fx|foley|sound effects?|ambience|ambiance|field recording|soundscape|room tone|rain|rainfall|thunder|wind|water|waves|forest|birds?|footsteps?|doors?|traffic|whoosh|swoosh|click|explosion|impacts?|applause|typing|nature|fire|machine|thud|rustle|turning pages|paper|spray|walking)\b""")
     }
     val credit = listOf(title, author, page, license.uppercase() + " " + field("license_version"),
         field("license_url"), field("attribution")).filter(String::isNotBlank).distinct().joinToString(" · ")
