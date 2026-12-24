@@ -19,6 +19,10 @@ private fun XmlNode.indexed(): Map<String, XmlNode> {
     }
 }
 
+// Scene.writeXml stamps each file independently, including the two draft files.
+internal fun Scene.sameDocument(other: Scene) = node === other.node ||
+    node.with("modifiedTime", null) == other.node.with("modifiedTime", null)
+
 internal class SceneMerge {
     private val lastWriter = hashMapOf<String, Boolean>()
     private val changed = hashSetOf<String>()
@@ -31,11 +35,12 @@ internal class SceneMerge {
     val conflicts = linkedSetOf<String>()
 
     fun record(old: XmlNode, next: XmlNode, ai: Boolean, path: String = "scene") {
-        if (old === next) return
+        if (old == next) return
         changed.add(path)
+        lastWriter[path] = ai
         fun mark(key: String) { lastWriter[key] = ai }
         for (attr in old.attrs.keys + next.attrs.keys) {
-            if (old[attr] == next[attr]) continue
+            if (old[attr] == next[attr] || attr == "modifiedTime") continue
             val key = "$path@$attr"
             mark(key)
             val prev = coordinates(attr, old[attr]) ?: continue
@@ -73,6 +78,7 @@ internal class SceneMerge {
             null -> if (old == mine) theirs else mine
         }
         val attrs = (b.attrs.keys + u.attrs.keys + a.attrs.keys).mapNotNull { key ->
+            if (key == "modifiedTime") return@mapNotNull u[key]?.let { key to it }
             val field = "$path@$key"
             val old = coordinates(key, b[key])
             val mine = coordinates(key, u[key])
@@ -111,8 +117,9 @@ internal class SceneMerge {
                 mine == theirs -> mine
                 original != null && mine != null && theirs != null && child in changed ->
                     combine(original, mine, theirs, child)
-                original == null && mine != null && theirs != null && mine.name == "kf" ->
-                    if (lastWriter[child] == true) theirs else mine
+                original == null && mine != null && theirs != null && mine.name in setOf(
+                    "kf", "location", "pivot", "rotation", "opacity", "scale", "tilt", "skew", "fillColor", "property"
+                ) -> if (lastWriter[child] == true) theirs else mine
                 original == null && mine != null && theirs != null && mine.name == "transform" ->
                     combine(XmlNode("transform"), mine, theirs, child)
                 original == theirs -> mine
@@ -129,6 +136,15 @@ internal class SceneMerge {
             val sorted = keys.map { children[it] }.sortedBy { it["t"]?.toDoubleOrNull() ?: 0.0 }
             keys.forEachIndexed { i, index -> children[index] = sorted[i] }
         }
-        return u.copy(attrs = attrs, text = chosen("$path#text", b.text, u.text, a.text).orEmpty(), children = children)
+        val result = u.copy(attrs = attrs, text = chosen("$path#text", b.text, u.text, a.text).orEmpty(), children = children)
+        if (result.name != "scene" || result["totalTime"] == null) return result
+        // Concurrent insertions may lengthen the timeline by different amounts.
+        fun end(node: XmlNode) = node.children.asSequence().filter { it.name in Scene.LAYER_TAGS }
+            .maxOfOrNull { it["endTime"]?.toIntOrNull() ?: 0 } ?: 0
+        val duration = end(result)
+        return if (duration > Scene(result).totalTime ||
+            (end(u) == Scene(u).totalTime && end(a) == Scene(a).totalTime)) {
+            result.with("totalTime", duration.toString())
+        } else result
     }
 }

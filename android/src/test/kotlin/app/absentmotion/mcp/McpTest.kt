@@ -27,6 +27,22 @@ class McpTest {
         assertTrue(merge.conflicts.isNotEmpty())
     }
 
+    @Test fun concurrentInsertionsKeepBothEndsAndIgnoreDraftTimestamps() {
+        val base = Scene(XmlNode("scene", mapOf("totalTime" to "0", "modifiedTime" to "100")))
+        val newer = Scene(base.node.with("modifiedTime", "200"))
+        assertTrue(base.sameDocument(newer))
+        val left = base.add(layer)
+        val right = newer.add(Layer(XmlNode("shape", mapOf("id" to "8", "endTime" to "750"))))
+        assertFalse(left.sameDocument(right))
+        val merge = SceneMerge()
+        merge.record(base.node, left.node, false)
+        merge.record(base.node, right.node, true)
+        val merged = merge.merge(base, left, right)
+        assertEquals(2000, merged.totalTime)
+        assertEquals(2, merged.layers.size)
+        assertTrue(merge.conflicts.isEmpty())
+    }
+
     @Test fun keyframeAxesAndUndoAreMergedInWriteOrder() {
         fun scene(v: String) = Scene(XmlNode("scene", children = listOf(
             XmlNode("location", children = listOf(XmlNode("kf", mapOf("t" to "0.2", "v" to v)))))))

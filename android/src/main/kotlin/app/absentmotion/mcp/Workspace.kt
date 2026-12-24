@@ -83,9 +83,9 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     fun info() = json("mode" to if (live) "live" else "independent", "backgroundActive" to true,
         "userEditor" to describe(user), "aiEditor" to describe(ai), "sameProject" to (ai != null && user?.projectId == ai?.projectId),
         "busyReason" to reason(), "syncStatus" to when {
-            failure != null -> "failed"
             waiting?.isActive == true -> "pending"
             tracking.conflicts.isNotEmpty() -> "conflict"
+            failure != null -> "failed"
             dirty -> "modified"
             else -> "synced"
         }, "syncError" to failure, "conflicts" to tracking.conflicts.toList())
@@ -107,15 +107,21 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
                 Triple(saved, drafts.load(id), drafts.load("base-$id"))
             } }
             val current = user?.takeIf { it.projectId == id }?.project ?: loaded.first
-            val restored = loaded.second?.takeIf { loaded.third != null && it != loaded.third }
-            base = if (restored != null) loaded.third else current
+            val storedBase = loaded.third
+            val restored = loaded.second?.takeIf {
+                storedBase != null && !it.sameDocument(storedBase) && !it.sameDocument(current)
+            }
+            base = if (restored != null) storedBase else current
             observed = current
             val original = checkNotNull(base)
             if (restored != null) {
                 tracking.record(original.node, restored.node, true)
                 tracking.record(original.node, current.node, false)
             }
-            withContext(DiskThread.dispatcher) { drafts.save("base-$id", original) }
+            withContext(DiskThread.dispatcher) {
+                if (restored == null) drafts.sceneFile(id).delete()
+                drafts.save("base-$id", original)
+            }
             val saver = ProjectSaver(id, drafts, recovery, failed = { failure = it.message })
             val worker = renderer()
             worker.startProblem().await()?.let { error(it) }
@@ -176,6 +182,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         state.saver.commit(merged)
         val flush = state.saver.flush()
         disk { flush.get() }
+        check(!state.saver.failing) { "Workspace draft save failed" }
         withContext(DiskThread.dispatcher) { drafts.save("base-$id", merged) }
         projectsChanged++
         if (close) discard()
