@@ -282,12 +282,13 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
     }
 
     private fun softFrame(source: DesktopFrameInput, wanted: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
-        var made: DecodedFrame? = null
+        if (obsolete()) return null
         val started = System.nanoTime()
-        kotlinx.coroutines.runBlocking(StopReading(obsolete)) {
+        val allowReduced = !exact && !app.absentmotion.platform.PlatformFeatures.desktop && decodeCostMs > 24
+        var made: DecodedFrame? = source.directPicture(wanted, allowReduced)
+        if (made == null) kotlinx.coroutines.runBlocking(StopReading(obsolete)) {
             source.read(listOf(wanted)) { _, yuv ->
-                val light = !exact && !app.absentmotion.platform.PlatformFeatures.desktop && decodeCostMs > 24 &&
-                    yuv.width * yuv.height >= 900000 && yuv.width % 2 == 0 && yuv.height % 2 == 0
+                val light = allowReduced && yuv.width * yuv.height >= 900000 && yuv.width % 2 == 0 && yuv.height % 2 == 0
                 val input = if (!light) yuv else Yuv(yuv.y, yuv.yRow, yuv.yPixel, yuv.u, yuv.v,
                     yuv.uvRow, yuv.uvPixel, yuv.left, yuv.top, yuv.width, yuv.height, yuv.alpha, 2)
                 made = ffamp!!.softFrame(input, wanted, source.colorStandard, source.fullRange)

@@ -194,6 +194,7 @@ if(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND EXISTS ${FFAMP_DIR}/include/absen
     add_subdirectory(${FFAMP_DIR} ffamp EXCLUDE_FROM_ALL)
     target_compile_options(ffamp_lib PRIVATE -O3 -g0 -ffunction-sections -fdata-sections -fvisibility=hidden)
     add_library(amffamp SHARED ffamp_jni.cpp)
+    target_include_directories(amffamp PRIVATE ${FFAMP_DIR}/src)
     target_compile_options(amffamp PRIVATE -O3 -g0 -Wall -fvisibility=hidden)
     target_link_libraries(amffamp PRIVATE ffamp_lib -Wl,--gc-sections -Wl,--exclude-libs,ALL android log)
 endif()

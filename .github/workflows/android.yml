@@ -50,6 +50,15 @@ jobs:
         if: env.VARIANT == 'debug'
         run: node --test tools/ren-motion-mcp.test.mjs
 
+      - name: Check ProRes 4444 detail, timestamps and alpha
+        if: env.VARIANT == 'debug'
+        run: |
+          src=third_party/FFamp/src
+          g++ -O2 -std=c++20 -pthread -Ishared/cpp -I"$src" -Ithird_party/FFamp/include \
+            tools/prores_roundtrip.cpp "$src/prores_encode.cpp" "$src/prores_decode.cpp" "$src/parallel.cpp" \
+            -o "$RUNNER_TEMP/prores-test"
+          "$RUNNER_TEMP/prores-test"
+
       - name: Select JDK 21 and install the Android toolchain
         id: toolchain
         run: |

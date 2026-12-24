@@ -25,6 +25,7 @@ internal interface DesktopFrameInput : Closeable {
     val colorStandard: Int
     val fullRange: Boolean
     suspend fun read(wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int
+    fun directPicture(pts: Long, allowReduced: Boolean): DecodedFrame? = null
 }
 
 internal class StopReading(val now: () -> Boolean) : kotlin.coroutines.AbstractCoroutineContextElement(StopReading) {

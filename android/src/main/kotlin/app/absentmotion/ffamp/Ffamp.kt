@@ -47,6 +47,7 @@ internal object FfampNative {
     external fun readAlpha(handle: Long, track: Int, index: Int, buffer: ByteBuffer): Int
     external fun videoOpen(handle: Long, track: Int): Long
     external fun videoName(video: Long): String
+    external fun proResPicture(video: Long, index: Int, coefficients: IntArray, step: Int, shape: IntArray): Long
     external fun videoFeed(video: Long, index: Int): Int
     external fun videoTake(video: Long, buffer: ByteBuffer, shape: IntArray): Long
     external fun videoReset(video: Long)
@@ -309,12 +310,17 @@ internal object FfampMedia : FfampReaders {
     }.getOrDefault(false)
 }
 
-internal class SoftFrame(yuv: Yuv, pts: Long, standard: Int, fullRange: Boolean) : DecodedFrame {
-    override val hasAlpha = yuv.alpha != null
-    override val reduced = yuv.previewStep > 1
-    private var picture = FfampNative.picture(yuv.y, yuv.u, yuv.v, yuv.alpha, yuv.yRow, yuv.uvRow, yuv.width, yuv.height, yuvToRgb(shownStandard(standard, yuv.height), fullRange), yuv.previewStep).also { check(it != 0L) { "cannot make a ${yuv.width} x ${yuv.height} picture" } }
+internal class SoftFrame(
+    private var picture: Long, pts: Long, width: Int, height: Int,
+    override val hasAlpha: Boolean, override val reduced: Boolean
+) : DecodedFrame {
+    constructor(yuv: Yuv, pts: Long, standard: Int, fullRange: Boolean) : this(
+        FfampNative.picture(yuv.y, yuv.u, yuv.v, yuv.alpha, yuv.yRow, yuv.uvRow, yuv.width, yuv.height,
+            yuvToRgb(shownStandard(standard, yuv.height), fullRange), yuv.previewStep)
+            .also { check(it != 0L) { "cannot make a ${yuv.width} x ${yuv.height} picture" } },
+        pts, yuv.width / yuv.previewStep, yuv.height / yuv.previewStep, yuv.alpha != null, yuv.previewStep > 1)
     override val timestamp: Long = pts * 1000
-    override val cropRect = android.graphics.Rect(0, 0, yuv.width / yuv.previewStep, yuv.height / yuv.previewStep)
+    override val cropRect = android.graphics.Rect(0, 0, width, height)
     override val hardwareBuffer: android.hardware.HardwareBuffer? get() = if (picture == 0L) null else FfampNative.pictureBuffer(picture)
     override fun close() {
         if (picture != 0L) FfampNative.pictureRelease(picture)
@@ -345,7 +351,8 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
     private val table = Table(source, track)
     private val shape = source.info(track)
     private val intra = videoMime(source.format(track).getString(MediaFormat.KEY_MIME).orEmpty()) == "video/prores"
-    private var frame = ByteBuffer.allocateDirect((shape[1] * shape[2] * 3 / 2 + shape[1] * 2 + shape[2] * 2 + 64).toInt())
+    private val direct = intra && (shape[15] == 0x61703468L || shape[15] == 0x61703478L)
+    private var frame = ByteBuffer.allocateDirect(if (direct) 16 else (shape[1] * shape[2] * 3 / 2 + shape[1] * 2 + shape[2] * 2 + 64).toInt())
     private val dims = IntArray(4)
     private var next = 0
     private var queued = 0
@@ -357,6 +364,19 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
         private set
     override var fullRange: Boolean = shape[9] != 0L && shape[13] != 0L
         private set
+
+    override fun directPicture(pts: Long, allowReduced: Boolean): DecodedFrame? {
+        if (!direct || closed) return null
+        val index = table.pts.binarySearch(pts)
+        if (index < 0) return null
+        val step = if (allowReduced && shape[1] * shape[2] >= 900000L &&
+            shape[1] % 2 == 0L && shape[2] % 2 == 0L) 2 else 1
+        if (shape[9] == 0L) colorStandard = MediaFormat.COLOR_STANDARD_BT709
+        val coefficients = yuvToRgb(shownStandard(colorStandard, shape[2].toInt()), fullRange)
+        val buffer = FfampNative.proResPicture(video, index, coefficients, step, dims)
+        if (buffer == 0L) return null
+        return SoftFrame(buffer, pts, dims[0], dims[1], dims[2] != 0, step > 1)
+    }
 
     override suspend fun read(wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int {
         if (wanted.isEmpty()) return 0

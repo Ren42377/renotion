@@ -9,6 +9,7 @@
 #include "absent/audio.h"
 #include "absent/tools.h"
 #include "ffamp_clock.h"
+#include "ffamp_prores.h"
 
 using namespace absent;
 
@@ -28,6 +29,7 @@ struct Video {
     std::deque<android::SoftPicture> ready;
     std::vector<int64_t> later;
     double start;
+    std::unique_ptr<SoftDecoder> prores;
 };
 
 struct Audio {
@@ -231,10 +233,52 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoOpen(JNIEnv
     const double start = FileStart(*opened(h)->reader);
     std::vector<int64_t> later(k->samples.size() + 1, INT64_MAX);
     for (size_t i = k->samples.size(); i-- > 0;) later[i] = std::min(later[i + 1], micros(*k, k->samples[i].pts, start));
-    return reinterpret_cast<jlong>(new Video{opened(h), k, std::move(soft), {}, {}, std::move(later), start});
+    return reinterpret_cast<jlong>(new Video{opened(h), k, std::move(soft), {}, {}, std::move(later), start, {}});
 }
 
 JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_videoName(JNIEnv* env, jobject, jlong v) { return env->NewStringUTF(reinterpret_cast<Video*>(v)->soft->name()); }
+
+JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_proResPicture(
+        JNIEnv* env, jobject, jlong v, jint index, jintArray coefficients, jint step, jintArray shape) {
+    auto* d = reinterpret_cast<Video*>(v);
+    if (!d || index < 0 || size_t(index) >= d->track->samples.size() ||
+        (d->track->codec != fourcc("ap4h") && d->track->codec != fourcc("ap4x")) ||
+        env->GetArrayLength(coefficients) != 6 || env->GetArrayLength(shape) < 3) return 0;
+    if (!d->prores) d->prores = openProRes(d->track->codec, &lastError);
+    if (!d->prores) return 0;
+    const auto& sample = d->track->samples[size_t(index)];
+    d->packet.resize(sample.size);
+    if (!d->file->reader->read(*d->track, uint32_t(index), d->packet.data())) return 0;
+    jint k[6];
+    env->GetIntArrayRegion(coefficients, 0, 6, k);
+    AHardwareBuffer* result = nullptr;
+    jint dimensions[3]{};
+    d->prores->decode(d->packet.data(), d->packet.size(), sample.pts, [&](const Picture& picture) {
+        if (!am::valid444(picture, step)) return;
+        AHardwareBuffer_Desc desc{};
+        desc.width = uint32_t(picture.width / step);
+        desc.height = uint32_t(picture.height / step);
+        desc.layers = 1;
+        desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+        desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+        AHardwareBuffer* buffer = nullptr;
+        if (AHardwareBuffer_allocate(&desc, &buffer) != 0) return;
+        AHardwareBuffer_describe(buffer, &desc);
+        void* pixels = nullptr;
+        if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &pixels) != 0) {
+            AHardwareBuffer_release(buffer);
+            return;
+        }
+        am::render444(picture, k, step, static_cast<uint8_t*>(pixels), size_t(desc.stride) * 4);
+        AHardwareBuffer_unlock(buffer, nullptr);
+        dimensions[0] = picture.width / step;
+        dimensions[1] = picture.height / step;
+        dimensions[2] = picture.alpha ? 1 : 0;
+        result = buffer;
+    });
+    if (result) env->SetIntArrayRegion(shape, 0, 3, dimensions);
+    return reinterpret_cast<jlong>(result);
+}
 
 JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_videoFeed(JNIEnv*, jobject, jlong v, jint index) {
     auto* d = reinterpret_cast<Video*>(v);
