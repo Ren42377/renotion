@@ -11,6 +11,17 @@ import org.junit.Test
 class McpTest {
     private val layer = Layer(XmlNode("shape", mapOf("id" to "9007199254740993", "endTime" to "2000")))
 
+    @Test fun wakeRouteIsPairSpecificAndDoesNotExposeTheStoredDigest() {
+        val digest = "ab".repeat(32)
+        val action = wakeAction(digest)
+        val hash = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("ren-motion:wake:v1:$digest".toByteArray())
+        val suffix = hash.take(16).joinToString("") { "%02x".format(it) }
+        assertEquals("app.absentmotion.mcp.WAKE_$suffix", action)
+        assertNotEquals(wakeAction("cd".repeat(32)), action)
+        assertFalse(action.contains(digest))
+    }
+
     @Test fun independentEditsMergeByLayerPropertyAndLogicalTime() {
         fun scene(x: String, color: String) = Scene(XmlNode("scene", children = listOf(
             XmlNode("shape", mapOf("id" to "1", "x" to x, "color" to color)))))

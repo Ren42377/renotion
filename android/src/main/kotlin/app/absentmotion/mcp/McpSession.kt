@@ -1,10 +1,14 @@
 package app.absentmotion.mcp
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.compose.runtime.*
-import androidx.lifecycle.lifecycleScope
+import androidx.core.content.ContextCompat
 import app.absentmotion.MainActivity
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +28,10 @@ private const val KEY = "RenMotionLocalControl"
 private const val PORT = 39581
 private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
 private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+// A routing label, not a credential. Never send the client token or stored digest via Intent.
+internal fun wakeAction(digest: String): String =
+    "app.absentmotion.mcp.WAKE_" + sha(("ren-motion:wake:v1:" + digest).toByteArray()).hex().take(32)
+
 private data class Candidate(val digest: String, val code: String)
 
 private fun endpoint(): Pair<SSLContext, ByteArray> {
@@ -74,12 +82,41 @@ internal class McpSession(activity: MainActivity) {
     private val sockets = java.util.concurrent.ConcurrentHashMap.newKeySet<SSLSocket>()
     private var server: SSLServerSocket? = null
     private var generation = 0
+    private var wakeReceiver: BroadcastReceiver? = null
+    private var lastWake: Long? = null
+
+    // Some Android builds suspend the whole UID while a foreground service is still
+    // running. A package-scoped broadcast can let Android schedule the pending socket.
+    // This receiver cannot start the service, pair a client, or run any editor action.
+    private fun listenForWake() {
+        val digest = client ?: return
+        if (!enabled || wakeReceiver != null) return
+        val action = wakeAction(digest)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (enabled && intent.action == action && intent.`package` == app.packageName) {
+                    lastWake = SystemClock.elapsedRealtime()
+                }
+            }
+        }
+        try {
+            ContextCompat.registerReceiver(app.applicationContext, receiver, IntentFilter(action), ContextCompat.RECEIVER_EXPORTED)
+            wakeReceiver = receiver
+        } catch (_: RuntimeException) {
+            // The paired socket can still serve requests on devices without this facility.
+        }
+    }
+
+    fun wakeStatus() = json("registered" to (wakeReceiver != null),
+        "lastSignalMsAgo" to lastWake?.let { SystemClock.elapsedRealtime() - it })
+
     var review by mutableStateOf<app.absentmotion.tools.custom.Review?>(null)
     val commands = Commands(app)
     fun confirm() {
         val choice = pending ?: return
         client = choice.digest
         prefs.edit().putString("digest", choice.digest).apply()
+        listenForWake()
         pending = null
         notice = "Termux terhubung"
     }
@@ -87,6 +124,9 @@ internal class McpSession(activity: MainActivity) {
     fun stop(revoke: Boolean = false, fromService: Boolean = false) {
         generation++
         enabled = false
+        wakeReceiver?.let { runCatching { app.applicationContext.unregisterReceiver(it) } }
+        wakeReceiver = null
+        lastWake = null
         pending = null
         job?.cancel()
         job = null
@@ -109,6 +149,7 @@ internal class McpSession(activity: MainActivity) {
         if (enabled) return
         val epoch = ++generation
         enabled = true
+        listenForWake()
         notice = "Menyiapkan koneksi…"
         job = app.scope.launch {
             try {
@@ -177,7 +218,11 @@ internal class McpSession(activity: MainActivity) {
                         }
                         check(notificationsAllowed()) { "Notifications disabled" }
                         app.operation = action
-                        try { commands.call(action, req.optJSONObject("args") ?: JSONObject()) }
+                        try {
+                            commands.call(action, req.optJSONObject("args") ?: JSONObject()).also {
+                                if (action == "status") it.put("backgroundWake", wakeStatus())
+                            }
+                        }
                         finally { app.operation = null }
                     }
                 }

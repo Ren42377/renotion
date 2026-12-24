@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { spawn, execFileSync } from 'node:child_process'
 import { createServer } from 'node:tls'
+import { createServer as createRelay, connect } from 'node:net'
+import { existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { mkdtemp, mkdir, rm, writeFile, stat, readFile, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -40,10 +42,40 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
       socket.end(Buffer.concat([header.subarray(2), body]))
     })
   })
-  server.listen(39581, '127.0.0.1')
+  server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const child = spawn(process.execPath, ['tools/ren-motion-mcp.mjs', root], { env:{ ...process.env, HOME:home }, stdio:['pipe','pipe','inherit'] })
+  // Accept TCP but hold the TLS handshake until the simulated Android process wakes.
+  let frozen = false
+  const relay = createRelay(client => {
+    const resume = () => {
+      const upstream = connect(server.address().port, '127.0.0.1')
+      client.on('error', () => upstream.destroy())
+      upstream.on('error', () => client.destroy())
+      client.pipe(upstream).pipe(client)
+    }
+    if (!frozen) return resume()
+    const file = join(home, frozen + '.log')
+    const poll = setInterval(() => {
+      if (!existsSync(file)) return
+      clearInterval(poll)
+      if (!client.destroyed) resume()
+    }, 20)
+    client.once('close', () => clearInterval(poll))
+  })
+  relay.listen(39581, '127.0.0.1')
+  await once(relay, 'listening')
+  t.after(() => relay.close())
+  await mkdir(join(home, 'bin'))
+  for (const tool of ['am', 'adb']) {
+    await writeFile(join(home, 'bin', tool), '#!' + process.execPath + '\n' +
+      'require("node:fs").appendFileSync(process.env.HOME + "/' + tool + '.log", JSON.stringify(process.argv.slice(2)) + "\\n")\n',
+      { mode:0o700 })
+  }
+  const child = spawn(process.execPath, ['tools/ren-motion-mcp.mjs', root], {
+    env:{ ...process.env, HOME:home, PREFIX:home, TERMUX_VERSION:'test', REN_MOTION_ADB_SERIAL:'127.0.0.1:12345' },
+    stdio:['pipe','pipe','inherit']
+  })
   t.after(() => child.kill())
   const lines = createInterface({ input:child.stdout })[Symbol.asyncIterator]()
   let id = 0
@@ -100,6 +132,26 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   const previous = requests.length
   assert.equal((await call('ren_generate', {...spec,count:501})).isError, true)
   assert.equal(requests.length, previous)
+  assert.equal(await stat(join(home, 'am.log')).catch(() => null), null)
+  assert.equal(await stat(join(home, 'adb.log')).catch(() => null), null)
+  frozen = 'am'
+  const edit = await call('ren_generate', spec)
+  assert.equal(JSON.parse(edit.content[0].text).result.ids.length, 4)
+  assert.equal(requests.length, previous + 1, 'an edit is only sent once after wake')
+  const digest = createHash('sha256').update(requests[0].token).digest('hex')
+  const tag = createHash('sha256').update('ren-motion:wake:v1:' + digest).digest('hex').slice(0,32)
+  const args = await readFile(join(home, 'am.log'), 'utf8')
+  assert.deepEqual(JSON.parse(args), ['broadcast', '--receiver-registered-only', '--receiver-foreground',
+    '-p', 'app.absentmotion.mcp', '-a', 'app.absentmotion.mcp.WAKE_' + tag])
+  assert.ok(!args.includes(requests[0].token) && !args.includes(digest))
+  assert.equal(await stat(join(home, 'adb.log')).catch(() => null), null)
+  frozen = 'adb'
+  assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen, 'home')
+  assert.deepEqual(JSON.parse(await readFile(join(home, 'adb.log'), 'utf8')),
+    ['-s','127.0.0.1:12345','shell','dumpsys','-t','3','activity','service',
+      'app.absentmotion.mcp/app.absentmotion.mcp.McpService'])
+  assert.equal(requests.length, previous + 2)
+  frozen = false
   const count = requests.length
   makeCert()
   server.setSecureContext({ key:await readFile(join(home, 'key.pem')), cert:await readFile(join(home, 'cert.pem')) })
