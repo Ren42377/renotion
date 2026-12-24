@@ -74,7 +74,7 @@ class McpTest {
 
     @Test fun openverseFiltersKeepSoundAndMusicSeparate() {
         val fx = Openverse.query(true, json("category" to "Ambience", "query" to "rain & wind", "length" to "long"))
-        assertTrue(fx.contains("category=sound_effect") && fx.contains("q=ambience+rain+%26+wind"))
+        assertTrue(fx.contains("source=freesound") && !fx.contains("category=") && fx.contains("q=ambience+rain+%26+wind") && fx.contains("length=long"))
         val music = Openverse.query(true, json("category" to "Musik"))
         assertTrue(music.contains("category=music") && !music.contains("by"))
         assertThrows(IllegalArgumentException::class.java) {
