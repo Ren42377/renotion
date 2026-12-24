@@ -29,10 +29,32 @@ internal data class OvAsset(val source: JSONObject, val audio: Boolean) {
     val id = field("id").also { UUID.fromString(it) }
     val title = field("title").ifEmpty { "Openverse" }.take(160)
     val author = field("creator")
-    val license = field("license")
+    val license = field("license").lowercase()
     val page = field("foreign_landing_url")
-    val type = field("filetype").lowercase().substringAfterLast('/').substringBefore('+')
-    val music = audio && field("category") == "music"
+    private val category = field("category").lowercase()
+    val type = field("filetype").lowercase().substringAfterLast('/').substringBefore('+').substringBefore(';')
+        .removePrefix(".").ifEmpty {
+            field("url").substringBefore('?').substringBefore('#').substringAfterLast('/').substringAfterLast('.', "")
+                .lowercase().takeIf { it in setOf("svg","png","jpg","jpeg","webp","gif","mp3","wav","ogg") }.orEmpty()
+        }
+    val music = audio && category == "music"
+    fun soundEffect(): Boolean {
+        if (!audio || category !in setOf("", "sound", "sound_effect")) return false
+        val tags = source.optJSONArray("tags")
+        val labels = List(tags?.length() ?: 0) { i ->
+            tags?.optJSONObject(i)?.optString("name") ?: tags?.optString(i).orEmpty()
+        }
+        val description = (labels + title).joinToString(" ").lowercase().replace('_',' ').replace('-',' ')
+        if (musicHint.containsMatchIn(description)) return false
+        if (category == "sound_effect") return true
+        // Freesound records often have tags but no category. Do not infer an
+        // effect from the user's query, a file extension or the license alone.
+        return field("source") == "freesound" && soundHint.containsMatchIn(description)
+    }
+    private companion object {
+        val musicHint = Regex("""\b(music|musical|song|soundtrack|melody|vocals?|instrumental|guitar|piano|chords?|beats?|drums?|bpm|remix|synth|jingle|band|orchestra|singing)\b""")
+        val soundHint = Regex("""\b(sfx|fx|foley|sound effects?|ambience|ambiance|field recording|soundscape|room tone|rain|rainfall|thunder|wind|water|waves|forest|birds?|footsteps?|doors?|traffic|whoosh|swoosh|click|explosion|impacts?|applause|typing|nature|fire|machine|thud|rustle)\b""")
+    }
     val credit = listOf(title, author, page, license.uppercase() + " " + field("license_version"),
         field("license_url"), field("attribution")).filter(String::isNotBlank).distinct().joinToString(" · ")
     val dimensions get() = if (audio) (source.optLong("duration", 0L) / 1000).let { "%d:%02d".format(it / 60, it % 60) }
@@ -48,7 +70,9 @@ internal object Openverse {
     val sounds = listOf("SFX", "Ambience", "Musik")
     val lengths = listOf("shortest", "short", "medium", "long")
     private val licenses = setOf("cc0", "pdm", "by")
+    private val requests = Mutex()
     private val metadata by lazy { android.util.LruCache<String, Pair<Long,String>>(60) }
+    private val providers = mutableMapOf<Boolean, List<String>>()
     private val downloads = Array(12) { Mutex() }
     private val thumbs = kotlinx.coroutines.sync.Semaphore(4)
     private val photoTypes = setOf("png", "jpeg", "jpg", "webp", "gif", "svg")
@@ -61,11 +85,12 @@ internal object Openverse {
         fun param(k: String, v: String) {
             if (v.isNotBlank()) parameters += k + "=" + java.net.URLEncoder.encode(v, "UTF-8")
         }
-        var q = filters.optString("query").trim()
+        var q = filters.optString("query").trim().replace(Regex("""\s+"""), " ")
         val music = audio && category == "Musik"
         if (audio) {
-            param("category", if (music) "music" else "sound_effect")
+            if (music) param("category", "music")
             if (category == "Ambience") q = "ambience $q"
+            if (!music && q.isBlank()) q = "foley"
             val length = filters.optString("length")
             require(length.isBlank() || length in lengths)
             param("length", length)
@@ -83,11 +108,17 @@ internal object Openverse {
         param("license", requested.ifEmpty { allowed.joinToString(",") })
         val source = filters.optString("source")
         require(!music || source.isBlank() || source == "wikimedia_audio") { "Musik memerlukan verifikasi Wikimedia Commons" }
-        param("source", if (music) "wikimedia_audio" else source)
+        param("source", when {
+            music -> "wikimedia_audio"
+            audio -> source.ifBlank { "freesound" }
+            else -> source
+        })
         val creator = filters.optString("creator").trim()
         if (creator.isEmpty()) param("q", q.trim().take(200)) else param("creator", creator.take(200))
-        param("page_size", "12")
-        param("page", filters.optInt("page", 1).coerceAtLeast(1).toString())
+        param("page_size", "20")
+        val page = filters.optInt("page", 1)
+        require(page in 1..12) { "Batas halaman Openverse" }
+        param("page", page.toString())
         return endpoint(audio) + "?" + parameters.joinToString("&")
     }
 
@@ -108,7 +139,16 @@ internal object Openverse {
                         url = URL(url, checkNotNull(conn.getHeaderField("Location")))
                         return@repeat
                     }
-                    429 -> error("Batas Openverse tercapai. Coba lagi nanti.")
+                    429 -> {
+                        val body = runCatching {
+                            conn.errorStream?.bufferedReader()?.use { reader ->
+                                val buffer = CharArray(2048)
+                                String(buffer, 0, reader.read(buffer).coerceAtLeast(0))
+                            }
+                        }.getOrNull().orEmpty()
+                        val wait = retryDelayMs(conn.getHeaderField("Retry-After"), body)
+                        throw OvLimit(System.currentTimeMillis() + wait, if (url.host == "api.openverse.org") "Openverse" else url.host)
+                    }
                     200 -> Unit
                     else -> error("Sumber tidak tersedia (HTTP $code)")
                 }
@@ -145,27 +185,56 @@ internal object Openverse {
     }
 
     suspend fun sources(audio: Boolean) = withContext(Dispatchers.IO) {
-        val out = ByteArrayOutputStream()
-        fetch(endpoint(audio) + "stats/", 512000, out)
-        val entries = org.json.JSONArray(out.toString("UTF-8"))
-        List(entries.length()) { entries.getJSONObject(it).optString("source_name") }.filter { it.isNotBlank() }.sorted()
+        requests.withLock {
+            providers[audio]?.let { return@withLock it }
+            val out = ByteArrayOutputStream()
+            fetch(endpoint(audio) + "stats/", 512000, out)
+            val entries = org.json.JSONArray(out.toString("UTF-8"))
+            List(entries.length()) { entries.getJSONObject(it).optString("source_name") }
+                .filter { it.isNotBlank() }.sorted().also { providers[audio] = it }
+        }
     }
 
     internal fun valid(asset: OvAsset): Boolean {
         if (asset.license !in licenses || asset.source.optBoolean("mature") || !asset.field("url").startsWith("https://")) return false
         if (!asset.audio) return asset.type.isBlank() || asset.type in photoTypes
-        return if (asset.music) asset.license in setOf("cc0","pdm") else asset.field("category") == "sound_effect"
+        return if (asset.music) asset.license in setOf("cc0","pdm") &&
+            asset.field("source") == "wikimedia_audio" else asset.soundEffect()
     }
 
-    suspend fun search(audio: Boolean, options: JSONObject) = withContext(Dispatchers.IO) {
-        val response = api(query(audio, options))
+    suspend fun search(context: Context, audio: Boolean, options: JSONObject, cacheOnly: Boolean = false) = withContext(Dispatchers.IO) {
+        val url = query(audio, options)
+        val cache = OvSearchCache(File(context.cacheDir, "openverse-search"))
+        var note: String? = null
+        val response = requests.withLock {
+            val now = System.currentTimeMillis()
+            cache.find(url, now)?.let {
+                note = "Hasil tersimpan · tanpa memakai kuota"
+                return@withLock it
+            }
+            val until = cache.blockedUntil()
+            if (cacheOnly && until <= now) return@withContext null
+            try {
+                if (until > now) throw OvLimit(until, "Openverse")
+                api(url).also { cache.save(url, it) }
+            } catch (e: java.io.IOException) {
+                if (e is OvLimit && until <= now) cache.pause(e.until)
+                note = "Hasil tersimpan · " + (e.message ?: "Koneksi gagal")
+                cache.find(url, now, stale = true) ?: throw e
+            }
+        }
+        results(response, audio, options, note)
+    }
+
+    internal fun results(response: JSONObject, audio: Boolean, options: JSONObject, note: String? = null): OvResults {
         val hits = response.getJSONArray("results")
         val page = options.optInt("page", 1)
         val music = options.optString("category") == "Musik"
-        (0 until hits.length()).mapNotNull { i ->
+        val items = (0 until hits.length()).mapNotNull { i ->
             runCatching { OvAsset(hits.getJSONObject(i), audio) }.getOrNull()
                 ?.takeIf { valid(it) && (!audio || it.music == music) }
-        } to (page < minOf(20, response.optInt("page_count", 1)))
+        }
+        return OvResults(items, page < minOf(12, response.optInt("page_count", 1)), note)
     }
 
     suspend fun details(audio: Boolean, id: String) = withContext(Dispatchers.IO) {
@@ -195,7 +264,7 @@ internal object Openverse {
         check(valid(asset))
         require(!thumb || !asset.audio)
         if (asset.music) verifyMusic(asset)
-        val link = if (thumb) asset.field("thumbnail") else asset.field("url")
+        val link = if (thumb) asset.field("thumbnail").replaceFirst(Regex("^http://"), "https://") else asset.field("url")
         require(link.isNotEmpty())
         val dir = File(ctx.cacheDir, "openverse").apply { mkdirs() }
         val ext = if (thumb) "thumb" else asset.type.takeIf { it.matches(Regex("[a-z0-9]{2,6}")) } ?: "bin"
@@ -208,7 +277,8 @@ internal object Openverse {
                     tmp.outputStream().use { fetch(link, max * 1024 * 1024, it, progress) }
                     if (ext == "svg") {
                         val svg = tmp.readText()
-                        require(!Regex("""(?i)<!DOCTYPE|<!ENTITY|<script\b|<foreignObject|(?:href|src)\s*=\s*["'](?!#)""").containsMatchIn(svg))
+                        val checked = checkedSvg(svg)
+                        if (svg != checked) tmp.writeText(checked)
                     } else if (!asset.audio) {
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeFile(tmp.path, bounds)
@@ -231,7 +301,16 @@ internal object Openverse {
         require(!asset.audio)
         thumbs.acquire()
         try {
-            val path = file(context, asset, side <= 256 || asset.type == "svg").path
+            if (asset.type == "svg") {
+                try {
+                    val source = file(context, asset)
+                    return@withContext renderOpenverseSvg(source.readText(), side)
+                } catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    if (asset.field("thumbnail").isBlank()) throw e
+                }
+            }
+            val path = file(context, asset, (side <= 256 && asset.field("thumbnail").isNotBlank()) || asset.type == "svg").path
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, opts)
             while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > side * 2)
@@ -329,8 +408,8 @@ internal fun Commands.openverseActions() {
     action("openverse.categories", "Optional mediaType image or audio") { if (it.audio()) Openverse.sounds else Openverse.images }
     action("openverse.sources", "Optional mediaType image or audio") { Openverse.sources(it.audio()) }
     action("openverse.search", "mediaType image/audio, query, category, source, creator, format, size, ratio, license, length and page") {
-        val (items, more) = Openverse.search(it.audio(), it)
-        json("results" to items.map { item -> item.summary() }, "more" to more)
+        val (items, more, note) = checkNotNull(Openverse.search(app,it.audio(), it))
+        json("results" to items.map { item -> item.summary() }, "more" to more, "note" to note)
     }
     action("openverse.details", "mediaType, id from search") { Openverse.details(it.audio(), it.getString("id")).summary() }
     action("openverse.credits", "Attribution for current project") { editor(false).project.ovCredits() }

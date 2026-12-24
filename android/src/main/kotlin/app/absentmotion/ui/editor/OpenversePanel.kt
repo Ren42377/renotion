@@ -71,25 +71,30 @@ private fun FilterButton(name: String, values: List<String>, value: String, choo
 @Composable
 private fun PreviewPicture(asset: OvAsset, large: Boolean, modifier: Modifier) {
     val context = LocalContext.current
-    var failed by remember(asset.id,large) { mutableStateOf(false) }
-    val bitmap by produceState<Bitmap?>(null,asset.id,large) {
+    var failure by remember(asset.id,large) { mutableStateOf<String?>(null) }
+    var attempt by remember(asset.id,large) { mutableIntStateOf(0) }
+    val bitmap by produceState<Bitmap?>(null,asset.id,large,attempt) {
         value = null
+        failure = null
         try { value = Openverse.preview(context,asset,if (large) 960 else 180) }
         catch (e: CancellationException) { throw e }
-        catch (_: Exception) { failed = true }
+        catch (e: Exception) { failure = e.message ?: "Preview tidak tersedia" }
     }
     var scale by remember(asset.id) { mutableFloatStateOf(1f) }
     var offset by remember(asset.id) { mutableStateOf(Offset.Zero) }
     Box(modifier.clipToBounds().background(Am.Well), Alignment.Center) {
         val image = bitmap
         if (image == null) {
-            if (failed) Text("Preview tidak tersedia",color = Am.OnDarkDim,fontSize = 12.sp)
+            if (failure != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (large) failure.orEmpty() else "Preview tidak tersedia",color = Am.OnDarkDim,fontSize = 12.sp, maxLines = 3)
+                if (large) Choice("Ulangi") { attempt++ }
+            }
             else CircularProgressIndicator(Modifier.size(20.dp),color = Am.Accent, strokeWidth = 2.dp)
         } else {
-            if (large && image.hasAlpha()) Canvas(Modifier.fillMaxSize()) {
+            if ((large || asset.type == "svg") && image.hasAlpha()) Canvas(Modifier.fillMaxSize()) {
                 val step = 14.dp.toPx()
                 for (x in 0..(size.width / step).toInt()) for (y in 0..(size.height / step).toInt())
-                    drawRect(if ((x+y)%2 == 0) Color(0xFF454545) else Color(0xFF606060),
+                    drawRect(if ((x+y)%2 == 0) Color(0xFF85888E) else Color(0xFFA3A6AD),
                         Offset(x*step,y*step),Size(step,step))
             }
             val view = if (!large) Modifier.fillMaxSize() else Modifier.fillMaxSize().pointerInput(asset.id) {
@@ -98,7 +103,7 @@ private fun PreviewPicture(asset: OvAsset, large: Boolean, modifier: Modifier) {
                     offset = if (scale == 1f) Offset.Zero else offset + pan
                 }
             }.graphicsLayer { scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y }
-            Image(image.asImageBitmap(),asset.title,view,contentScale = if (large) ContentScale.Fit else ContentScale.Crop)
+            Image(image.asImageBitmap(),asset.title,view,contentScale = if (large || asset.type == "svg") ContentScale.Fit else ContentScale.Crop)
         }
     }
 }
@@ -166,18 +171,13 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
     var filter by remember { mutableStateOf(false) }
     var sources by remember { mutableStateOf(emptyList<String>()) }
     var filters by remember { mutableStateOf(emptyMap<String,String>()) }
-    var list by remember { mutableStateOf(emptyList<OvAsset>()) }
     var detail by remember { mutableStateOf<OvAsset?>(null) }
     var credits by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var page by remember { mutableIntStateOf(1) }
-    var more by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var retry by remember { mutableIntStateOf(0) }
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     val grid = rememberLazyGridState()
-    val query = debounced(text, 600)
+    val query = text.trim()
     val current = detail
     val criteria = remember(query, creator, category, filters) {
         JSONObject().apply {
@@ -186,23 +186,42 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
             filters.forEach { (key,value) -> put(key,value) }
         }.toString()
     }
+    var list by remember(criteria) { mutableStateOf(emptyList<OvAsset>()) }
+    var page by remember(criteria) { mutableIntStateOf(1) }
+    var more by remember(criteria) { mutableStateOf(false) }
+    var loading by remember(criteria) { mutableStateOf(false) }
+    var retry by remember(criteria) { mutableIntStateOf(0) }
+    var searched by remember(criteria) { mutableStateOf(false) }
+    var note by remember(criteria) { mutableStateOf<String?>(null) }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    fun search() {
+        if (loading) return
+        focus.clearFocus()
+        page = 1
+        retry++
+    }
     LaunchedEffect(filter) {
-        if (filter && sources.isEmpty()) runCatching { Openverse.sources(audio) }.onSuccess { sources = it }
+        if (filter && sources.isEmpty()) try { sources = Openverse.sources(audio) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = e.message ?: "Sumber tidak tersedia" }
     }
     LaunchedEffect(criteria) {
         sample.release()
-        page = 1
-        list = emptyList()
         grid.scrollToItem(0)
     }
     LaunchedEffect(criteria,page,retry) {
-        loading = true
+        val local = retry == 0 && page == 1
+        if (local && query.isNotBlank()) delay(350)
+        loading = !local
         more = false
         error = null
         try {
-            val (results, next) = Openverse.search(audio,JSONObject(criteria).put("page",page))
-            list = (if (page == 1) results else list + results).distinctBy { it.id }
-            more = next
+            val found = Openverse.search(context, audio, JSONObject(criteria).put("page",page), cacheOnly = local)
+                ?: return@LaunchedEffect
+            list = (if (page == 1) found.items else list + found.items).distinctBy { it.id }
+            more = found.more
+            note = found.note
+            searched = true
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message ?: "Pencarian gagal" }
         finally { loading = false }
@@ -307,8 +326,12 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
                     }
                 }
                 else -> {
-                    SearchField(text,{ text = it },Modifier.fillMaxWidth().height(40.dp),
-                        hint = if (creator) "Nama kreator" else if (audio) "Cari suara…" else "Cari gambar dan elemen…")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SearchField(text,{ text = it },Modifier.weight(1f).height(40.dp),
+                            hint = if (creator) "Nama kreator" else if (audio) "Cari suara…" else "Cari gambar dan elemen…",
+                            onSearch = ::search)
+                        Choice("Cari", true, !loading) { search() }
+                    }
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         choices.forEach { name ->
                             Choice(name,category == name) {
@@ -333,7 +356,12 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
                         if (category != "Musik") FilterButton("Sumber", sources,filters["source"].orEmpty()) { choose("source",it) }
                         Choice("Reset") { filters = emptyMap(); creator = false }
                     }
-                    if (!loading && list.isEmpty() && error == null) Text("Tidak ada hasil.",color = Am.OnDarkDim)
+                    note?.let { Text(it, color = Am.OnDarkDim, fontSize = 12.sp) }
+                    if (!loading && list.isEmpty() && error == null) Text(when {
+                        !searched -> "Pilih kategori atau tulis kata kunci, lalu tekan Cari. Kuota pencarian Openverse terbatas."
+                        audio -> "Belum ada audio yang cocok dengan filter dan lisensi ini."
+                        else -> "Tidak ada hasil."
+                    }, color = Am.OnDarkDim)
                     LazyVerticalGrid(if (audio) GridCells.Fixed(1) else GridCells.Adaptive(106.dp),Modifier.weight(1f),state = grid,
                         verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(list,key = { it.id }) { asset ->

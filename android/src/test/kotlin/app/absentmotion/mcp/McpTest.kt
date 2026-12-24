@@ -92,6 +92,65 @@ class McpTest {
         assertFalse(Openverse.valid(OvAsset(data.put("category", "unknown"), true)))
     }
 
+    @Test fun openverseSoundEffectsAlsoUseTaggedFreesoundResultsWithoutCategory() {
+        val search = Openverse.query(true, json("category" to "SFX"))
+        assertTrue(search.contains("source=freesound"))
+        assertTrue(search.contains("q=foley"))
+        assertFalse(search.contains("category=sound_effect"))
+        fun audio(id: Int, tag: String) = json("id" to "12345678-1234-1234-1234-123456789ab$id",
+            "url" to "https://example.org/effect.mp3", "source" to "freesound", "license" to "cc0",
+            "tags" to listOf(json("name" to tag)))
+        val response = json("page_count" to 24, "results" to listOf(
+            audio(1,"rain"), audio(2,"field-recording"), audio(3,"music"), audio(4,"other"),
+            audio(5,"sfx").put("category","music"), audio(6,"ambience").put("mature",true),
+            audio(7,"sfx").put("license","by-nc"), audio(8,"sfx").put("title","Guitar melody"),
+            audio(9,"sfx").put("source","unclassified")))
+        val result = Openverse.results(response, true, json("category" to "SFX"))
+        assertEquals(listOf('1','2'), result.items.map { it.id.last() })
+        assertTrue(result.more)
+        assertFalse(Openverse.results(response, true, json("page" to 12)).more)
+        assertThrows(IllegalArgumentException::class.java) { Openverse.query(true, json("page" to 13)) }
+    }
+
+    @Test fun svgPreviewUsesOriginalGeometryWithNoThumbnailOrExternalLoad() {
+        val image = OvAsset(json("id" to "12345678-1234-1234-1234-123456789abc",
+            "url" to "https://example.org/ICON.SVG?width=400", "license" to "by"), false)
+        assertTrue(Openverse.valid(image))
+        assertEquals("svg",image.type)
+        val input = """<!DOCTYPE svg SYSTEM "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+            <svg viewBox="0 0 10 10"><path d="M0 0L10 10" fill="none" stroke="blue"/></svg>"""
+        val shapes = svgPreviewItems(checkedSvg(input), 100).children
+        val line = shapes.single() as SvgShape
+        assertEquals(10f, line.contours.single().knots.first().p.x, 0.1f)
+        assertEquals(90f, line.contours.single().knots.last().p.x, 0.1f)
+        assertNotNull(line.stroke)
+        for (bad in listOf("""<svg><image href="https://invalid/image"/></svg>""",
+            "<svg><script/></svg>", """<!DOCTYPE svg [<!ENTITY x "hello">]><svg/>""")) {
+            assertThrows(IllegalArgumentException::class.java) { checkedSvg(bad) }
+        }
+    }
+
+    @Test fun openverseHonorsRetryAfterAndReusesOnlyMatchingPagesAcrossSessions() {
+        assertEquals(42000L, retryDelayMs("42", ""))
+        assertEquals(82199000L, retryDelayMs(null, "Expected available in 82199 seconds."))
+        val dir = java.nio.file.Files.createTempDirectory("ov-cache").toFile()
+        try {
+            val one = Openverse.query(false, json("category" to "SVG"))
+            val two = Openverse.query(false, json("category" to "Vector", "page" to 2))
+            val cache = OvSearchCache(dir)
+            cache.save(one, JSONObject("""{"results":[],"page_count":1}"""))
+            cache.pause(123456L)
+            val again = OvSearchCache(dir)
+            val now = System.currentTimeMillis()
+            assertEquals(123456L, again.blockedUntil())
+            assertNotNull(again.find(one, now))
+            assertNull(again.find(two, now))
+            assertNull(again.find(one, now + 90000000L))
+            assertNotNull(again.find(one, now + 90000000L, stale = true))
+            assertNull(again.find(one, now + 700000000L, stale = true))
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun jsonPreservesLongIdsAsStringsAndNestedArrays() {
         val fields = json("id" to layer.id.toString(), "names" to listOf("A", "B"), "optional" to null)
         val decoded = JSONObject(fields.toString())
