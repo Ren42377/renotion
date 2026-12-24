@@ -46,9 +46,9 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
-      - name: Check the local MCP connector against a temporary TLS endpoint
+      - name: Check the MCP installer and connector in temporary homes
         if: env.VARIANT == 'debug'
-        run: node --test tools/ren-motion-mcp.test.mjs
+        run: node --test tools/ren-motion-mcp.test.mjs tools/install-mcp.test.mjs
 
       - name: Check ProRes 4444 detail, timestamps and alpha
         if: env.VARIANT == 'debug'
