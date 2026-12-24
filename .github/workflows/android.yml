@@ -149,7 +149,7 @@ jobs:
           trap 'rm -f "$ks"' EXIT
           printf '%s' "$KEYSTORE" | base64 --decode > "$ks"
           signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
-          apk="RenMotion-$VARIANT.apk"
+          apk="AbsentMotion-Ren-$VARIANT.apk"
           "$signer" sign --ks "$ks" --ks-type PKCS12 --ks-key-alias ren-motion \
             --ks-pass env:PASSWORD --key-pass env:PASSWORD \
             --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
@@ -170,20 +170,26 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          apk="RenMotion-$VARIANT.apk"
+          apk="AbsentMotion-Ren-$VARIANT.apk"
           notes="Build #$GITHUB_RUN_NUMBER · $GITHUB_SHA"
           if [[ "$VARIANT" == release ]]; then
             tag="${TAG:-v$GITHUB_RUN_NUMBER}"
-            gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Ren Motion $tag" --notes "$notes"
+            gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "AbsentMotion-Ren $tag" --notes "$notes"
           else
             tag=debug
-            title="Ren Motion Debug"
+            title="AbsentMotion-Ren Debug"
             if body=$(gh release view debug --json body --jq .body 2>/dev/null); then
               if [[ "$body" =~ ^Build\ \#([0-9]+) ]] && (( BASH_REMATCH[1] > GITHUB_RUN_NUMBER )); then
                 echo "A newer debug APK has already been published."
                 exit 0
               fi
               gh release upload debug "$apk" --clobber
+              expected="sha256:$(sha256sum "$apk" | cut -d' ' -f1)"
+              actual=$(gh release view debug --json assets --jq '.assets[] | select(.name == "AbsentMotion-Ren-debug.apk") | .digest')
+              [[ "$actual" == "$expected" ]] || { echo "::error::Published APK checksum mismatch"; exit 1; }
+              if gh release view debug --json assets --jq '.assets[].name' | grep -Fxq 'RenMotion-debug.apk'; then
+                gh release delete-asset debug RenMotion-debug.apk --yes
+              fi
               gh api -X PATCH "repos/$GH_REPO/git/refs/tags/debug" -f sha="$GITHUB_SHA" -F force=true --silent
               gh release edit debug --title "$title" --notes "$notes" --prerelease --latest=false
             else

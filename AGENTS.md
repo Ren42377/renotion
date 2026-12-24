@@ -1,4 +1,4 @@
-# Panduan kerja Ren Motion
+# Panduan kerja AbsentMotion-Ren
 
 Aturan ini berlaku untuk seluruh proyek, termasuk setelah kode sumber AbsentMotion ditambahkan.
 
