@@ -200,8 +200,8 @@ jobs:
               if gh release view debug --json assets --jq '.assets[].name' | grep -Fxq 'RenMotion-debug.apk'; then
                 gh release delete-asset debug RenMotion-debug.apk --yes
               fi
-              gh api -X PATCH "repos/$GH_REPO/git/refs/tags/debug" -f sha="$GITHUB_SHA" -F force=true --silent
               gh release edit debug --title "$title" --notes "$notes" --prerelease --latest=false
+              gh api -X PATCH "repos/$GH_REPO/git/refs/tags/debug" -f sha="$GITHUB_SHA" -F force=true --silent || echo "::warning::GitHub restricted the debug tag update. Verify the release commit in the release notes."
             else
               gh release create debug "$apk" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --prerelease --latest=false
             fi

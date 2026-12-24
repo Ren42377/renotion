@@ -60,6 +60,7 @@ internal class Commands(val app: Workspace) {
     }
 
     init {
+        openverseActions()
         workspaceActions()
         subtitleActions()
         elementActions()
@@ -154,7 +155,7 @@ internal class Commands(val app: Workspace) {
         val handler = handlers[action] ?: error("Unknown action. Use ren_actions.")
         val result = handler(args)
         if (action == "export.close") app.live = false
-        if (action.startsWith("upload.") || action == "preview" || action == "screen") return result as JSONObject
+        if (action.startsWith("upload.") || action == "preview" || action == "openverse.preview" || action == "screen") return result as JSONObject
         return json("result" to (if (result is Unit) true else result), "state" to status())
     }
 }

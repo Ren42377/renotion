@@ -1,0 +1,342 @@
+package app.absentmotion.mcp
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import app.absentmotion.audio.audioDeclaration
+import app.absentmotion.editor.*
+import app.absentmotion.media.imageDeclaration
+import app.absentmotion.model.*
+import app.absentmotion.tools.custom.allowedHost
+import app.absentmotion.tools.custom.publicAddress
+import app.absentmotion.ui.editor.addPicked
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.URL
+import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+
+internal data class OvAsset(val source: JSONObject, val audio: Boolean) {
+    fun field(key: String) = if (source.isNull(key)) "" else source.optString(key).trim()
+    val id = field("id").also { UUID.fromString(it) }
+    val title = field("title").ifEmpty { "Openverse" }.take(160)
+    val author = field("creator")
+    val license = field("license")
+    val page = field("foreign_landing_url")
+    val type = field("filetype").lowercase().substringAfterLast('/').substringBefore('+')
+    val music = audio && field("category") == "music"
+    val credit = listOf(title, author, page, license.uppercase() + " " + field("license_version"),
+        field("license_url"), field("attribution")).filter(String::isNotBlank).distinct().joinToString(" · ")
+    val dimensions get() = if (audio) (source.optLong("duration", 0L) / 1000).let { "%d:%02d".format(it / 60, it % 60) }
+        else listOf(field("width"), field("height")).filter(String::isNotEmpty).joinToString(" × ")
+    fun summary() = json("id" to id, "title" to title, "creator" to author, "license" to license, "format" to type,
+        "source" to page, "size" to dimensions, "credit" to credit, "mediaType" to if (audio) "audio" else "image")
+}
+
+internal object Openverse {
+    private const val API = "https://api.openverse.org/v1/"
+    val images = listOf("Semua", "Foto", "Ilustrasi", "Seni", "SVG", "PNG", "Vector", "Elements",
+        "Background", "Texture", "Pattern", "Overlay", "Sticker", "Icon", "Ornament", "Frame", "Abstract", "Landscape", "Paper", "Grunge")
+    val sounds = listOf("SFX", "Ambience", "Musik")
+    private val licenses = setOf("cc0", "pdm", "by")
+    private val metadata = android.util.LruCache<String, Pair<Long,String>>(60)
+    private val downloads = Array(12) { Mutex() }
+    private val thumbs = kotlinx.coroutines.sync.Semaphore(4)
+    private val photoTypes = setOf("png", "jpeg", "jpg", "webp", "gif", "svg")
+    private fun endpoint(audio: Boolean) = API + if (audio) "audio/" else "images/"
+
+    internal fun query(audio: Boolean, filters: JSONObject): String {
+        val category = filters.optString("category", if (audio) "SFX" else "Semua")
+        require(category in if (audio) sounds else images)
+        val url = Uri.parse(endpoint(audio)).buildUpon()
+        fun param(k: String, v: String) { if (v.isNotBlank()) url.appendQueryParameter(k,v) }
+        var q = filters.optString("query").trim()
+        val music = audio && category == "Musik"
+        if (audio) {
+            param("category", if (music) "music" else "sound_effect")
+            if (category == "Ambience") q = "ambience $q"
+            param("length", filters.optString("length"))
+        } else {
+            val native = mapOf("Foto" to "photograph", "Ilustrasi" to "illustration", "Seni" to "digitized_artwork")
+            if (category in native) param("category", native.getValue(category))
+            else if (category !in listOf("Semua","PNG","SVG","Vector")) q = category.lowercase() + " " + q
+            param("extension", when (category) { "PNG" -> "png"; "SVG","Vector" -> "svg"; else -> filters.optString("format") })
+            param("aspect_ratio", filters.optString("ratio"))
+            param("size", filters.optString("size"))
+        }
+        val allowed = if (music) setOf("cc0","pdm") else licenses
+        val requested = filters.optString("license")
+        require(requested.isEmpty() || requested in allowed)
+        param("license", requested.ifEmpty { allowed.joinToString(",") })
+        param("source", filters.optString("source"))
+        val creator = filters.optString("creator").trim()
+        if (creator.isEmpty()) param("q", q.trim().take(200)) else param("creator", creator.take(200))
+        param("page_size", "12")
+        param("page", filters.optInt("page", 1).coerceAtLeast(1).toString())
+        return url.build().toString()
+    }
+
+    private suspend fun fetch(link: String, max: Long, out: OutputStream, progress: (Float) -> Unit = {}) {
+        var url = URL(link)
+        repeat(5) {
+            currentCoroutineContext().ensureActive()
+            require(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1,443) &&
+                allowedHost(url.host.lowercase(), false) != null && InetAddress.getAllByName(url.host).all(::publicAddress)) { "URL tidak didukung" }
+            val conn = url.openConnection() as HttpsURLConnection
+            try {
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 10000
+                conn.readTimeout = 15000
+                conn.setRequestProperty("User-Agent","AbsentMotion-Ren/1.0 (+https://github.com/Ren42377/absentmotion-ren)")
+                when (val code = conn.responseCode) {
+                    in 301..303,307,308 -> {
+                        url = URL(url, checkNotNull(conn.getHeaderField("Location")))
+                        return@repeat
+                    }
+                    429 -> error("Batas Openverse tercapai. Coba lagi nanti.")
+                    200 -> Unit
+                    else -> error("Sumber tidak tersedia (HTTP $code)")
+                }
+                val size = conn.contentLengthLong
+                require(size <= max) { "File terlalu besar" }
+                var count = 0L
+                val buffer = ByteArray(65536)
+                conn.inputStream.use { input ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        count += n
+                        require(count <= max) { "File terlalu besar" }
+                        out.write(buffer, 0, n)
+                        if (size > 0) progress(count.toFloat() / size)
+                    }
+                }
+                check(count > 0 && (size <= 0 || count == size)) { "Unduhan tidak lengkap" }
+                return
+            } finally { conn.disconnect() }
+        }
+        error("Terlalu banyak pengalihan")
+    }
+
+    private suspend fun api(url: String): JSONObject {
+        metadata.get(url)?.let { if (System.currentTimeMillis() - it.first < 180000) return JSONObject(it.second) }
+        val output = ByteArrayOutputStream()
+        fetch(url, 2048L * 1024, output)
+        val body = output.toString("UTF-8")
+        val data = JSONObject(body)
+        metadata.put(url, System.currentTimeMillis() to body)
+        return data
+    }
+
+    suspend fun sources(audio: Boolean) = withContext(Dispatchers.IO) {
+        val out = ByteArrayOutputStream()
+        fetch(endpoint(audio) + "stats/", 512000, out)
+        val entries = org.json.JSONArray(out.toString("UTF-8"))
+        List(entries.length()) { entries.getJSONObject(it).optString("source_name") }.filter { it.isNotBlank() }.sorted()
+    }
+
+    private fun valid(asset: OvAsset): Boolean {
+        if (asset.license !in licenses || asset.source.optBoolean("mature") || !asset.field("url").startsWith("https://")) return false
+        if (!asset.audio) return asset.type.isBlank() || asset.type in photoTypes
+        return if (asset.music) asset.license in setOf("cc0","pdm") else asset.field("category") == "sound_effect"
+    }
+
+    suspend fun search(audio: Boolean, options: JSONObject) = withContext(Dispatchers.IO) {
+        val response = api(query(audio, options))
+        val hits = response.getJSONArray("results")
+        val page = options.optInt("page", 1)
+        (0 until hits.length()).mapNotNull { i ->
+            runCatching { OvAsset(hits.getJSONObject(i), audio) }.getOrNull()?.takeIf(::valid)
+        } to (page < response.optInt("page_count", 1))
+    }
+
+    suspend fun details(audio: Boolean, id: String) = withContext(Dispatchers.IO) {
+        val key = UUID.fromString(id)
+        OvAsset(api(endpoint(audio) + "$key/"), audio).also { require(it.id == id && valid(it)) }
+    }
+
+    // Openverse metadata alone does not establish rights in a recording.
+    private suspend fun verifyMusic(asset: OvAsset) {
+        val page = Uri.parse(asset.page)
+        require(page.host == "commons.wikimedia.org" && page.path?.startsWith("/wiki/File:") == true &&
+            Uri.parse(asset.field("url")).host == "upload.wikimedia.org") { "Rekaman belum terverifikasi" }
+        val file = page.path!!.removePrefix("/wiki/")
+        val result = api("https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Cextmetadata&titles=" + Uri.encode(file))
+        val info = result.getJSONObject("query").getJSONArray("pages").getJSONObject(0).getJSONArray("imageinfo").getJSONObject(0)
+        val fields = info.getJSONObject("extmetadata")
+        val description = android.text.Html.fromHtml(fields.optJSONObject("Permission")?.optString("value").orEmpty(),
+            android.text.Html.FROM_HTML_MODE_LEGACY).toString().lowercase()
+        require(info.optString("url") == asset.field("url") &&
+            fields.getJSONObject("Copyrighted").optString("value") == "False" &&
+            listOf("composition", "recording").all { Regex(it + """\s*[:–-]\s*(public domain|cc0)\b""").containsMatchIn(description) }) {
+            "Status domain publik karya dan rekaman belum terverifikasi"
+        }
+    }
+
+    suspend fun file(ctx: Context, asset: OvAsset, thumb: Boolean = false, progress: (Float) -> Unit = {}): File = withContext(Dispatchers.IO) {
+        check(valid(asset))
+        if (asset.music) verifyMusic(asset)
+        val link = if (thumb) asset.field("thumbnail") else asset.field("url")
+        require(link.isNotEmpty())
+        val dir = File(ctx.cacheDir, "openverse").apply { mkdirs() }
+        val ext = if (thumb) "thumb" else asset.type.takeIf { it.matches(Regex("[a-z0-9]{2,6}")) } ?: "bin"
+        val dest = File(dir, asset.id + "." + ext)
+        downloads[(dest.name.hashCode() and Int.MAX_VALUE) % downloads.size].withLock {
+            if (!dest.isFile) {
+                val tmp = File.createTempFile("ov-", ".part", dir)
+                try {
+                    val max = if (thumb) 3L else if (asset.audio) 100L else if (ext == "svg") 16L else 40L
+                    tmp.outputStream().use { fetch(link, max * 1024 * 1024, it, progress) }
+                    if (ext == "svg") {
+                        val svg = tmp.readText()
+                        require(!Regex("""(?i)<!DOCTYPE|<!ENTITY|<script\b|<foreignObject|(?:href|src)\s*=\s*["'](?!#)""").containsMatchIn(svg))
+                    } else if (!asset.audio) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(tmp.path, bounds)
+                        require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 100000000L) { "Gambar tidak didukung" }
+                    }
+                    check(tmp.renameTo(dest))
+                } finally { tmp.delete() }
+            }
+            dest.setLastModified(System.currentTimeMillis())
+            var used = 0L
+            dir.listFiles()?.filterNot { it.extension == "part" }?.sortedByDescending { it.lastModified() }?.forEach {
+                used += it.length()
+                if (used > 192L * 1024 * 1024 && it != dest) it.delete()
+            }
+            dest
+        }
+    }
+
+    suspend fun preview(context: Context, asset: OvAsset, side: Int): Bitmap = withContext(Dispatchers.IO) {
+        require(!asset.audio)
+        thumbs.acquire()
+        try {
+            val path = file(context, asset, side <= 256 || asset.type == "svg").path
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, opts)
+            while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > side * 2)
+                opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
+            opts.inJustDecodeBounds = false
+            checkNotNull(BitmapFactory.decodeFile(path, opts))
+        } finally { thumbs.release() }
+    }
+}
+
+internal fun Scene.ovCredits(): List<String> {
+    val credits = linkedSetOf<String>()
+    fun visit(n: XmlNode) {
+        n["openverseCredit"]?.let { credits.add(it) }
+        n.children.forEach(::visit)
+    }
+    visit(node)
+    return credits.toList()
+}
+
+internal suspend fun EditorState.insertOpenverse(context: Context, item: OvAsset, mode: String, valid: () -> Boolean,
+    progress: (Float) -> Unit = {}): JSONObject {
+    val at = frame
+    val host = scene
+    val group = groupPath
+    val file = Openverse.file(context, item, progress = progress)
+    val source = Uri.fromFile(file)
+    fun checkTarget() = check(valid() && groupPath == group && !gestureOpen && typing == null) { "Editor berubah. Coba lagi." }
+    checkTarget()
+    val warnings = mutableListOf<String>()
+    val background = mode == "background"
+    val lib = mode == "element"
+    require(!item.audio || mode == "add")
+    val startFrame = if (background || lib) 0 else at
+    val duration = settings.defaultLayerDuration
+    val media = mutableListOf<MediaDeclaration>()
+    val elementId = if (lib) store.newId() else projectId
+    val created = when {
+        item.type == "svg" -> {
+            val start = host.frameStart(startFrame)
+            val vector = withContext(Dispatchers.Default) {
+                importSvg(file.readText(), item.title, host, start, host.endTimeFor(startFrame, duration * 1000))
+            }
+            warnings.addAll(vector.skipped.map { it.resolve(context) })
+            checkNotNull(vector.layer) { "SVG tanpa bentuk yang didukung" }
+        }
+        item.type == "gif" && !lib && !background -> {
+            val before = scene.layers.map { it.id }.toSet()
+            oneStep {
+                addPicked(context, source, alwaysCopy = true)
+                val added = scene.layers.lastOrNull { it.id !in before } ?: error("GIF tidak didukung")
+                edit { it.update(added.id) { l -> l.copy(node = l.node.with("openverseCredit", item.credit)) } }
+            }
+            return json("id" to selectedId.toString())
+        }
+        else -> {
+            val original = checkNotNull(if (item.audio) audioDeclaration(context, source) else imageDeclaration(context, source)) { "Format tidak didukung" }
+            val saved = keepCopy(context, settings, store, elementId, original, if (lib) null else host, always = true)
+            check(store.inMediaFolder(saved.uri)) { "Gagal menyimpan media" }
+            media += saved
+            checkNotNull(if (item.audio) host.audioLayer(saved, startFrame) else host.imageLayer(saved, startFrame, duration))
+        }
+    }
+    var layer = created.copy(node = created.node.with("label", item.title).with("openverseCredit", item.credit)
+        .with("openverseId", item.id).with("openverseLicense",item.field("license_url")))
+    checkTarget()
+    if (lib) {
+        val element = Scene.create(item.title, host.width, host.height, host.fps, 0).add(layer, media)
+        disk { store.save(elementId, Scene(element.node.with("type","element").with("retime","off"))) }
+        return json("id" to elementId, "warnings" to warnings)
+    }
+    if (background) {
+        val image = media.firstOrNull()
+        if (image != null) {
+            val turned = image.orientation == 90 || image.orientation == 270
+            val w = if (turned) image.height else image.width
+            val h = if (turned) image.width else image.height
+            val scale = maxOf(host.width.toFloat()/w, host.height.toFloat()/h) / minOf(host.width.toFloat()/w, host.height.toFloat()/h)
+            layer = layer.withTransform("scale", scale, scale)
+        }
+        layer = layer.withTimes(0, maxOf(host.totalTime, layer.endTime.takeIf { host.totalTime == 0 } ?: 0))
+    }
+    edit { root -> root.add(layer, media).let { if (background) it.move(layer.id, 0) else it } }
+    check(scene.layer(layer.id) != null)
+    selectedId = layer.id
+    return json("id" to layer.id.toString(), "warnings" to warnings)
+}
+
+internal fun Commands.openverseActions() {
+    fun JSONObject.audio(): Boolean {
+        val type = optString("mediaType", "image")
+        require(type in setOf("image","audio"))
+        return type == "audio"
+    }
+    action("openverse.categories", "Optional mediaType image or audio") { if (it.audio()) Openverse.sounds else Openverse.images }
+    action("openverse.sources", "Optional mediaType image or audio") { Openverse.sources(it.audio()) }
+    action("openverse.search", "mediaType image/audio, query, category, source, creator, format, size, ratio, license, length and page") {
+        val (items, more) = Openverse.search(it.audio(), it)
+        json("results" to items.map { item -> item.summary() }, "more" to more)
+    }
+    action("openverse.details", "mediaType, id from search") { Openverse.details(it.audio(), it.getString("id")).summary() }
+    action("openverse.credits", "Attribution for current project") { editor(false).project.ovCredits() }
+    action("openverse.preview", "Preview image by id. Sound playback requires a user tap.") {
+        val item = Openverse.details(false,it.getString("id"))
+        val bitmap = Openverse.preview(app,item,600)
+        val out = ByteArrayOutputStream()
+        disk { bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        json("png" to Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP), "asset" to item.summary())
+    }
+    for (mode in listOf("add","background","saveElement")) action("openverse.$mode", "mediaType, id. Only add requested assets.") {
+        val s = editor()
+        val item = Openverse.details(it.audio(),it.getString("id"))
+        check(s === editor())
+        s.insertOpenverse(app,item,if (mode == "saveElement") "element" else mode,{ app.editor === s }).also {
+            if (mode == "saveElement") app.projectsChanged++
+        }
+    }
+}
