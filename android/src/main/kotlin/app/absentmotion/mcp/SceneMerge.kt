@@ -20,22 +20,40 @@ private fun XmlNode.indexed(): Map<String, XmlNode> {
 }
 
 internal class SceneMerge {
-    private val lastAI = hashSetOf<String>()
+    private val lastWriter = hashMapOf<String, Boolean>()
+    private val changed = hashSetOf<String>()
+
+    private fun coordinates(attr: String, value: String?): List<String>? {
+        if (attr !in setOf("value", "v") || value == null || value.length > 160 || ',' !in value) return null
+        return value.split(',').takeIf { it.size in 2..4 && it.all { part -> part.toDoubleOrNull()?.isFinite() == true } }
+    }
+
     val conflicts = linkedSetOf<String>()
 
     fun record(old: XmlNode, next: XmlNode, ai: Boolean, path: String = "scene") {
         if (old === next) return
-        fun mark(key: String) {
-            if (ai) lastAI.add(key) else lastAI.remove(key)
+        changed.add(path)
+        fun mark(key: String) { lastWriter[key] = ai }
+        for (attr in old.attrs.keys + next.attrs.keys) {
+            if (old[attr] == next[attr]) continue
+            val key = "$path@$attr"
+            mark(key)
+            val prev = coordinates(attr, old[attr]) ?: continue
+            val now = coordinates(attr, next[attr]) ?: continue
+            if (prev.size == now.size) for (i in prev.indices)
+                if (prev[i].toDouble() != now[i].toDouble()) mark("$key/$i")
         }
-        for (attr in old.attrs.keys + next.attrs.keys)
-            if (old[attr] != next[attr]) mark("$path@$attr")
         if (old.text != next.text) mark("$path#text")
         if (old.children === next.children) return
         val before = old.indexed()
         val after = next.indexed()
         if (before.keys.filter(after::containsKey) != after.keys.filter(before::containsKey)) mark("$path#order")
-        for (key in before.keys.intersect(after.keys)) record(before.getValue(key), after.getValue(key), ai, "$path/$key")
+        for (key in before.keys + after.keys) {
+            val prior = before[key]
+            val current = after[key]
+            if (prior == null || current == null) mark("$path/$key")
+            else record(prior, current, ai, "$path/$key")
+        }
     }
 
     fun merge(base: Scene, user: Scene, ai: Scene): Scene {
@@ -44,15 +62,28 @@ internal class SceneMerge {
     }
 
     private fun combine(b: XmlNode, u: XmlNode, a: XmlNode, path: String): XmlNode {
-        if (b == a || u == a) return u
-        if (b == u) return a
-        fun chosen(key: String, old: String?, mine: String?, theirs: String?) = when {
-            old == theirs || mine == theirs -> mine
-            old == mine || key in lastAI -> theirs
-            else -> mine
+        if (u == a) return u
+        if (path !in changed) {
+            if (b == a) return u
+            if (b == u) return a
+        }
+        fun chosen(key: String, old: String?, mine: String?, theirs: String?) = when (lastWriter[key]) {
+            true -> theirs
+            false -> mine
+            null -> if (old == mine) theirs else mine
         }
         val attrs = (b.attrs.keys + u.attrs.keys + a.attrs.keys).mapNotNull { key ->
-            chosen("$path@$key", b[key], u[key], a[key])?.let { key to it }
+            val field = "$path@$key"
+            val old = coordinates(key, b[key])
+            val mine = coordinates(key, u[key])
+            val theirs = coordinates(key, a[key])
+            val result = if (old != null && mine != null && theirs != null &&
+                old.size == mine.size && old.size == theirs.size) {
+                old.indices.joinToString(",") { i ->
+                    chosen("$field/$i", old[i], mine[i], theirs[i]) ?: mine[i]
+                }
+            } else chosen(field, b[key], u[key], a[key])
+            result?.let { key to it }
         }.toMap()
         val base = b.indexed()
         val left = u.indexed()
@@ -60,7 +91,7 @@ internal class SceneMerge {
         val common = base.keys.intersect(left.keys).intersect(right.keys)
         val prior = base.keys.filter { it in common }
         val aiOrder = right.keys.filter { it in common } != prior &&
-            (left.keys.filter { it in common } == prior || "$path#order" in lastAI)
+            (left.keys.filter { it in common } == prior || lastWriter["$path#order"] == true)
         val order = (if (aiOrder) right else left).keys.toMutableList()
         val other = if (aiOrder) left else right
         var prev: String? = null
@@ -75,8 +106,16 @@ internal class SceneMerge {
             val original = base[key]
             val mine = left[key]
             val theirs = right[key]
+            val child = "$path/$key"
             when {
-                mine == theirs || original == theirs -> mine
+                mine == theirs -> mine
+                original != null && mine != null && theirs != null && child in changed ->
+                    combine(original, mine, theirs, child)
+                original == null && mine != null && theirs != null && mine.name == "kf" ->
+                    if (lastWriter[child] == true) theirs else mine
+                original == null && mine != null && theirs != null && mine.name == "transform" ->
+                    combine(XmlNode("transform"), mine, theirs, child)
+                original == theirs -> mine
                 original == mine -> theirs
                 original == null || mine == null || theirs == null -> {
                     conflicts.add("$path/$key")

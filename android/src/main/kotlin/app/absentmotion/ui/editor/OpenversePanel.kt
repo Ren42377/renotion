@@ -314,6 +314,7 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
                             Choice(name,category == name) {
                                 category = name
                                 filters = filters - "license" - "format"
+                                if (name == "Musik") filters = filters - "source"
                             }
                         }
                     }
@@ -322,14 +323,14 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
                         Choice("Kreator", creator) { creator = !creator }
                         val available = if (category == "Musik") listOf("cc0","pdm") else listOf("cc0","pdm","by")
                         FilterButton("Lisensi",available,filters["license"].orEmpty()) { choose("license",it) }
-                        if (audio) FilterButton("Durasi",listOf("shortest","short","medium","long","longest"),filters["length"].orEmpty()) { choose("length",it) }
+                        if (audio) FilterButton("Durasi",Openverse.lengths,filters["length"].orEmpty()) { choose("length",it) }
                         else {
                             if (category !in setOf("PNG","Vector","SVG"))
                                 FilterButton("Format",listOf("jpg","jpeg","png","webp","svg","gif"),filters["format"].orEmpty()) { choose("format",it) }
                             FilterButton("Ukuran",listOf("small","medium","large"),filters["size"].orEmpty()) { choose("size",it) }
                             FilterButton("Rasio",listOf("square","tall","wide"),filters["ratio"].orEmpty()) { choose("ratio",it) }
                         }
-                        FilterButton("Sumber", sources,filters["source"].orEmpty()) { choose("source",it) }
+                        if (category != "Musik") FilterButton("Sumber", sources,filters["source"].orEmpty()) { choose("source",it) }
                         Choice("Reset") { filters = emptyMap(); creator = false }
                     }
                     if (!loading && list.isEmpty() && error == null) Text("Tidak ada hasil.",color = Am.OnDarkDim)

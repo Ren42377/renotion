@@ -28,6 +28,7 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
       const req = JSON.parse(bytes.subarray(4).toString())
       requests.push(req)
       const response = ({
+        'layer.createBatch':{result:{ids:['1','2','3','4']}}, 'element.create':{result:{id:'demo'}},
         pair: { pending:true }, status: { screen:'home' }, list:{ actions:{ 'project.create':'title' } },
         preview: { png:'ZmFrZQ==', atMs:50 }, 'upload.begin':{ id:'f' },
         'upload.chunk':{ ok:true }, 'upload.finish':{ added:['123456789123456789'] }
@@ -54,7 +55,7 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   }
   const call = async (name, args = {}) => (await send('tools/call', { name, arguments:args })).result
   assert.equal((await send('initialize', { protocolVersion:'2025-06-18' })).result.protocolVersion, '2025-06-18')
-  assert.equal((await send('tools/list')).result.tools.length, 7)
+  assert.equal((await send('tools/list')).result.tools.length, 8)
   assert.equal((await call('ren_status')).isError, true)
   const pair = JSON.parse((await call('ren_pair')).content[0].text)
   const cert = execFileSync('openssl', ['x509','-in','cert.pem','-outform','DER'], { cwd:home })
@@ -83,6 +84,22 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   await call('ren_import', {path:cues, kind:'srt', options:{offsetMs:50}})
   assert.equal(requests.at(-3).args.kind, 'srt')
   assert.equal(requests.at(-1).args.options.offsetMs, 50)
+  const spec = {shape:'star', x:100, y:150, layout:'radial', count:4, spacing:40, rotateCopies:true,
+    colors:['#ffffff','#ff0000'], projectId:'abc', revision:'r1'}
+  assert.equal(JSON.parse((await call('ren_generate', spec)).content[0].text).result.ids.length, 4)
+  const batch = requests.at(-1).args
+  assert.equal(batch.revision, 'r1')
+  assert.deepEqual(batch.layers[0].patch.location, [100,110,0])
+  assert.deepEqual(batch.layers[1].patch.location, [140,150,0])
+  assert.equal(batch.layers[1].patch.rotation, 90)
+  assert.equal(batch.layers[1].patch.color, '#ff0000')
+  assert.match(batch.layers[0].d, /^M0 -50 L.* Z$/)
+  await call('ren_generate', {...spec,layout:'grid',libraryTitle:'Stars',columns:2})
+  assert.equal(requests.at(-1).action, 'element.create')
+  assert.deepEqual(requests.at(-1).args.layers[3].patch.location, [120,170,0])
+  const previous = requests.length
+  assert.equal((await call('ren_generate', {...spec,count:501})).isError, true)
+  assert.equal(requests.length, previous)
   const count = requests.length
   makeCert()
   server.setSecureContext({ key:await readFile(join(home, 'key.pem')), cert:await readFile(join(home, 'cert.pem')) })

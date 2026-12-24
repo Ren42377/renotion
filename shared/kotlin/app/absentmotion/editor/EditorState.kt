@@ -68,6 +68,7 @@ object Glide {
         close?.invoke()
     }
 
+    internal val running get() = job?.isActive == true
     internal fun interrupt() { if (!stepping) stop() }
 }
 
@@ -101,6 +102,7 @@ class EditorState(
     internal val layerSelection: LayerSelection = if (isolatedEditor) LayerSelection() else MultiSelect
     internal val isolated get() = layerSelection !== MultiSelect
     internal var documentChanged: ((Scene, Scene) -> Unit)? = null
+    internal var documentCommitted: ((Scene) -> Unit)? = null
     internal fun rebaseWorkspace(next: Scene) {
         check(isolated)
         history = EditHistory({ root }, ::apply)
@@ -594,7 +596,10 @@ class EditorState(
             dropDraft()
             val now = root
             if (pending) show(now)
-            if (ended) saver.commit(now) else saver.draft(now)
+            if (ended) {
+                documentCommitted?.invoke(now)
+                saver.commit(now)
+            } else saver.draft(now)
         }
         saver.flush()
     }
@@ -729,6 +734,7 @@ class EditorState(
         }
         dropDraft()
         show(next)
+        documentCommitted?.invoke(next)
         saver.commit(next)
     }
 

@@ -27,6 +27,44 @@ class McpTest {
         assertTrue(merge.conflicts.isNotEmpty())
     }
 
+    @Test fun keyframeAxesAndUndoAreMergedInWriteOrder() {
+        fun scene(v: String) = Scene(XmlNode("scene", children = listOf(
+            XmlNode("location", children = listOf(XmlNode("kf", mapOf("t" to "0.2", "v" to v)))))))
+        val base = scene("1,2,0")
+        val ai = scene("3,2,0")
+        val manual = scene("1,6,0")
+        val merge = SceneMerge()
+        merge.record(base.node, ai.node, true)
+        merge.record(base.node, manual.node, false)
+        assertEquals(scene("3,6,0"), merge.merge(base, manual, ai))
+        val move = scene("5,6,0")
+        merge.record(manual.node, move.node, false)
+        merge.record(move.node, manual.node, false)
+        assertEquals(manual, merge.merge(base, manual, ai))
+        merge.record(ai.node, scene("9,2,0").node, true)
+        assertEquals(scene("9,6,0"), merge.merge(base, manual, scene("9,2,0")))
+    }
+
+    @Test fun openverseFiltersKeepSoundAndMusicSeparate() {
+        val fx = Openverse.query(true, json("category" to "Ambience", "query" to "rain & wind", "length" to "long"))
+        assertTrue(fx.contains("category=sound_effect") && fx.contains("q=ambience+rain+%26+wind"))
+        val music = Openverse.query(true, json("category" to "Musik"))
+        assertTrue(music.contains("category=music") && !music.contains("by"))
+        assertThrows(IllegalArgumentException::class.java) {
+            Openverse.query(true, json("category" to "Musik", "license" to "by"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Openverse.query(true, json("length" to "longest"))
+        }
+        assertTrue(Openverse.query(false, json("category" to "Vector")).contains("extension=svg"))
+        assertTrue(Openverse.query(false, json("category" to "Texture", "query" to "ink")).contains("q=texture+ink"))
+        val data = json("id" to "12345678-1234-1234-1234-123456789abc", "category" to "sound_effect",
+            "url" to "https://example.org/fx.wav", "license" to "by")
+        assertTrue(Openverse.valid(OvAsset(data, true)))
+        assertFalse(Openverse.valid(OvAsset(data.put("category", "music"), true)))
+        assertFalse(Openverse.valid(OvAsset(data.put("category", "unknown"), true)))
+    }
+
     @Test fun jsonPreservesLongIdsAsStringsAndNestedArrays() {
         val fields = json("id" to layer.id.toString(), "names" to listOf("A", "B"), "optional" to null)
         val decoded = JSONObject(fields.toString())

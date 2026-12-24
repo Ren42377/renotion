@@ -881,7 +881,12 @@ class MainActivity : ComponentActivity() {
 
     private fun prepareOpenedProject(id: String, scene: Scene, path: List<Long>): EditorState {
         val saver = ProjectSaver(id, store, recovery, failed = { runOnUiThread { Toast.makeText(this, getString(R.string.home_save_project_failed), Toast.LENGTH_LONG).show() } })
-        return EditorState(id, scene, store, engine, settings, saver).also { next -> path.forEach(next::enterGroup); installFonts(next); CrashLogs.opened(scene) }
+        return EditorState(id, scene, store, engine, settings, saver).also { next ->
+            mcp?.app?.let { workspace -> next.documentCommitted = { workspace.userEdit(id, it) } }
+            path.forEach(next::enterGroup)
+            installFonts(next)
+            CrashLogs.opened(scene)
+        }
     }
 
     internal fun collectMedia(id: String) {
@@ -1121,7 +1126,7 @@ class MainActivity : ComponentActivity() {
                 val target = editor
                 if (target != null) window.decorView.postDelayed({
                     if (epoch == touchEpoch && !touching && editor === target && target.gestureOpen &&
-                        !target.playing && target.typing == null && !target.addingMedia) target.endGesture()
+                        !app.absentmotion.editor.Glide.running && !target.playing && target.typing == null && !target.addingMedia) target.endGesture()
                 }, 220)
             }
         }

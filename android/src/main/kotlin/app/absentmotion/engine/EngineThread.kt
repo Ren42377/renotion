@@ -128,6 +128,29 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
+    // Mirror only changed plugins on the independent renderer, without writing the store again.
+    internal suspend fun mirrorPlugins(source: EffectCatalog) {
+        awaitEffects()
+        captureLock.withLock {
+            withContext(dispatcher) {
+                val prior = effectCatalog.value
+                val before = prior.definitions.filter { it.isAdded }.associateBy { it.id }
+                val native = engine()
+                for (id in before.keys) if (source.find(id) == null)
+                    native.loadEffect(app.absentmotion.effects.removeEffectXml(id))
+                effectCatalog.value = source.withStatus { effect ->
+                    val old = prior.find(effect.id)
+                    when {
+                        !effect.isAdded -> old?.status ?: effect.status
+                        old != null && old.runtimeXml() == effect.runtimeXml() -> old.status
+                        else -> native.loadEffect(effect.runtimeXml())
+                    }
+                }
+                native.forgetHeld()
+            }
+        }
+    }
+
     internal suspend fun updateAddedEffectPlacement(change: (EffectCatalog) -> EffectCatalog) {
         awaitEffects()
         withContext(dispatcher) {

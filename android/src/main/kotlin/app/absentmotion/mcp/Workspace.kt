@@ -32,6 +32,14 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     private fun renderer() = render ?: EngineThread(0, applicationContext) { settings.openGl }.also { render = it }
     val engine get() = if (live) ui.engine else renderer()
     val catalog get() = (activity?.engine ?: render)?.effects?.value
+    private var mirrored: app.absentmotion.effects.EffectCatalog? = null
+    suspend fun refreshPlugins() {
+        if (live) return
+        val source = activity?.engine?.effects?.value ?: return
+        if (source.message != null || source === mirrored) return
+        renderer().mirrorPlugins(source)
+        mirrored = source
+    }
     val ioGate = Mutex()
     private val drafts = ProjectStore(File(filesDir, "mcp-drafts"))
     private val recovery = Recovery(File(filesDir, "mcp-recovery"))
@@ -82,6 +90,9 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
             else -> "synced"
         }, "syncError" to failure, "conflicts" to tracking.conflicts.toList())
 
+    fun userEdit(id: String, next: Scene) {
+        if (id == ai?.projectId) observe(next)
+    }
     private fun observe(current: Scene) {
         observed?.let { tracking.record(it.node, current.node, false) }
         observed = current
@@ -100,6 +111,10 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
             base = if (restored != null) loaded.third else current
             observed = current
             val original = checkNotNull(base)
+            if (restored != null) {
+                tracking.record(original.node, restored.node, true)
+                tracking.record(original.node, current.node, false)
+            }
             withContext(DiskThread.dispatcher) { drafts.save("base-$id", original) }
             val saver = ProjectSaver(id, drafts, recovery, failed = { failure = it.message })
             val worker = renderer()
@@ -189,6 +204,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         failure = null
         render?.close()
         render = null
+        mirrored = null
     }
     private var clipboard: Scene? = null
     fun shortcut(s: EditorState, key: app.absentmotion.desk.Shortcut): Boolean = with(s) {
@@ -233,7 +249,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
             error("sync_pending: check ren_status")
         if (live && !visible) live = false
         if (!live && (action in setOf("screen","home.navigate","settings.set","timeline.play","tool.open","tool.builtin",
-                    "project.restore","project.collectMedia") || action.startsWith("ui.") || action.startsWith("export.")))
+                    "project.restore","project.collectMedia") || action.startsWith("plugin.") || action.startsWith("ui.") || action.startsWith("export.")))
             error("needs_live_mode")
     }
 }

@@ -6,7 +6,8 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.util.Base64
 import androidx.core.content.FileProvider
-import app.absentmotion.MainActivity
+import app.absentmotion.library.Importer
+import app.absentmotion.editor.EditorState
 import app.absentmotion.brushes.BrushLibrary
 import app.absentmotion.effects.readAddedEffects
 import app.absentmotion.fonts.FontLibrary
@@ -18,7 +19,8 @@ import java.io.File
 import java.util.UUID
 
 internal class Uploads(private val app: Workspace) {
-    private data class Item(val id: String, val file: File, val size: Long, val kind: String, val project: String?)
+    private data class Item(val id: String, val file: File, val size: Long, val kind: String,
+        val project: EditorState?, val live: Boolean)
     private var current: Item? = null
     fun clear() {
         current?.file?.parentFile?.deleteRecursively()
@@ -26,6 +28,7 @@ internal class Uploads(private val app: Workspace) {
     }
 
     suspend fun begin(a: JSONObject): JSONObject {
+        if (a.getString("kind") in listOf("effect", "tool")) check(app.live && app.visible) { "needs_live_mode" }
         val name = a.getString("name")
         val size = a.getLong("size")
         val kind = a.getString("kind")
@@ -35,7 +38,7 @@ internal class Uploads(private val app: Workspace) {
         val id = UUID.randomUUID().toString()
         val root = File(checkNotNull(app.getExternalFilesDir(null)), "mcp")
         check(current == null) { "Another upload is pending" }
-        val item = Item(id, File(File(root, id), name), size, kind, app.editor?.projectId)
+        val item = Item(id, File(File(root, id), name), size, kind, app.editor, app.live)
         current = item
         try {
             disk {
@@ -72,24 +75,26 @@ internal class Uploads(private val app: Workspace) {
         val file = item.file
         try {
             check(file.length() == item.size)
+            check(item.live == app.live && item.project === app.editor) { "Workspace changed during upload" }
             val uri = FileProvider.getUriForFile(app, app.packageName + ".files", file)
             return when (item.kind) {
                 "srt" -> {
                     val state = commands.editor()
-                    check(state.projectId == item.project) { "Project changed during upload" }
                     val text = disk { srtText(file.readBytes()) }
                     check(commands.editor() === state)
                     state.importSubtitles(text, a.optJSONObject("options") ?: JSONObject())
                 }
                 "media" -> {
-                    check(commands.editor().projectId == item.project) { "Project changed during upload" }
                     commands.addMedia(uri)
                 }
                 "project" -> {
                     commands.atHome()
-                    val result = app.ui.importProjectFiles(listOf(uri), quiet = true)
+                    val result = if (app.live) app.ui.importProjectFiles(listOf(uri), quiet = true)
+                    else disk {
+                        Importer.forApp(app.applicationContext, app.store).import { file.inputStream() }
+                    }.also { app.projectsChanged++ }
                     check(result.isNotEmpty()) { "Project import failed" }
-                    json("projects" to result.map { json("id" to it.id, "title" to it.title, "warnings" to it.sections.size) })
+                    json("projects" to result.map { json("id" to it.id, "title" to it.title, "warnings" to it.sections.size, "bundledEffects" to it.bundledEffects.size) })
                 }
                 "effect" -> {
                     val loaded = disk { file.inputStream().use { readAddedEffects(file.name, it, app.cacheDir) } }

@@ -46,8 +46,9 @@ internal object Openverse {
     val images = listOf("Semua", "Foto", "Ilustrasi", "Seni", "SVG", "PNG", "Vector", "Elements",
         "Background", "Texture", "Pattern", "Overlay", "Sticker", "Icon", "Ornament", "Frame", "Abstract", "Landscape", "Paper", "Grunge")
     val sounds = listOf("SFX", "Ambience", "Musik")
+    val lengths = listOf("shortest", "short", "medium", "long")
     private val licenses = setOf("cc0", "pdm", "by")
-    private val metadata = android.util.LruCache<String, Pair<Long,String>>(60)
+    private val metadata by lazy { android.util.LruCache<String, Pair<Long,String>>(60) }
     private val downloads = Array(12) { Mutex() }
     private val thumbs = kotlinx.coroutines.sync.Semaphore(4)
     private val photoTypes = setOf("png", "jpeg", "jpg", "webp", "gif", "svg")
@@ -56,14 +57,18 @@ internal object Openverse {
     internal fun query(audio: Boolean, filters: JSONObject): String {
         val category = filters.optString("category", if (audio) "SFX" else "Semua")
         require(category in if (audio) sounds else images)
-        val url = Uri.parse(endpoint(audio)).buildUpon()
-        fun param(k: String, v: String) { if (v.isNotBlank()) url.appendQueryParameter(k,v) }
+        val parameters = mutableListOf<String>()
+        fun param(k: String, v: String) {
+            if (v.isNotBlank()) parameters += k + "=" + java.net.URLEncoder.encode(v, "UTF-8")
+        }
         var q = filters.optString("query").trim()
         val music = audio && category == "Musik"
         if (audio) {
             param("category", if (music) "music" else "sound_effect")
             if (category == "Ambience") q = "ambience $q"
-            param("length", filters.optString("length"))
+            val length = filters.optString("length")
+            require(length.isBlank() || length in lengths)
+            param("length", length)
         } else {
             val native = mapOf("Foto" to "photograph", "Ilustrasi" to "illustration", "Seni" to "digitized_artwork")
             if (category in native) param("category", native.getValue(category))
@@ -76,12 +81,14 @@ internal object Openverse {
         val requested = filters.optString("license")
         require(requested.isEmpty() || requested in allowed)
         param("license", requested.ifEmpty { allowed.joinToString(",") })
-        param("source", filters.optString("source"))
+        val source = filters.optString("source")
+        require(!music || source.isBlank() || source == "wikimedia_audio") { "Musik memerlukan verifikasi Wikimedia Commons" }
+        param("source", if (music) "wikimedia_audio" else source)
         val creator = filters.optString("creator").trim()
         if (creator.isEmpty()) param("q", q.trim().take(200)) else param("creator", creator.take(200))
         param("page_size", "12")
         param("page", filters.optInt("page", 1).coerceAtLeast(1).toString())
-        return url.build().toString()
+        return endpoint(audio) + "?" + parameters.joinToString("&")
     }
 
     private suspend fun fetch(link: String, max: Long, out: OutputStream, progress: (Float) -> Unit = {}) {
@@ -144,7 +151,7 @@ internal object Openverse {
         List(entries.length()) { entries.getJSONObject(it).optString("source_name") }.filter { it.isNotBlank() }.sorted()
     }
 
-    private fun valid(asset: OvAsset): Boolean {
+    internal fun valid(asset: OvAsset): Boolean {
         if (asset.license !in licenses || asset.source.optBoolean("mature") || !asset.field("url").startsWith("https://")) return false
         if (!asset.audio) return asset.type.isBlank() || asset.type in photoTypes
         return if (asset.music) asset.license in setOf("cc0","pdm") else asset.field("category") == "sound_effect"
@@ -154,9 +161,11 @@ internal object Openverse {
         val response = api(query(audio, options))
         val hits = response.getJSONArray("results")
         val page = options.optInt("page", 1)
+        val music = options.optString("category") == "Musik"
         (0 until hits.length()).mapNotNull { i ->
-            runCatching { OvAsset(hits.getJSONObject(i), audio) }.getOrNull()?.takeIf(::valid)
-        } to (page < response.optInt("page_count", 1))
+            runCatching { OvAsset(hits.getJSONObject(i), audio) }.getOrNull()
+                ?.takeIf { valid(it) && (!audio || it.music == music) }
+        } to (page < minOf(20, response.optInt("page_count", 1)))
     }
 
     suspend fun details(audio: Boolean, id: String) = withContext(Dispatchers.IO) {
@@ -184,6 +193,7 @@ internal object Openverse {
 
     suspend fun file(ctx: Context, asset: OvAsset, thumb: Boolean = false, progress: (Float) -> Unit = {}): File = withContext(Dispatchers.IO) {
         check(valid(asset))
+        require(!thumb || !asset.audio)
         if (asset.music) verifyMusic(asset)
         val link = if (thumb) asset.field("thumbnail") else asset.field("url")
         require(link.isNotEmpty())
