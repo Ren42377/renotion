@@ -596,10 +596,10 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     }
 
     internal suspend fun setVideoPicture(uri: String, buffer: HardwareBuffer, layerId: Long,
-                                         exact: Boolean, standard: Int, range: Int, crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
+                                         exact: Boolean, hasAlpha: Boolean, standard: Int, range: Int, crop: Rect, accept: () -> Boolean): Boolean = withContext(dispatcher) {
         if (!exact && capturing) droppedVideoWhileCapturing = true
         if (closed || (!exact && capturing) || !accept()) return@withContext false
-        engine().setPicture(uri, buffer, layerId, standard = standard, range = range, crop = crop).also { if (it && !exact && !playing) engine().forgetHeld() }
+        engine().setPicture(uri, buffer, layerId, opaque = !hasAlpha, standard = standard, range = range, crop = crop).also { if (it && !exact && !playing) engine().forgetHeld() }
     }
 
     internal suspend fun setVideoFrame(uri: String, buffer: HardwareBuffer, layerId: Long, pts: Long, standard: Int = 0, range: Int = 0, crop: Rect? = null): Boolean = withContext(dispatcher) {

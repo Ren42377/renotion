@@ -174,7 +174,7 @@ object VideoProxies {
     internal fun ready(context: Context, uri: String, version: String?): String? {
         if (synchronized(stateLock) { clearing > 0 || uri in removing } || !used(context)) return null
         val file = File(dir(context), (ProxyRules.key(uri, version, shortSide(context)) ?: return null) + ".mp4")
-        if (!file.isFile) return null
+        if (!file.isFile || alphaVideo(context, uri)) return null
         file.setLastModified(System.currentTimeMillis())
         return Uri.fromFile(file).toString()
     }

@@ -306,7 +306,8 @@ JNIEXPORT jboolean JNICALL Java_app_absentmotion_ffamp_FfampNative_audioRead(JNI
     return JNI_TRUE;
 }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* env, jobject, jobject yPlane, jobject uPlane, jobject vPlane, jobject alphaPlane, jint yRow, jint uvRow, jint width, jint height, jintArray coefficients) {
+JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* env, jobject, jobject yPlane, jobject uPlane, jobject vPlane, jobject alphaPlane, jint yRow, jint uvRow, jint width, jint height, jintArray coefficients, jint step) {
+    if ((step != 1 && step != 2) || width % step || height % step) return 0;
     auto* y = static_cast<const uint8_t*>(env->GetDirectBufferAddress(yPlane));
     auto* u = static_cast<const uint8_t*>(env->GetDirectBufferAddress(uPlane));
     auto* v = static_cast<const uint8_t*>(env->GetDirectBufferAddress(vPlane));
@@ -318,8 +319,8 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* 
     jint k[6];
     env->GetIntArrayRegion(coefficients, 0, 6, k);
     AHardwareBuffer_Desc desc{};
-    desc.width = uint32_t(width);
-    desc.height = uint32_t(height);
+    desc.width = uint32_t(width / step);
+    desc.height = uint32_t(height / step);
     desc.layers = 1;
     desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
     desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
@@ -331,20 +332,20 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* 
         AHardwareBuffer_release(buffer);
         return 0;
     }
-    for (int row = 0; row < height; ++row) {
-        auto* out = static_cast<uint8_t*>(pixels) + size_t(row) * desc.stride * 4;
+    for (int row = 0; row < height; row += step) {
+        auto* out = static_cast<uint8_t*>(pixels) + size_t(row / step) * desc.stride * 4;
         const uint8_t* ys = y + size_t(row) * size_t(yRow);
         const uint8_t* us = u + size_t(row / 2) * size_t(uvRow);
         const uint8_t* vs = v + size_t(row / 2) * size_t(uvRow);
         const uint8_t* as = a ? a + size_t(row) * size_t(width) : nullptr;
-        for (int x = 0; x < width; ++x) {
+        for (int x = 0; x < width; x += step, out += 4) {
             const int l = k[1] * (ys[x] - k[0]), cb = us[x / 2] - 128, cr = vs[x / 2] - 128;
             const int alpha = as ? as[x] : 255;
             auto shown = [alpha](int c) { return uint8_t((std::clamp(c, 0, 255) * alpha + 127) / 255); };
-            out[4 * x] = shown((l + k[2] * cr + 128) >> 8);
-            out[4 * x + 1] = shown((l - k[3] * cb - k[4] * cr + 128) >> 8);
-            out[4 * x + 2] = shown((l + k[5] * cb + 128) >> 8);
-            out[4 * x + 3] = uint8_t(alpha);
+            out[0] = shown((l + k[2] * cr + 128) >> 8);
+            out[1] = shown((l - k[3] * cb - k[4] * cr + 128) >> 8);
+            out[2] = shown((l + k[5] * cb + 128) >> 8);
+            out[3] = uint8_t(alpha);
         }
     }
     AHardwareBuffer_unlock(buffer, nullptr);

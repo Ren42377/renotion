@@ -1133,12 +1133,16 @@ bool EngineImpl::setPicture(const std::string& uri, int64_t layerId, AHardwareBu
     return true;
 }
 
+static bool videoOpaque(AHardwareBuffer* buffer) {
+    AHardwareBuffer_Desc desc{};
+    AHardwareBuffer_describe(buffer, &desc);
+    return desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM || !(desc.usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK);
+}
+
 bool EngineImpl::setVideoFrame(const std::string& uri, int64_t layerId, int64_t pts, AHardwareBuffer* buffer, int colorStandard, int colorRange, const FrameCrop& crop) {
     const auto start = std::chrono::steady_clock::now();
     const auto key = std::make_pair(uri, layerId);
-    AHardwareBuffer_Desc desc{};
-    if (buffer) AHardwareBuffer_describe(buffer, &desc);
-    auto image = buffer ? this->copyFrame(buffer, desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM || !(desc.usage & AHARDWAREBUFFER_USAGE_CPU_WRITE_MASK), colorStandard, colorRange, crop, &key) : nullptr;
+    auto image = buffer ? this->copyFrame(buffer, videoOpaque(buffer), colorStandard, colorRange, crop, &key) : nullptr;
     if (!image) return false;
     __android_log_print(ANDROID_LOG_INFO, "AMInterp", "import pts=%" PRId64 " size=%dx%d ms=%.2f", pts, image->width(),
                         image->height(), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
@@ -1179,7 +1183,7 @@ std::vector<int64_t> EngineImpl::videoTrail(const std::string& uri, int64_t laye
 bool EngineImpl::videoTrailFrame(const std::string& uri, int64_t layerId, int64_t tag, AHardwareBuffer* buffer, int colorStandard, int colorRange,
                                  const FrameCrop& crop) {
     const auto key = std::make_pair(uri, layerId);
-    auto image = buffer && !fGpuFailed ? this->copyFrame(buffer, true, colorStandard, colorRange, crop, &key) : nullptr;
+    auto image = buffer && !fGpuFailed ? this->copyFrame(buffer, videoOpaque(buffer), colorStandard, colorRange, crop, &key) : nullptr;
     return fTrails.keep(key, tag, image, this->shrink());
 }
 
@@ -1320,7 +1324,7 @@ bool EngineImpl::moshFrame(const std::string& uri, int64_t layerId, int step, AH
     if (found == fMosh.end() || !buffer || step < 0 || step >= (int)found->second.pts.size() || fGpuFailed) return false;
     Mosh& m = found->second;
     const auto start = std::chrono::steady_clock::now();
-    auto frame = this->copyFrame(buffer, true, colorStandard, colorRange, crop, &key, kMaxSide);
+    auto frame = this->copyFrame(buffer, videoOpaque(buffer), colorStandard, colorRange, crop, &key, kMaxSide);
     if (!frame) return false;
     double flowMs = 0;
     if (step == 0) {

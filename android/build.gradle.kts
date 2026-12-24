@@ -64,7 +64,7 @@ android {
         debug {
             if (!testCopy && !testerBuild) {
                 applicationIdSuffix = ".mcp"
-                manifestPlaceholders["appLabel"] = "Ren Motion MCP"
+                manifestPlaceholders["appLabel"] = "AbsentMotion"
             }
             signingConfig = null
             buildConfigField("boolean", "TOOL_VERIFY_OFF", (toolVerificationOff || testerBuild).toString())

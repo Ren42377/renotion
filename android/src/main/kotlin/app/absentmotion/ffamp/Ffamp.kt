@@ -61,7 +61,7 @@ internal object FfampNative {
     external fun clearFrame(handle: Long, rgba: ByteArray): Boolean
     external fun clearFinish(handle: Long): String?
     external fun clearClose(handle: Long)
-    external fun picture(y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, alpha: ByteBuffer?, yRow: Int, uvRow: Int, width: Int, height: Int, coefficients: IntArray): Long
+    external fun picture(y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, alpha: ByteBuffer?, yRow: Int, uvRow: Int, width: Int, height: Int, coefficients: IntArray, step: Int): Long
     external fun pictureBuffer(picture: Long): android.hardware.HardwareBuffer?
     external fun pictureRelease(picture: Long)
 }
@@ -310,9 +310,11 @@ internal object FfampMedia : FfampReaders {
 }
 
 internal class SoftFrame(yuv: Yuv, pts: Long, standard: Int, fullRange: Boolean) : DecodedFrame {
-    private var picture = FfampNative.picture(yuv.y, yuv.u, yuv.v, yuv.alpha, yuv.yRow, yuv.uvRow, yuv.width, yuv.height, yuvToRgb(shownStandard(standard, yuv.height), fullRange)).also { check(it != 0L) { "cannot make a ${yuv.width} x ${yuv.height} picture" } }
+    override val hasAlpha = yuv.alpha != null
+    override val reduced = yuv.previewStep > 1
+    private var picture = FfampNative.picture(yuv.y, yuv.u, yuv.v, yuv.alpha, yuv.yRow, yuv.uvRow, yuv.width, yuv.height, yuvToRgb(shownStandard(standard, yuv.height), fullRange), yuv.previewStep).also { check(it != 0L) { "cannot make a ${yuv.width} x ${yuv.height} picture" } }
     override val timestamp: Long = pts * 1000
-    override val cropRect = android.graphics.Rect(0, 0, yuv.width, yuv.height)
+    override val cropRect = android.graphics.Rect(0, 0, yuv.width / yuv.previewStep, yuv.height / yuv.previewStep)
     override val hardwareBuffer: android.hardware.HardwareBuffer? get() = if (picture == 0L) null else FfampNative.pictureBuffer(picture)
     override fun close() {
         if (picture != 0L) FfampNative.pictureRelease(picture)
@@ -342,6 +344,7 @@ internal fun Yuv.toBitmap(maxWidth: Int, maxHeight: Int, standard: Int, fullRang
 internal class FfampSoftFrames private constructor(context: Context, uri: String, private val source: FfampSource, track: Int, private val video: Long) : DesktopFrameInput {
     private val table = Table(source, track)
     private val shape = source.info(track)
+    private val intra = videoMime(source.format(track).getString(MediaFormat.KEY_MIME).orEmpty()) == "video/prores"
     private var frame = ByteBuffer.allocateDirect((shape[1] * shape[2] * 3 / 2 + shape[1] * 2 + shape[2] * 2 + 64).toInt())
     private val dims = IntArray(4)
     private var next = 0
@@ -357,7 +360,7 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
 
     override suspend fun read(wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int {
         if (wanted.isEmpty()) return 0
-        if (!positioned || wanted.first() <= lastPts || wanted.first() - lastPts > SKIP_US) {
+        if (!positioned || wanted.first() <= lastPts || wanted.first() - lastPts > SKIP_US || (intra && table.syncBefore(wanted.first()) > next)) {
             FfampNative.videoReset(video)
             next = table.syncBefore(wanted.first())
             drained = false
@@ -390,7 +393,7 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
             if (stamp == Long.MIN_VALUE) { queued = 0; continue }
             if (stamp == Long.MIN_VALUE + 1) continue
             lastPts = stamp
-            if (dims[2] != 0) {
+            if (dims[2] != 0 || (intra && shape[9] == 0L)) {
                 colorStandard = MediaFormat.COLOR_STANDARD_BT709
                 fullRange = false
             }

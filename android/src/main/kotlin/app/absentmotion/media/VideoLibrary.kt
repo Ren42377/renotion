@@ -333,6 +333,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         val failed get() = retryAt != 0L
         @Volatile private var stopped = false
         @Volatile private var keepDecoder = false
+        private var reducedFrame = false
         private var publishedPts: Long? = null
         private var publishedMix: Pair<SmoothFrame, Smoothing>? = null
         private var publishedMosh: Pair<List<Long>, List<Float>>? = null
@@ -344,6 +345,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         private var aiOut: IntArray? = null
         private var aiBitmap: Bitmap? = null
         private var aiFailed = false
+        private var alphaInput = false
         private val worker = scope.launch {
             try {
                 for ((request, layer, full) in queue) {
@@ -488,7 +490,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             val ahead = if (request.playing) leadMs * (sample.track.timeAt(request.timeMs.toDouble(), false)?.rate ?: 1.0) else 0.0
             val time = layer.videoTimeUs(minOf(sample.timeMs + ahead, maxOf(sample.timeMs, layer.endTime - 1.0)).toInt(), sample.scene)
             val pts = source.wantedPts(time)
-            if (publishedPts == pts && (publishedSharp || !full)) { ready(); return source }
+            if (publishedPts == pts && (publishedSharp || !full) && (!reducedFrame || (!exact && request.playing))) { ready(); return source }
             val seeks = source.seeks
             val image = source.frame(time, exact || !request.playing, ::obsolete) ?: (if (exact) source.frame(time, true, ::obsolete) else null) ?: run {
                 if (full) return null
@@ -504,11 +506,12 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 return null
             }
             return image.hardwareBuffer!!.use { buffer ->
-                val accepted = engine.setVideoPicture(uri, buffer, id, exact, source.colorStandard, source.colorRange, image.cropRect) { !obsolete() }
+                val accepted = engine.setVideoPicture(uri, buffer, id, exact, image.hasAlpha, source.colorStandard, source.colorRange, image.cropRect) { !obsolete() }
                 if (exact) exportCheck(accepted) { txt(R.string.media_error_import_frame, source.timestamps.frameNumber(pts), uri) }
                 if (accepted) {
                     publishedPts = pts
                     publishedSharp = full
+                    reducedFrame = image.reduced
                     publishedMix = null
                     publishedMosh = null
                     held.clear()
@@ -564,9 +567,10 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                 val image = source.frame(pts, true) { false } ?: throw ExportError(txt(R.string.media_error_interp_source, stamps.frameNumber(pts)))
                 exportCheck(kotlin.math.abs(image.timestamp / 1000 - pts) <= 1000) { txt(R.string.media_error_interp_wrong_frame, stamps.frameNumber(pts)) }
                 exportCheck(image.hardwareBuffer!!.use { engine.setVideoFrame(uri, it, id, pts, source.colorStandard, source.colorRange, image.cropRect) }) { txt(R.string.media_error_interp_import, stamps.frameNumber(pts)) }
+                alphaInput = alphaInput || image.hasAlpha
                 held += pts
             }
-            val ai = smoothing.method == FrameInterpolation.Ai && frame.pair.a != frame.pair.b && frame.pair.t > 0f && !aiFailed
+            val ai = !alphaInput && smoothing.method == FrameInterpolation.Ai && frame.pair.a != frame.pair.b && frame.pair.t > 0f && !aiFailed
             val made = if (ai) aiFrameOrNull(this.source ?: uri, frame.pair.a, frame.pair.b, frame.pair.t, smoothing.level, stamps) else null
             val method = if (smoothing.method == FrameInterpolation.Ai && made == null) FrameInterpolation.Flow else smoothing.method
             if (!engine.interpolateVideo(uri, id, longArrayOf(frame.before, frame.pair.a, frame.pair.b, frame.after), frame.pair.t,

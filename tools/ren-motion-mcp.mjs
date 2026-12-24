@@ -15,13 +15,13 @@ function tool(name, description, properties = {}, required = []) {
   return { name, description, inputSchema: { type: 'object', properties, required, additionalProperties: false } }
 }
 const tools = [
-  tool('ren_pair', 'Only during initial setup or explicit re-pairing. Verify the returned code in Ren Motion settings.'),
+  tool('ren_pair', 'Only during initial setup or explicit re-pairing. Verify the returned code in AbsentMotion settings.'),
   tool('ren_status', 'Inspect current project, UI, version, catalog, export, and selection.'),
   tool('ren_actions', 'Discover supported actions, their arguments and context. Filter by name or topic.', { query: string }),
-  tool('ren_call', 'Invoke one discovered Ren Motion action. Use string IDs. Supply projectId and revision from status to detect manual edits.', {
+  tool('ren_call', 'Invoke one discovered AbsentMotion action. Use string IDs. Supply projectId and revision from status to detect manual edits.', {
     action: string, args: { type: 'object', additionalProperties: true }
   }, ['action']),
-  tool('ren_screen', 'Capture the focused Ren Motion window. Use ui.gesture with its one-use screenId and snapshot pixels when no direct action is available.'),
+  tool('ren_screen', 'Capture the focused AbsentMotion window. Use ui.gesture with its one-use screenId and snapshot pixels when no direct action is available.'),
   tool('ren_preview', 'Get a PNG of the paused canvas. Optionally render a specific time in milliseconds.', { atMs: { type: 'integer', minimum: 0 } }),
   tool('ren_import', 'Transfer a file from one configured asset folder. Media is inserted at the playhead. Project imports require Home.', {
     path: string, kind: { type: 'string', enum: ['media','effect','project','tool','font','brush'] }
@@ -45,10 +45,10 @@ async function rpc(action, args = {}, signal) {
     const socket = connect({ host: '127.0.0.1', port: 39581, rejectUnauthorized: false, minVersion: 'TLSv1.3', signal })
     const fail = error => { socket.destroy(); reject(error) }
     socket.setTimeout(90000, () => fail(Error('Timed out. Check ren_status before retrying a change.')))
-    socket.on('error', e => fail(e.code === 'ECONNREFUSED' ? Error('Ren Motion offline. Enable MCP in Settings.') : e))
+    socket.on('error', e => fail(e.code === 'ECONNREFUSED' ? Error('AbsentMotion offline. Enable MCP in Settings.') : e))
     socket.once('secureConnect', () => {
       const raw = socket.getPeerCertificate().raw
-      if (!raw || (!pair && hash(raw) !== id.pin)) return fail(Error('Unrecognised Ren Motion certificate'))
+      if (!raw || (!pair && hash(raw) !== id.pin)) return fail(Error('Unrecognised AbsentMotion certificate'))
       if (pair) { id.pin = hash(raw); id.code = hash(raw, id.token).slice(0, 10) }
       const header = Buffer.alloc(4)
       header.writeUInt32BE(request.length)

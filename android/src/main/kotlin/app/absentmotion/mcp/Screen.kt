@@ -26,7 +26,7 @@ internal class Screen(private val commands: Commands) {
     private fun focused() {
         commands.foreground()
         check(app.hasWindowFocus() && decor.isAttachedToWindow && decor.width > 0 && decor.height > 0) {
-            "Focus the main Ren Motion window. Finish system dialogs manually."
+            "Focus the main AbsentMotion window. Finish system dialogs manually."
         }
         check(app.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE == 0)
     }
@@ -97,7 +97,7 @@ internal class Screen(private val commands: Commands) {
 
 internal fun Commands.screenActions() {
     action("screen", "Capture the focused app window via ren_screen. Use ren_preview for canvas content.") { screen.capture() }
-    action("ui.gesture", "One tap, hold or drag on the focused Ren Motion window. screenId, x, y in ren_screen pixels. Optional toX, toY, durationMs. Refresh after each gesture.") { screen.gesture(it) }
+    action("ui.gesture", "One tap, hold or drag on the focused AbsentMotion window. screenId, x, y in ren_screen pixels. Optional toX, toY, durationMs. Refresh after each gesture.") { screen.gesture(it) }
     action("ui.back", "Navigate back within the foreground activity") {
         foreground()
         require(app.hasWindowFocus() && app.onBackPressedDispatcher.hasEnabledCallbacks())
