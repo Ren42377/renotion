@@ -35,6 +35,18 @@ internal data class OvAccount(val state: String = "signedOut", val scope: String
         "tier" to tier, "remaining" to remaining, "limit" to limit)
 }
 
+internal fun ovAuthBody(path: String, fields: Map<String,String>): Pair<String,ByteArray> = when (path) {
+    "auth_tokens/register/" -> "application/json" to JSONObject(fields).toString().toByteArray()
+    "auth_tokens/token/" -> "application/x-www-form-urlencoded" to fields.entries.joinToString("&") {
+        it.key + "=" + URLEncoder.encode(it.value,"UTF-8")
+    }.toByteArray()
+    else -> error("Unknown Openverse login endpoint")
+}
+
+internal fun ovAccount(scope: String, info: JSONObject): OvAccount =
+    if (info.optBoolean("verified",false)) OvAccount("ready",scope,info.optString("rate_limit_model","standard"))
+    else OvAccount("unverified",scope)
+
 // Only the Android login dialog ever accepts credentials. No shared secret in the APK.
 private class OvVault(context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "openverse-credentials"))
@@ -82,11 +94,10 @@ internal object OvAuth {
             conn.setRequestProperty("User-Agent","AbsentMotion-Ren/1.0")
             if (token != null) conn.setRequestProperty("Authorization","Bearer $token")
             if (fields != null) {
-                val registration = path == "auth_tokens/register/"
+                val (type,bytes) = ovAuthBody(path,fields)
                 conn.requestMethod = "POST"
                 conn.doOutput = true
-                conn.setRequestProperty("Content-Type",if (registration) "application/json" else "application/x-www-form-urlencoded")
-                val bytes = if (registration) JSONObject(fields).toString().toByteArray() else fields.entries.joinToString("&") { it.key + "=" + URLEncoder.encode(it.value,"UTF-8") }.toByteArray()
+                conn.setRequestProperty("Content-Type",type)
                 conn.setFixedLengthStreamingMode(bytes.size)
                 conn.outputStream.use { it.write(bytes) }
             }
@@ -106,16 +117,15 @@ internal object OvAuth {
         val token = result.getString("access_token")
         require(token.isNotBlank())
         if (save) vault.write(keys)
-        val info = request("rate_limit/", token = token)
-        val scope = keys.getString("scope")
-        if (!info.optBoolean("verified",false)) {
-            clear()
-            account.value = OvAccount("unverified",scope)
-            return
+        val status = ovAccount(keys.getString("scope"),request("rate_limit/", token = token))
+        if (status.state == "ready") {
+            access = token
+            expires = System.currentTimeMillis() + (result.optLong("expires_in",3600) - 60).coerceIn(1,86400) * 1000
+        } else {
+            access = ""
+            expires = 0
         }
-        access = token
-        expires = System.currentTimeMillis() + (result.optLong("expires_in",3600) - 60).coerceIn(1,86400) * 1000
-        account.value = OvAccount("ready",scope,info.optString("rate_limit_model","standard"))
+        account.value = status
     }
 
     suspend fun login(ctx: Context, id: String, secret: String, email: String? = null) = withContext(Dispatchers.IO) {

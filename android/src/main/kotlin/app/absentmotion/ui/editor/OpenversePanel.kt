@@ -189,7 +189,7 @@ internal fun OpenverseBrowser(state: EditorState, audio: Boolean, account: OvAcc
     val picks = remember(criteria, audio) {
         if (audio && query.isEmpty() && !creator && filters.isEmpty()) openversePicks(category) else emptyList()
     }
-    var list by remember { mutableStateOf(picks) }
+    var list by remember(criteria) { mutableStateOf(picks) }
     var page by remember(criteria) { mutableIntStateOf(1) }
     var more by remember(criteria) { mutableStateOf(false) }
     var loading by remember(criteria) { mutableStateOf(false) }

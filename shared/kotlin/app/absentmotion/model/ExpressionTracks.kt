@@ -49,11 +49,11 @@ internal class ExpressionTrack(
         val v = floats(text,floats(fallback,FloatArray(0))).map { it * factor }
         return if (v.size > 1) v else v.firstOrNull() ?: 0.0
     }
-    fun read(seconds: Double): Any {
+    fun read(seconds: Double, hostFps: Int = 30): Any {
         val t = ((seconds * 1000 - layer.startTime) / (layer.endTime - layer.startTime).coerceAtLeast(1)).toFloat()
         if (kind == "path") return pathValue(layer.copy(t=t).contours?.firstOrNull() ?: Contour(emptyList(),false))
-        if (path == "timeRemap" && raw == null) return seconds - layer.startTime / 1000.0
-        if (path == "frame" && raw == null) return layer.shownFrame(seconds * 1000,30)
+        if (path == "timeRemap" && raw == null) return layer.mediaTimeMs(seconds * 1000) / 1000.0
+        if (path == "frame" && raw == null) return layer.shownFrame(seconds * 1000,hostFps)
         return decode(raw?.valueAt(t) ?: fallback)
     }
     fun encode(v: Any): String {
@@ -101,7 +101,7 @@ internal fun Layer.expressionTracks(): List<ExpressionTrack> {
         }
         if (kind == "camera") child("cameraOptions.fov","fov","60")
         if (nested != null) child("frame","frame","0")
-        if (node["fillVideo"] != null || node["fillType"] == "media" || node.child("timeRemap") != null || node["media"] != null || kind == "video")
+        if (node["fillVideo"] != null || node.child("timeRemap") != null || kind == "video")
             child("timeRemap","timeRemap","0")
         child("audio.gain","gain","1")
         if (node.child("path") != null) addTrack("shape.path",null,"","path")

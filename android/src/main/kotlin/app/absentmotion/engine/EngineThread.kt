@@ -328,7 +328,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 val prepared = fonts?.prepareText(frame, textTime) ?: frame.node
                 next.setScene(prepared, gpuCache)
                 installed = prepared
-                if (physicsTextActive) next.applyTextPhysics(physicsText, document, textTime)
+                if (physicsTextActive) next.applyTextPhysics(physicsText, frame, textTime)
             }
             effectCatalog.value.loadInto(next::loadEffect)
         }

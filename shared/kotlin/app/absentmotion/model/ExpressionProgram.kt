@@ -83,7 +83,15 @@ internal class ExpressionProgram(private val source: Scene) {
     // Called by JNI for keyframe evaluation. No general object access is exposed to scripts.
     @Suppress("unused")
     fun read(index: Int, seconds: Double): ByteArray {
-        val value = tracks[index].read(seconds)
+        // Negative indices sample a child clock when an ancestor's frame was overridden.
+        if (index < 0) {
+            val (parent,c) = clocks[-index]
+            val fps = compositions.getJSONObject(c).getInt("fps")
+            val ms = checkNotNull(parent).nestedTime(seconds * 1000,fps).ms
+            return (ms / 1000.0).toString().toByteArray()
+        }
+        val track = tracks[index]
+        val value = track.read(seconds,checkNotNull(owners[track.layer.node]).fps)
         val encoded = JSONArray().put(JSONObject.wrap(value)).toString()
         return encoded.substring(1,encoded.length - 1).toByteArray()
     }

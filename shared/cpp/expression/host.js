@@ -149,13 +149,31 @@ function sampleImage(point, radius, post, t) { return thisLayer.sampleImage(poin
       default: return null;
     }
   };
-  for (let c=0; c<comps.length; c++) for (const l of comps[c].layers) for (const p of l.tracks) {
-    if (!p.script && !p.error) continue;
-    const row = {index:p.index};
-    try { row.value = read(c,l,p,clocks[c]); }
-    catch (err) { row.error = String(err).slice(0,320); }
-    row.dependencies = [...(deps.get(p)||[])].map(x=>JSON.parse(x));
-    out.push(row);
+  // Compositions are stored parent first. Match PickedTime in scene.cpp and
+  // propagate changes through deeper groups' original timing maps.
+  const retimed = new Set();
+  for (let c=0; c<comps.length; c++) for (const l of comps[c].layers) {
+    if (l.nested !== undefined && retimed.has(c)) {
+      clocks[l.nested] = __read(-l.nested,clocks[c]);
+      retimed.add(l.nested);
+    }
+    for (const p of l.tracks) {
+      if (!p.script && !p.error) continue;
+      const row = {index:p.index};
+      try {
+        row.value = read(c,l,p,clocks[c]);
+        if (l.nested !== undefined && p.path === 'frame') {
+          const child = comps[l.nested];
+          const count = Math.floor(Math.max(0,child.duration)*child.fps+1e-9)+1;
+          const frame = Math.floor(Math.fround(row.value)+1e-4);
+          const picked = frame - count*Math.floor(frame/count);
+          clocks[l.nested] = Math.floor((2*picked+1)*500/child.fps)/1000;
+          retimed.add(l.nested);
+        }
+      } catch (err) { row.error = String(err).slice(0,320); }
+      row.dependencies = [...(deps.get(p)||[])].map(x=>JSON.parse(x));
+      out.push(row);
+    }
   }
   return JSON.stringify(out);
 })

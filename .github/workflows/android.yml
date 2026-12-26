@@ -135,6 +135,7 @@ jobs:
           fi
           ccache --show-stats
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
+          unzip -t "$RUNNER_TEMP/unsigned.apk" 'lib/*/libamexpr.so'
           if [[ "$VARIANT" == release ]]; then
             python3 tools/apk_check.py --unsigned "$RUNNER_TEMP/unsigned.apk"
           fi

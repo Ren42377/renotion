@@ -227,6 +227,24 @@ class McpTest {
         val parent = Scene(XmlNode("scene",children=listOf(group)))
         val frame = parent.expressionFrame(1000)
         assertEquals(frame.results.toString(),10.5,frame.results.single().getDouble("value"),0.05)
+        val frozen = parent.attachExpression(json("id" to "123","property" to "frame","expression" to "30"))
+        val result = frozen.expressionFrame(1000)
+        val inner = result.results.single { it.getString("property") == "effect.0.amount" }
+        assertEquals(result.results.toString(),11.016,inner.getDouble("value"),0.001)
+    }
+
+    @Test fun expressionsRespectTrimmedVideoAndBrushMaskDefaults() {
+        val video = layer.withBrushMask().let {
+            it.copy(node=it.node.with("fillType","media").with("fillVideo","clip").with("inTime","2000").with("speed","2"))
+        }
+        val scene = Scene(XmlNode("scene",children=listOf(video.node)))
+            .attachExpression(json("id" to video.id.toString(),"property" to "timeRemap","expression" to "value + 0.5"))
+            .attachExpression(json("id" to video.id.toString(),"property" to "masks.brush.invert","expression" to "time > 0.25"))
+        val frame = scene.expressionFrame(500)
+        val result = frame.document.layer(video.id)!!
+        assertEquals(frame.results.toString(),3500.0,result.mediaTimeMs(500.0),0.1)
+        assertTrue(frame.results.toString(),result.brushMaskInverted)
+        assertFalse(video.brushMaskInverted)
     }
 
     @Test fun expressionsHandleCyclesAndKeepOriginalValues() {
@@ -238,6 +256,20 @@ class McpTest {
         val frame = scene.expressionFrame(200)
         assertEquals(2,frame.results.count { it.has("error") })
         assertEquals(30f,frame.document.layer(1)!!.rotation,0f)
+    }
+
+    @Test fun openverseUsesJsonForRegistrationAndFormForTokenAndRequiresVerification() {
+        val email = "user+edit@example.org"
+        val (reg,body) = ovAuthBody("auth_tokens/register/",mapOf("email" to email,"name" to "Editor"))
+        assertEquals("application/json",reg)
+        assertEquals(email,JSONObject(body.decodeToString()).getString("email"))
+        val (token,form) = ovAuthBody("auth_tokens/token/",mapOf("grant_type" to "client_credentials","client_secret" to "test+&="))
+        assertEquals("application/x-www-form-urlencoded",token)
+        assertEquals("grant_type=client_credentials&client_secret=test%2B%26%3D",form.decodeToString())
+        val info = json("rate_limit_model" to "enhanced")
+        assertEquals("unverified",ovAccount("scope",info).state)
+        assertEquals("unverified",ovAccount("scope",info.put("verified",false)).state)
+        assertEquals(OvAccount("ready","scope","enhanced"),ovAccount("scope",info.put("verified",true)))
     }
 
     @Test fun openverseKeepsBearerAndLocalCredentialsPrivate() {
