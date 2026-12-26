@@ -20,7 +20,7 @@ else()
 endif()
 set(UTILS "${CMAKE_CURRENT_BINARY_DIR}/libec.a")
 add_custom_command(OUTPUT "${UTILS}"
-    COMMAND rustc --edition=2021 --crate-name ec_expr --crate-type staticlib ${RUST_TARGET}
+    COMMAND rustc --edition=2024 --crate-name ec_expr --crate-type staticlib ${RUST_TARGET}
         -C panic=abort -C opt-level=2 -C relocation-model=pic --remap-path-prefix=${EC}=effectcraft
         "${EC}/bridge.rs" -o "${UTILS}"
     DEPENDS "${EC}/bridge.rs" "${EC}/noise.rs" "${EC}/rewrite.rs" VERBATIM)
