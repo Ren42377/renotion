@@ -16,7 +16,7 @@ internal fun JSONObject.color(key: String): Int {
 private fun JSONObject.title() = getString("title").trim().also { require(it.length in 1..256) }
 
 internal fun Commands.projectActions() {
-    val store = app.store
+    val store by lazy { app.store }
     suspend fun known(a: JSONObject): String {
         atHome()
         val id = a.getString("id")
@@ -118,7 +118,7 @@ internal fun Commands.projectActions() {
         p::scrubSnap, p::transitionInPreview, p::dragPastEdge, p::packsInCategories, p::previewCopies,
         p::useProxies, p::fullMotionBlur, p::backgroundPreview, p::highDetailModels, p::keepMediaCopies,
         p::scrimCloses, p::allowLandscape, p::xmlUpload, p::demoMode).associateBy { it.name }
-    val themes = Palette.BuiltIn.map { it.first } + Themes.SYSTEM
+    val themes by lazy { Palette.BuiltIn.map { it.first } + Themes.SYSTEM }
     fun settings(): JSONObject {
         val p = app.settings
         val switches = switchesFor(p)

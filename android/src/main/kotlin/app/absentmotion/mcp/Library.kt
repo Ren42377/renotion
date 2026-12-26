@@ -5,6 +5,11 @@ import app.absentmotion.model.*
 import org.json.JSONArray
 import org.json.JSONObject
 import android.net.Uri
+import android.util.Base64
+import app.absentmotion.export.ExportKind
+import app.absentmotion.export.Exporter
+import app.absentmotion.export.ExportName
+import app.absentmotion.export.defaultSettings
 import app.absentmotion.library.*
 import app.absentmotion.export.MediaStoreExport
 import app.absentmotion.ui.editor.importModel
@@ -45,6 +50,49 @@ internal suspend fun Commands.libraryImport(kind: String, uri: Uri, file: File, 
 }
 
 internal fun Commands.libraryActions() {
+    action("preset.applyMany","id from preset.list and layerIds string array. Apply in one edit.") { a ->
+        val s = editor()
+        val preset = disk { PresetStore(app).list().single { it.id == a.getString("id") } }
+        val array = a.getJSONArray("layerIds")
+        val targets = List(array.length()) { array.getString(it).toLong() }.toSet()
+        require(targets.isNotEmpty() && targets.all { s.scene.layer(it)?.locked == false })
+        s.edit { it.applyPresetToLayers(targets,preset) }
+    }
+    for (type in listOf("preset","template","element")) {
+        suspend fun sceneFor(id: String): Scene = disk {
+            when (type) {
+                "preset" -> PresetStore(app).list().single { it.id==id }.scene
+                "template" -> app.templates.list().single { it.id==id }.scene
+                else -> checkNotNull(app.store.load(app.store.list().single { it.id==id && it.isElement }.id))
+            }
+        }
+        action("$type.preview","Library id, optional atMs. Render without navigating.") { a ->
+            val id = a.getString("id")
+            val bytes = if (type == "preset") {
+                val preset = disk { PresetStore(app).list().single { it.id==id } }
+                checkNotNull(presetCardPicture(app,preset,app.engine))
+            } else {
+                val doc = sceneFor(id)
+                val scale = minOf(1f,960f/maxOf(doc.width,doc.height))
+                val file = File.createTempFile("ren-library-",".png",app.cacheDir)
+                try {
+                    check(app.engine.stillPng(doc,a.optInt("atMs",0).coerceIn(0,doc.totalTime),
+                        maxOf(1,(doc.width*scale).toInt()),maxOf(1,(doc.height*scale).toInt()),file))
+                    disk { file.readBytes() }
+                } finally { file.delete() }
+            }
+            json("id" to id,"png" to Base64.encodeToString(bytes,Base64.NO_WRAP))
+        }
+        action("$type.export","Library id, optional name. Save portable project bundle.") { a ->
+            val doc = sceneFor(a.getString("id"))
+            val name = ExportName(a.optString("name",doc.title)).next(ExportKind.Package)
+            val writer = Exporter(app,app.engine,MediaStoreExport(app))
+            jobs.launch("$type.export") {
+                val result = writer.export(ExportKind.Package,doc,defaultSettings(ExportKind.Package,doc),0,name) { progress=it }
+                json("where" to result.where,"uris" to result.uris.map { it.toString() })
+            }.report()
+        }
+    }
     action("backup.create","Local backup. Optional presetsOnly=true or includeMedia=false. Restore using ren_import backup and options.restore=true.") { a ->
         atHome()
         require(app.user == null) { "Close projects first" }

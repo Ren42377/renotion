@@ -39,6 +39,17 @@ class CoverageMcpTest {
         }
     }
 
+    @Test fun registryExposesEveryPlannedOperationWithoutAttachingAnActivity() {
+        val commands = Commands { error("Discovery cannot access a device, renderer or project") }
+        val actual = commands.names
+        val required = editorCoverage.values.flatMap { it.split(" ") }.toSet()
+        assertEquals(emptySet<String>(),required - actual)
+        assertEquals(emptySet<String>(),actual.intersect(setOf("screen","ui.back","ui.gesture","settings.set","tool.open",
+            "plugin.remove","workspace.mode","home.navigate","timeline.play")))
+        assertTrue(independentShortcuts.all { name -> app.absentmotion.desk.Shortcut.entries.any { it.name == name } })
+        println("Independent MCP actions=${actual.size} shortcuts=${independentShortcuts.size} groups=${editorCoverage.size}")
+    }
+
     @Test fun auditDetectsMissingHandlersInsteadOfAssumingAvailability() {
         val report = coverageReport(setOf("puppet.add"),EffectCatalog(),"rig")
         val row = report.getJSONArray("features").getJSONObject(0)

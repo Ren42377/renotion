@@ -27,7 +27,8 @@ internal class Task(val action: String, var owner: EditorState?, var input: Scen
 }
 
 // One costly operation per session. Jobs never hold the request mutex while decoding.
-internal class WorkQueue(private val app: Workspace) {
+internal class WorkQueue(private val commands: Commands) {
+    private val app get() = commands.app
     private val recent = linkedMapOf<String, Task>()
     val busy get() = recent.values.any { it.worker?.isCompleted == false }
     fun clear() {

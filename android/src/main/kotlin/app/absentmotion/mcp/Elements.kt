@@ -41,7 +41,7 @@ internal fun Scene.generated(spec: JSONObject, start: Int, end: Int): Layer {
 }
 
 internal fun Commands.elementActions() {
-    val store = app.store
+    val store by lazy { app.store }
     action("element.list", "My Elements IDs and dimensions") {
         disk { store.list().filter { it.isElement }.map {
             json("id" to it.id, "title" to it.title, "width" to it.width, "height" to it.height)

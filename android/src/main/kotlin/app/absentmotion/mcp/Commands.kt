@@ -25,7 +25,11 @@ internal fun JSONObject.id(key: String = "id"): Long = getString(key).toLong()
 internal fun JSONObject.keysList() = keys().asSequence().toList()
 internal suspend fun <T> disk(block: () -> T) = withContext(Dispatchers.IO) { block() }
 
-internal class Commands(val app: Workspace) {
+// Command discovery is independent of Android lifecycle and renderer setup.
+internal class Commands(workspace: () -> Workspace) {
+    constructor(app: Workspace) : this({ app })
+    val app by lazy(workspace)
+    internal val names: Set<String> get() = handlers.keys
     private val descriptions = linkedMapOf<String, String>()
     private val handlers = mutableMapOf<String, suspend (JSONObject) -> Any?>()
     private val session = UUID.randomUUID().toString()
@@ -37,8 +41,8 @@ internal class Commands(val app: Workspace) {
     private var frame: Int? = null
     private var catalog: Any? = null
     private var catalogCounter = 0L
-    val uploads = Uploads(app)
-    val jobs = WorkQueue(app)
+    val uploads by lazy { Uploads(app) }
+    val jobs = WorkQueue(this)
     val exports = RemoteExport(this)
     fun atHome() = check(app.canControlHome) { "Home required. Check status first." }
     fun editor(paused: Boolean = true): EditorState {
@@ -165,7 +169,7 @@ internal class Commands(val app: Workspace) {
             error("job_running: use job.status")
         app.enterCommand()
         val result = try { handler(args) } finally { app.leaveCommand() }
-        if (action.startsWith("upload.") || action == "preview" || action == "openverse.preview") return result as JSONObject
+        if (action.startsWith("upload.") || action == "preview" || action in setOf("openverse.preview","template.preview","preset.preview","element.preview")) return result as JSONObject
         return json("result" to (if (result is Unit) true else result), "state" to status())
     }
 }

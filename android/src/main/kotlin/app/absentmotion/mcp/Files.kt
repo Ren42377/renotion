@@ -167,7 +167,7 @@ internal fun Commands.fileActions() {
         }
     }
     action("brush.list", "Installed custom brushes") { disk { BrushLibrary(app).installed().map { json("id" to it.id, "name" to it.name) } } }
-    val tools = ToolStore(app)
+    val tools by lazy { ToolStore(app) }
     suspend fun installed(a: JSONObject) = disk { tools.list().single { it.key == a.getString("key") } }
     action("tool.list", "Installed custom tools, versions, permissions and buttons") {
         disk { tools.list().map { t ->

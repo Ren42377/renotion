@@ -14,7 +14,7 @@ import app.absentmotion.export.ExportKind
 internal val editorCoverage = mapOf(
     "projects" to "project.list project.create project.update project.versions project.restore project.collectMedia project.close project.save project.search project.importLink",
     "sync" to "workspace.open workspace.sync workspace.status workspace.conflicts history.undo history.redo",
-    "library" to "template.save template.rename template.delete preset.save preset.apply preset.duplicate preset.rename preset.delete element.create element.save element.add element.unlink element.options element.import",
+    "library" to "template.save template.rename template.delete template.preview template.export preset.save preset.apply preset.applyMany preset.preview preset.export preset.duplicate preset.rename preset.delete element.create element.save element.add element.preview element.export element.unlink element.options element.import",
     "structure" to "layer.add layer.update layer.flags layer.fit layer.outline layer.lock layer.reorder layer.parent selection.align selection.distribute group.create group.mask group.enter group.exit group.ungroup group.frame",
     "timeline" to "timeline.seek timeline.markers timeline.clearMarkers timeline.align timeline.stretch shortcut.run",
     "video" to "media.list media.replace media.relink video.speed video.curve video.remap video.freeze video.reverse video.screenshot crop.get crop.set proxy.create proxy.status proxy.remove",
