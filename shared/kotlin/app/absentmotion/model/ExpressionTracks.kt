@@ -2,6 +2,7 @@ package app.absentmotion.model
 
 import app.absentmotion.audio.audioEffects
 import app.absentmotion.audio.audioFxRef
+import app.absentmotion.audio.updateAudioEffect
 import org.json.JSONArray
 import kotlin.math.roundToInt
 
@@ -136,7 +137,12 @@ internal fun Layer.expressionTracks(): List<ExpressionTrack> {
         }
         audioEffects.forEachIndexed { i,fx ->
             fx.kind?.params?.forEach { p ->
-                addTrack("audio.effect.$i." + p.key,audioFxRef(i,p),fx[p].toString())
+                addTrack("audio.effect.$i." + p.key,audioFxRef(i,p),fx[p].toString()) { l,v ->
+                    l.updateAudioEffect(i) { current ->
+                        val updated = current.with(p,v.toFloat())
+                        app.absentmotion.audio.AudioFx(updated.node.withChild(p.key,null))
+                    }
+                }
             }
         }
         // Existing animated style, camera, mask and text sub-properties use the same XML paths as keyframes.

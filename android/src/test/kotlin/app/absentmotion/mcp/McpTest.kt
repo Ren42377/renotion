@@ -168,6 +168,36 @@ class McpTest {
         assertArrayEquals(floatArrayOf(0f,0f,0f),disabled.resolvedAt(1000).layer(42)!!.location,0f)
     }
 
+    @Test fun expressionMcpUsesDurableReferencesAndInvisibleControls() {
+        val position = "transform.position"
+        val leader = layer.withLabel("Follower target").withTransform("location",20f,50f,0f)
+        val control = XmlNode("exprControl",mapOf("name" to "offset","type" to "slider","value" to "12"))
+        val follower = layer.withId(12).copy(node=layer.withId(12).node.withChild("exprControl",control))
+        val scene = Scene(XmlNode("scene",children=listOf(leader.node,follower.node))).attachExpression(json(
+            "layerId" to "12","property" to position,"expression" to "thisComp.layer('Follower target').position + [controller('offset'),0,0]"))
+        val renamed = scene.update(leader.id) { it.withLabel("Renamed") }
+        val resolved = renamed.expressionFrame(500)
+        assertEquals(resolved.results.toString(),32f,resolved.document.layer(12)!!.location[0],0.01f)
+        val copies = copyLayers(renamed.layers)
+        assertEquals(copies.first().id.toString(),copies.last().expression(position)!!.children.single()["layer"])
+        assertTrue(copies.last().keyframes(PropRef.Location).isEmpty())
+    }
+
+    @Test fun expressionAnimateTextEffectsAndAudio() {
+        val fx = XmlNode("effect",mapOf("id" to "puppet"),listOf(XmlNode("property",mapOf("name" to "pin1","type" to "point","value" to "1,2"))))
+        val text = layer.withId(10).let { Layer(it.node.copy(name="text")).withContent("abc").addEffect(fx) }
+        val scene = Scene(XmlNode("scene",children=listOf(text.node)))
+        fun Scene.apply(path: String,code: String) = attachExpression(json("layerId" to "10","property" to path,"expression" to code))
+        val scripted = scene.apply("text.sourceText","value + ' ' + timeToFrames(time, 30)")
+            .apply("effect.0.pin1","value + [10,20]").apply("audio.gain","time*0.5")
+        val result = scripted.expressionFrame(1000)
+        val actual = result.document.layer(10)!!
+        assertEquals(result.results.toString(),"abc 30",actual.content)
+        assertEquals(11f,actual.effects[0].effectProperty("pin1")!!["value"]!!.substringBefore(',').toFloat(),0.01f)
+        assertEquals(0.5f,actual.node.child("gain")!!["value"]!!.toFloat(),0.001f)
+        assertEquals("abc",scripted.layer(10)!!.content)
+    }
+
     @Test fun expressionsHandleCyclesAndKeepOriginalValues() {
         val a = layer.withId(1).withLabel("A").withRotation(30f)
         val b = layer.withId(2).withLabel("B")

@@ -61,6 +61,7 @@ internal class Commands(val app: Workspace) {
 
     init {
         openverseActions()
+        expressionActions()
         workspaceActions()
         subtitleActions()
         elementActions()
@@ -153,7 +154,7 @@ internal class Commands(val app: Workspace) {
         if (args.has("revision")) check(revision == args.getString("revision")) { "Scene changed. Refresh status." }
         if (args.has("catalogRevision")) check(catalogRevision == args.getString("catalogRevision")) { "Catalog changed. Refresh effects and tools." }
         val handler = handlers[action] ?: error("Unknown action. Use ren_actions.")
-        if (action == "preview" || action.startsWith("effect.") || action.startsWith("keyframes.") ||
+        if (action == "preview" || action.startsWith("effect.") || action.startsWith("expression.") || action.startsWith("keyframes.") ||
             action == "template.save") app.refreshPlugins()
         if (action.startsWith("openverse.") && action !in setOf("openverse.authStatus", "openverse.credits"))
             OvAuth.requireSession(app)

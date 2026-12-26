@@ -30,6 +30,7 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
       const req = JSON.parse(bytes.subarray(4).toString())
       requests.push(req)
       const response = ({
+        'expression.set':{result:{valid:true}}, 'openverse.authStatus':{result:{state:'signedOut'}},
         'layer.createBatch':{result:{ids:['1','2','3','4']}}, 'element.create':{result:{id:'demo'}},
         pair: { pending:true }, status: { screen:'home' }, list:{ actions:{ 'project.create':'title' } },
         preview: { png:'ZmFrZQ==', atMs:50 }, 'upload.begin':{ id:'f' },
@@ -97,6 +98,10 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen, 'home')
   assert.equal(requests[1].token, requests[0].token)
   assert.equal((await call('ren_preview', { atMs:50 })).content[1].type, 'image')
+  const edit = { projectId:'p1',revision:'v1',layerId:'9007199254740993',property:'transform.position',expression:'wiggle(2,15)' }
+  assert.equal(JSON.parse((await call('ren_call',{action:'expression.set',args:edit})).content[0].text).result.valid,true)
+  assert.deepEqual(requests.at(-1).args,edit)
+  assert.equal(JSON.parse((await call('ren_call',{action:'openverse.authStatus'})).content[0].text).result.state,'signedOut')
   assert.equal((await call('ren_call', { action:'unknown' })).isError, true)
   assert.ok((await send('tools/call', { name:'ren_call', arguments:{ action:'pair' } })).error)
   await symlink(file, join(root, 'escape'))
