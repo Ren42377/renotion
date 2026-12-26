@@ -9,6 +9,8 @@ import app.absentmotion.tools.*
 import app.absentmotion.tools.extractAudio as extractFile
 import app.absentmotion.export.MediaStoreExport
 import app.absentmotion.export.MotionBlur
+import app.absentmotion.Tier
+import app.absentmotion.Feature
 import app.absentmotion.ai.ClipSmooth
 import app.absentmotion.ai.SlowmoModel
 import app.absentmotion.ai.SlowmoOptions
@@ -50,7 +52,7 @@ internal fun Commands.mediaToolActions() {
                 "merge" -> {
                     val indices = a.getJSONArray("mediaIndices")
                     require(indices.length() in 2..64)
-                    val clips = List(indices.length()) { checkNotNull(readMergeClip(app,doc.input(indices.getInt(it)))) }
+                    val clips = List(indices.length()) { checkNotNull(readMergeClip(app,doc.input(indices.getInt(it)),doc.media[indices.getInt(it)].type)) }
                     mergeVideos(app,clips,planMerge(clips.map { it.facts }),report)
                 }
                 "framegrab" -> {
@@ -64,7 +66,7 @@ internal fun Commands.mediaToolActions() {
                     val index = a.int("mediaIndex",doc.media.indices)
                     val uri = doc.input(index)
                     val media = doc.media[index]
-                    val picked = checkNotNull(readPicked(app,uri)) { "Unsupported media" }
+                    val picked = checkNotNull(readPicked(app,uri,media.type)) { "Unsupported media" }
                     val src = picked.source
                     when(op) {
                         "compress" -> {
@@ -97,6 +99,7 @@ internal fun Commands.mediaToolActions() {
                             val options = SlowmoOptions(a.optDouble("speed",0.5).toFloat().also { require(it in SlowmoSpeeds) },
                                 a.optInt("fps",60).also { require(it in SlowmoFps) }, SlowmoModel.valueOf(a.optString("model","Fast")),
                                 MotionBlur.valueOf(a.optString("blur","Off")))
+                            require(Tier.has(Feature.AiSmooth)) { "manual_confirmation_required" }
                             require(options.model.aiModel.installed(app)) { "model_required: ${options.model.aiModel.name}" }
                             val output = ClipSmooth.slowmo(app,s.engine,media.uri,media,(range.startUs/1000).toInt(),
                                 (range.lengthUs/1000).toInt(),options,true) { f,t -> progress=f; note=t }
@@ -137,12 +140,11 @@ internal fun Commands.mediaToolActions() {
         }
         invokeRegistered(target,a)
     }
-    for (op in listOf("info","download")) action("media.$op","User-authorized media URL from supported site. Download requires approved=true, mode Both/VideoOnly and choice. No login or engine installation.") { a ->
+    for (op in listOf("info","download")) action("media.$op","User-authorized media URL from supported site. Download requires approved=true, mode Both/VideoOnly/AudioOnly and choice. No login or engine installation.") { a ->
         val fetcher = videoDownloader()
         require(fetcher.available && fetcher.installed(app)) { "manual_downloader_setup_required" }
         val url = checkNotNull(mediaLink(a.getString("url"))).url
         val mode = SaveMode.valueOf(a.optString("mode","Both"))
-        require(mode != SaveMode.AudioOnly)
         require(op=="info" || a.optBoolean("approved"))
         jobs.launch("media.$op") {
             val info = fetcher.check(app,url)

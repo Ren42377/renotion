@@ -48,8 +48,8 @@ internal fun Layer.styled(a: JSONObject): Layer {
         else {
             if (b.has("color")) set("border[$i]/color", formatColor(b.color("color")))
             if (b.has("size")) set("border[$i]/size", formatNumber(b.number("size", 0f..4096f)))
-            if (b.has("to")) result = result.withBorderMoved(i,b.int("to",result.borders.indices))
             if (b.has("direction")) result = result.withBorderDirection(i, b.getString("direction").also { require(it in setOf("inside", "outside", "center")) })
+            if (b.has("to")) result = result.withBorderMoved(i,b.int("to",result.borders.indices))
         }
     }
     return result

@@ -69,12 +69,16 @@ internal class Commands(val app: Workspace) {
         jobs.register(this)
         exports.register()
         advancedActions()
+        action("capabilities.audit","Compare registered actions with feature groups and device catalogs, optional query") { a ->
+            app.refreshPlugins()
+            app.engine.awaitEffects()
+            coverageReport(descriptions.keys,app.engine.effects.value,a.optString("query"))
+        }
         action("capabilities.list", "Features and callable operations. Optional query.") { a ->
             val match = a.optString("query")
             json("protocol" to 2, "independent" to true, "autoSync" to true,
                 "actions" to descriptions.keys.filter { it.contains(match, true) }.groupBy { it.substringBefore('.') },
-                "manual" to listOf("screen", "camera.capture", "microphone", "permissions", "settings.set",
-                    "plugin.install", "plugin.remove", "tool.install", "login", "external confirmations"),
+                "manual" to manualFeatures,
                 "conditional" to listOf("model availability", "media access", "device codecs", "network", "layer type"))
         }
         action("action.describe", "name of action, optional layer id for available properties") { a ->

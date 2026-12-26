@@ -32,7 +32,7 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
       const response = ({
         'expression.set':{result:{valid:true}}, 'openverse.authStatus':{result:{state:'signedOut'}},
         'layer.createBatch':{result:{ids:['1','2','3','4']}}, 'element.create':{result:{id:'demo'}},
-        pair: { pending:true }, status: { screen:'home' }, list:{ actions:{ 'project.create':'title' } },
+        pair: { pending:true }, status: { screen:'home' }, list:{ actions:{ 'project.create':'title', 'ui.gesture':'tap', 'settings.set':'key', 'workspace.mode':'old' } },
         preview: { png:'ZmFrZQ==', atMs:50 }, 'upload.begin':{ id:'f' },
         'upload.chunk':{ ok:true }, 'upload.finish':{ added:['123456789123456789'] }
       })[req.action] ?? { error:'Unknown action' }
@@ -103,6 +103,13 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   assert.equal((await stat(file)).mode & 0o777, 0o600)
   assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen, 'home')
   assert.equal(requests[1].token, requests[0].token)
+  assert.deepEqual(JSON.parse((await call('ren_actions')).content[0].text).actions, { 'project.create':'title' })
+  const countBeforeManual = requests.length
+  for (const kind of ['effect','tool']) {
+    assert.equal((await call('ren_import',{path:join(root,'unused'),kind})).isError,true)
+    assert.equal((await call('ren_call',{action:'upload.begin',args:{kind}})).isError,true)
+  }
+  assert.equal(requests.length,countBeforeManual)
   assert.equal((await call('ren_preview', { atMs:50 })).content[1].type, 'image')
   const expressionEdit = { projectId:'p1',revision:'v1',layerId:'9007199254740993',property:'transform.position',expression:'wiggle(2,15)' }
   assert.equal(JSON.parse((await call('ren_call',{action:'expression.set',args:expressionEdit})).content[0].text).result.valid,true)

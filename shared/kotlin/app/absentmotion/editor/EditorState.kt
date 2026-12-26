@@ -103,14 +103,9 @@ class EditorState(
     internal val isolated get() = layerSelection !== MultiSelect
     internal var documentChanged: ((Scene, Scene) -> Unit)? = null
     internal var documentCommitted: ((Scene) -> Unit)? = null
-    internal fun rebaseWorkspace(next: Scene) {
-        check(isolated)
-        history = EditHistory({ root }, ::apply)
-        apply(next, true)
-    }
-    internal fun mergeDocument(next: Scene) {
+    internal fun receiveSharedScene(next: Scene, reconcile: (Scene, Scene, Scene) -> Scene) {
         check(!gestureOpen && typing == null && !addingMedia)
-        history.edit(null, next)
+        history.receiveSharedScene(next, reconcile)
     }
 
     private var root by mutableStateOf(initial.withMattesFollowing())
@@ -772,8 +767,12 @@ internal fun keptFrame(previous: Scene, next: Scene, frame: Int): Int =
 
 internal class EditHistory(private val current: () -> Scene, private val show: (Scene, save: Boolean) -> Unit) {
     private data class Entry(val scene: Scene, @StringRes val note: Int?) {
+        var beforePeer: Scene? = null
         init { scene.node.dropSceneCache() }
     }
+    // Only mark the boundary where remote edits arrive. Reconcile older entries
+    // lazily when stepping across it so a gesture does not copy 200 documents.
+    private var reconcilePeer: ((Scene, Scene, Scene) -> Scene)? = null
     private val undoStack = ArrayDeque<Entry>()
     private val redoStack = ArrayDeque<Entry>()
     var lastActionNote: Int? = null
@@ -813,6 +812,25 @@ internal class EditHistory(private val current: () -> Scene, private val show: (
         show(previous.scene, false)
     }
 
+    fun receiveSharedScene(next: Scene, reconcile: (Scene, Scene, Scene) -> Scene) {
+        check(!gesturing)
+        if (next == current()) return
+        reconcilePeer = reconcile
+        markBoundary(undoStack, current())
+        markBoundary(redoStack, current())
+        show(next, true)
+    }
+
+    private fun markBoundary(stack: ArrayDeque<Entry>, before: Scene) {
+        stack.lastOrNull()?.let { if (it.beforePeer == null) it.beforePeer = before }
+    }
+
+    private fun restore(entry: Entry, stack: ArrayDeque<Entry>): Scene {
+        val boundary = entry.beforePeer ?: return entry.scene
+        markBoundary(stack, entry.scene)
+        return checkNotNull(reconcilePeer)(boundary, entry.scene, current())
+    }
+
     fun amend(next: Scene) {
         if (next != current()) show(next, true)
     }
@@ -836,8 +854,9 @@ internal class EditHistory(private val current: () -> Scene, private val show: (
         redoStack.addLast(Entry(current(), previous.note))
         lastActionNote = previous.note
         lastEditKey = null
-        show(previous.scene, true)
-        return previous.scene
+        val target = restore(previous, undoStack)
+        show(target, true)
+        return target
     }
 
     fun redo(): Scene? {
@@ -845,8 +864,9 @@ internal class EditHistory(private val current: () -> Scene, private val show: (
         undoStack.addLast(Entry(current(), next.note))
         lastActionNote = next.note
         lastEditKey = null
-        show(next.scene, true)
-        return next.scene
+        val target = restore(next, redoStack)
+        show(target, true)
+        return target
     }
 
     companion object {

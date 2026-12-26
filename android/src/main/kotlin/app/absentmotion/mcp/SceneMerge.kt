@@ -148,3 +148,13 @@ internal class SceneMerge {
         } else result
     }
 }
+
+// Apply a local undo or redo while retaining later edits made by the other editor.
+// If the original structure no longer exists, keep the current document intact.
+internal fun reconcileHistory(before: Scene, local: Scene, now: Scene): Scene {
+    val diff = SceneMerge()
+    diff.record(before.node, local.node, false)
+    diff.record(before.node, now.node, true)
+    val next = diff.merge(before, local, now)
+    return if (diff.conflicts.isEmpty()) next else now
+}

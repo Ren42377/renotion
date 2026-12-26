@@ -7,6 +7,8 @@ import org.json.JSONObject
 import app.absentmotion.ui.editor.PrecomposeOptions
 import app.absentmotion.ui.editor.RetimingOptions
 import app.absentmotion.effects.EffectCatalog
+import app.absentmotion.ui.editor.effects.blockedCategory
+import app.absentmotion.ui.editor.effects.usable
 import kotlin.math.abs
 
 internal fun Scene.inspect(): JSONObject = json("title" to title, "width" to width, "height" to height, "fps" to fps,
@@ -48,11 +50,11 @@ internal fun Scene.batch(a: JSONObject, at: Int, effects: EffectCatalog): Scene 
             "style.update" -> next.update(id,at) { it.styled(args) }
             "property.set" -> next.update(id,at) { it.changedValue(args) }
             "layer.reorder" -> next.reorder(id,args.int("index",next.layers.indices))
-            "vector.update" -> next.update(id,at) { it.withContours(args.getString("d").contoursChecked()) }
+            "vector.update" -> next.update(id,at) { require(it.node.child("path") != null); it.withContoursAt(args.getString("d").contoursChecked()) }
             "effect.remove" -> next.update(id) { it.removeEffect(args.int("index",l.effects.indices)) }
             "effect.add" -> {
                 val def = requireNotNull(effects.find(args.getString("effectId")))
-                require(l.takesEffects && def.available)
+                require(l.takesEffects && def.usable(blockedCategory(l),l.kind))
                 val preset = if (args.has("preset")) def.presets.single { it.slug == args.getString("preset") } else null
                 var fx = def.instance(preset,l.endTime-l.startTime)
                 args.optJSONObject("values")?.let { v ->

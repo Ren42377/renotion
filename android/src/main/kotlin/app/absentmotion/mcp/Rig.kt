@@ -41,12 +41,12 @@ internal fun Layer.pinEdit(op: String, a: JSONObject, ms: Int): Layer {
         }
         if (op == "sway") {
             set("sway","bool",a.optBoolean("enabled",true).toString())
-            for ((key,limit) in mapOf("swayAmount" to 500f,"swaySpeed" to 10f,"swayAngle" to 360f))
-                if (a.has(key)) set(key,"float",formatNumber(a.number(key,0f..limit)))
+            for ((key,limit) in mapOf("swayAmount" to 500f,"swaySpeed" to 10f,"swayAngle" to 3600f))
+                if (a.has(key)) set(key,"float",formatNumber(a.number(key,(if (key=="swayAngle") -limit else 0f)..limit)))
             a.optJSONArray("pins")?.let { pins ->
                 val selected = List(pins.length()) { pins.getInt(it) }.toSet()
-                set("swayPins","bool","true")
-                for (p in fx.puppetPins(t)) set("swayPin${p.number}","bool",(p.number in selected).toString())
+                set("swayPins","float",if (selected.isEmpty()) "0" else "1")
+                for (p in fx.puppetPins(t)) set("swayPin${p.number}","float",if (p.number in selected) "1" else "0")
             }
             return@withEffect fx
         }

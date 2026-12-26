@@ -72,7 +72,7 @@ internal class RemoteExport(private val commands: Commands) {
         return json("phase" to (current?.phase ?: "idle"), "projectId" to owner,
             "jobId" to current?.id, "kind" to kind.name, "name" to name, "settings" to s.summary(),
             "progress" to current?.progress, "estimatedBytes" to estimate, "saved" to (current?.phase == "done"),
-            "failure" to current?.error, "note" to current?.note, "confirmation" to false,
+            "failure" to current?.error, "note" to current?.note, "confirmation" to (current?.error == "manual_confirmation_required"),
             "blocked" to current?.error?.takeIf { it.startsWith("manual_") },
             "where" to (current?.result as? JSONObject)?.optString("where"),
             "uris" to (current?.result as? JSONObject)?.optJSONArray("uris"))
@@ -146,7 +146,7 @@ internal class RemoteExport(private val commands: Commands) {
                 currentCoroutineContext().ensureActive()
                 check(!ExportRun.running) { "Export busy" }
                 val running = currentCoroutineContext().job
-                ExportRun.begin(w,R.string.export_running) { running.cancel() }
+                ExportRun.begin(w,R.string.export_running) { running.cancel(CancellationException("Android blocked background export or export cancelled")) }
                 var outcome: Boolean? = null
                 try {
                     currentCoroutineContext().ensureActive()

@@ -7,7 +7,7 @@ import org.json.JSONObject
 import kotlinx.coroutines.*
 import java.util.UUID
 
-internal class Task(val action: String, val owner: EditorState?, val input: Scene?) {
+internal class Task(val action: String, var owner: EditorState?, var input: Scene?) {
     val id = UUID.randomUUID().toString()
     var phase = "running"
     var worker: Job? = null
@@ -16,6 +16,7 @@ internal class Task(val action: String, val owner: EditorState?, val input: Scen
     var result: Any? = null
     var error: String? = null
     var retry: (suspend Task.() -> Any?)? = null
+    fun release() { owner = null; input = null; retry = null }
     fun report() = json("jobId" to id, "action" to action, "phase" to phase,
         "progress" to progress, "note" to note, "result" to result, "error" to error, "retryable" to (retry != null))
     fun checkInput(app: Workspace): EditorState {
@@ -35,23 +36,41 @@ internal class WorkQueue(private val app: Workspace) {
     }
     fun launch(action: String, retryable: Boolean = false, block: suspend Task.() -> Any?): Task {
         check(!busy) { "job_running" }
-        recent.values.forEach { it.retry = null }
+        recent.values.forEach { it.release() }
         while (recent.size >= 6) recent.remove(recent.keys.first())
         val task = Task(action, app.ai, app.ai?.scene)
         recent[task.id] = task
         task.worker = app.scope.launch(start = CoroutineStart.LAZY) {
+            // Keep async analysis on its starting scene while recording user
+            // commits for the same three-way merge used by synchronous edits.
+            val exclusive = action != "export.start" && action != "transfer.prepare"
+            if (exclusive) app.processingInput = true
             try {
                 task.result = task.block()
                 task.progress = 1f
                 task.phase = "done"
             } catch (e: CancellationException) {
                 task.phase = "cancelled"
+                task.error = e.message?.take(240)
                 throw e
             } catch (e: Exception) {
                 task.phase = "failed"
                 task.error = (e.message ?: e.javaClass.simpleName).take(400)
                 if (retryable && app.ai === task.owner && app.ai?.scene?.node === task.input?.node) task.retry = block
-            } finally { app.schedule() }
+            } catch (_: OutOfMemoryError) {
+                task.phase = "failed"
+                task.error = "Insufficient memory"
+            } catch (_: LinkageError) {
+                task.phase = "failed"
+                task.error = "Native processor unavailable"
+            } finally {
+                if (task.retry == null) task.release()
+                if (task.owner == null && task.retry == null) task.worker = null
+                if (recent[task.id] === task) {
+                    if (exclusive) app.processingInput = false
+                    app.schedule()
+                }
+            }
         }
         task.worker!!.start()
         return task

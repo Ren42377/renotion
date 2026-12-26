@@ -60,8 +60,30 @@ internal fun Commands.soundAndAiActions() {
         val s = editor()
         val l = s.target(a)
         val kind = AiKind.entries.first { it.xml == a.getString("kind") }
-        require(l.aiMarks.any { it.kind == kind })
-        s.edit { if (kind == AiKind.Reverse) it.unreversed(l.id) else it.withoutAiMark(l.id,kind) }
+        val mark = l.aiMarks.first { it.kind == kind }
+        s.edit { scene ->
+            when {
+                kind == AiKind.Reverse -> scene.unreversed(l.id)
+                kind == AiKind.Video -> {
+                    val mask = checkNotNull(l.cutoutMatte)
+                    val inner = checkNotNull(l.nested)
+                    val plain = scene.update(l.id) { layer ->
+                        val noMask = inner.remove(mask.id)
+                        layer.withoutAiMark(kind).withBlend("normal").let { it.copy(node=it.node.withChild("scene",noMask.node)) }
+                    }
+                    plain.ungrouped(l.id) ?: plain
+                }
+                mark.restorable -> scene.withoutAiMark(l.id,kind)
+                else -> error("Source unavailable")
+            }
+        }
+    }
+    action("ai.edge","Video matte group id, optional softness 0..10 and grow -10..10") { a ->
+        val current = checkNotNull(editor().target(a,false).cutoutEdge)
+        val next = MatteEdge(if (a.has("softness")) a.int("softness",0..10) else current.softness,
+            if (a.has("grow")) a.int("grow",-10..10) else current.grow)
+        if (current != next) change(a) { it.withCutoutEdge(next) }
+        json("softness" to next.softness,"grow" to next.grow)
     }
     action("ai.marks","id. Prior AI processing") { a -> editor().target(a,false).aiMarks.map { it.kind?.xml } }
     action("ai.autoCaptions","Optional layerId/ids for source clips. language auto or ISO code, highPrecision, maxWords, font, color, outlineColor, outline, outlineThickness, position Top/Middle/Bottom, sizePercent") { a ->

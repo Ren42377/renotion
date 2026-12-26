@@ -32,7 +32,7 @@ internal fun EffectDefinition.formatParameter(layer: Layer, effect: XmlNode, nam
     return param.format(raw)
 }
 
-private fun EffectDefinition.details(layer: Layer? = null, instance: XmlNode? = null) = json(
+internal fun EffectDefinition.details(layer: Layer? = null, instance: XmlNode? = null) = json(
     "id" to id, "name" to name, "description" to description, "category" to category, "available" to available,
     "plugin" to isAdded, "author" to addedAuthor, "version" to addedVersion,
     "shortcuts" to shortcuts.map { json("key" to it.key,"name" to it.name) },

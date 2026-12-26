@@ -17,9 +17,9 @@ function tool(name, description, properties = {}, required = []) {
 }
 const tools = [
   tool('ren_pair', 'Only during initial setup or explicit re-pairing. Verify the returned code in AbsentMotion settings.'),
-  tool('ren_status', 'Inspect current project, UI, version, catalog, export, and selection.'),
+  tool('ren_status', 'Inspect both project IDs, independent selection, synchronization, device catalog and export status.'),
   tool('ren_actions', 'Discover supported actions, their arguments and context. Filter by name or topic, e.g. expression, controller, openverse.', { query: string }),
-  tool('ren_call', 'Invoke one discovered AbsentMotion action, including expression.* and controller.add. Use string IDs. Supply projectId and revision from status to detect manual edits.', {
+  tool('ren_call', 'Invoke a discovered action. Use capabilities.audit, action.describe, batch.execute, job.status, puppet.*, tracking.*, ai.* and export.*. Use string IDs. Supply projectId and revision from status to detect manual edits.', {
     action: string, args: { type: 'object', additionalProperties: true }
   }, ['action']),
   tool('ren_preview', 'Get a PNG of the AI canvas at optional atMs without moving the user timeline.', { atMs: { type: 'integer', minimum: 0 } }),
@@ -242,7 +242,16 @@ async function call(name, args, signal) {
   }
   if (value.actions) for (const key of Object.keys(value.actions)) if (manual.test(key)) delete value.actions[key]
   const { png, ...meta } = value
+  const thumbnail = args.action === 'community.preview' && meta.result?.thumbnail
+  if (thumbnail) delete meta.result.thumbnail
   const content = [text(meta)]
+  if (typeof thumbnail === 'string') {
+    const bytes = Buffer.from(thumbnail, 'base64')
+    const mimeType = bytes.toString('ascii',1,4) === 'PNG' ? 'image/png'
+      : bytes.toString('ascii',8,12) === 'WEBP' ? 'image/webp'
+      : bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' : null
+    if (mimeType) content.push({type:'image', mimeType, data:thumbnail})
+  }
   if (png) content.push({ type:'image', mimeType:'image/png', data:png })
   return { content }
 }

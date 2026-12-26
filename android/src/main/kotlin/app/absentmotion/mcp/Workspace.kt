@@ -77,9 +77,10 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     fun info() = json("mode" to "independent", "autoSync" to true, "protocol" to 2, "backgroundActive" to true,
         "userEditor" to describe(user), "aiEditor" to describe(ai), "sameProject" to (ai != null && user?.projectId == ai?.projectId),
         "busyReason" to reason(), "syncStatus" to when {
-            waiting?.isActive == true || delivery?.isActive == true -> "pending"
+            waiting?.isActive == true -> "pending"
             tracking.conflicts.isNotEmpty() -> "conflict"
             failure != null || ai?.saver?.failing == true || (user?.projectId == ai?.projectId && user?.saver?.failing == true) -> "failed"
+            delivery?.isActive == true -> "pending"
             dirty -> "modified"
             else -> "synced"
         }, "syncError" to failure, "conflicts" to tracking.conflicts.toList())
@@ -88,6 +89,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     private var delivery: Job? = null
     private var merging = false
     private var commandDepth = 0
+    var processingInput = false
     private var resync = false
     private val bases = mutableMapOf<String, SaveQueue<Scene>>()
     private fun baseQueue(id: String) = bases.getOrPut(id) {
@@ -103,18 +105,18 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     fun enterCommand() { commandDepth++ }
     fun leaveCommand() {
         commandDepth--
-        if (resync || dirty) schedule()
+        if (resync) schedule()
     }
     fun schedule() {
         val independent = ai ?: return
-        if (user?.projectId != independent.projectId || merging) return
+        if (user?.projectId != independent.projectId || merging || (base == independent.project && user?.project == base && !resync)) return
         resync = true
         if (delivery?.isActive == true) return
         delivery = scope.launch {
             yield()
             while (ai === independent && resync && isActive) {
                 val active = user?.takeIf { it.projectId == independent.projectId } ?: break
-                if (commandDepth > 0 || holding() || independent.gestureOpen || independent.addingMedia ||
+                if (commandDepth > 0 || processingInput || holding() || independent.gestureOpen || independent.addingMedia ||
                     waiting?.isActive == true || ioGate.isLocked) {
                     delay(40)
                     continue
@@ -127,8 +129,8 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
                 if (tracking.conflicts.isNotEmpty()) break
                 merging = true
                 try {
-                    if (next != current) active.mergeDocument(next)
-                    if (next != independent.project) independent.rebaseWorkspace(next)
+                    if (next != current) active.receiveSharedScene(next, ::reconcileHistory)
+                    if (next != independent.project) independent.receiveSharedScene(next, ::reconcileHistory)
                     base = next
                     observed = next
                     tracking = SceneMerge()
@@ -156,7 +158,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
                 val saved = checkNotNull(store.load(id)) { "Project unavailable" }
                 Triple(saved, drafts.load(id), drafts.load("base-$id"))
             } }
-            val current = user?.takeIf { it.projectId == id }?.project ?: loaded.first
+            val current = user?.takeIf { it.projectId == id && !it.gestureOpen && it.typing == null }?.project ?: loaded.first
             val storedBase = loaded.third
             val restored = loaded.second?.takeIf {
                 storedBase != null && !it.sameDocument(storedBase) && !it.sameDocument(current)
@@ -184,7 +186,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
                 }
             }
             failure = null
-            if (restored == null) user?.let(::attached)
+            if (restored == null) user?.takeIf { it.projectId == id }?.let { if (holding()) schedule() else attached(it) }
         } finally { busy = false }
     }
     suspend fun sync(close: Boolean = false): JSONObject {
@@ -212,7 +214,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         check(tracking.conflicts.isEmpty()) { "Structural conflict. See workspace.conflicts" }
         if (active != null) {
             merging = true
-            try { if (merged != current) active.mergeDocument(merged) } finally { merging = false }
+            try { if (merged != current) active.receiveSharedScene(merged, ::reconcileHistory) } finally { merging = false }
             val flush = active.saver.flush()
             disk { flush.get() }
             check(!active.saver.failing) { "Save failed" }
@@ -223,7 +225,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         }
         ensureCurrent(state)
         state.documentChanged = null
-        if (merged != state.project) state.rebaseWorkspace(merged)
+        if (merged != state.project) state.receiveSharedScene(merged, ::reconcileHistory)
         state.documentChanged = { old, next ->
             if (!merging) {
                 tracking.record(old.node, next.node, true)
@@ -263,6 +265,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         release()
     }
     private fun release() {
+        processingInput = false
         delivery?.cancel()
         delivery = null
         resync = false
@@ -371,7 +374,6 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         return (old.keys + now.keys).filter { old[it] != now[it] }.map { it.toString() }
     }
     fun shutdown() {
-        clipboard = null
         waiting?.cancel()
         waiting = null
         clipboard = null
