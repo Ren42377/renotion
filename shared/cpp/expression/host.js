@@ -57,6 +57,7 @@ function sampleImage(point, radius, post, t) { return thisLayer.sampleImage(poin
   }
   function child(l,g,k) {
     if (!g && (k === 1 || k === 'marker')) return ['@marker',false];
+    if (!g && k === 'contents') k = 'shape';
     if (g === 'effects') {
       const i = typeof k === 'number' ? k-1 : l.effects.findIndex(e => norm(e) === norm(k));
       if (i >= 0 && i < l.effects.length) return group('effect.'+i,l.effects[i],l.tracks.filter(p => p.path.startsWith('effect.'+i+'.')).length,i+1);
@@ -85,11 +86,13 @@ function sampleImage(point, radius, post, t) { return thisLayer.sampleImage(poin
     for (let n=0; l; n++,l=layers[c].get(l.parent)) {
       if (n>32) throw Error('Parent cycle');
       const v = name => read(c,l,l.props.get('transform.'+name),t);
-      const pos=v('position'), a=v('anchorPoint'), s=v('scale'), r=v('rotation')*Math.PI/180;
+      const pos=v('position'), a=v('anchorPoint'), s=v('scale'), r=-v('rotation')*Math.PI/180;
+      const skew=v('skew'), sx=Math.tan(skew[0]*Math.PI/180), sy=Math.tan(skew[1]*Math.PI/180);
       const tilt=v('tilt'), x=tilt[0]*Math.PI/180, y=tilt[1]*Math.PI/180;
       const cos=Math.cos, sin=Math.sin;
       move(-a[0],-a[1],-(a[2]||0));
       pre([s[0]/100,0,0,0,0,s[1]/100,0,0,0,0,1,0,0,0,0,1]);
+      pre([1,sx,0,0,sy,1,0,0,0,0,1,0,0,0,0,1]);
       pre([1,0,0,0,0,cos(x),-sin(x),0,0,sin(x),cos(x),0,0,0,0,1]);
       pre([cos(y),0,sin(y),0,0,1,0,0,-sin(y),0,cos(y),0,0,0,0,1]);
       pre([cos(r),-sin(r),0,0,sin(r),cos(r),0,0,0,0,1,0,0,0,0,1]);

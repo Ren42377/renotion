@@ -179,6 +179,10 @@ internal object OvAuth {
             access
         }
     }
+    suspend fun reject(token: String, scope: String) = gate.withLock {
+        if (access == token && account.value.scope == scope) clear()
+    }
+
     suspend fun headers(conn: HttpsURLConnection, scope: String) {
         val name = "oauth2_client_credentials_sustained"
         for (key in listOf(name,"enhanced_$name")) {

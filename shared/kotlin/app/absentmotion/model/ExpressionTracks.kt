@@ -105,6 +105,10 @@ internal fun Layer.expressionTracks(): List<ExpressionTrack> {
             child("timeRemap","timeRemap","0")
         child("audio.gain","gain","1")
         if (node.child("path") != null) addTrack("shape.path",null,"","path")
+        if (node.child("brushMask") != null) {
+            addTrack("masks.brush.enabled",null,brushMaskOn.toString(),"bool") { l,v -> l.withBrushMask(on=v.toBoolean()) }
+            addTrack("masks.brush.invert",null,brushMaskInverted.toString(),"bool") { l,v -> l.withBrushMask(invert=v.toBoolean()) }
+        }
         node.child("gradient")?.let { g ->
             for (name in listOf("startColor","endColor","start","end")) {
                 val color = name.endsWith("Color")

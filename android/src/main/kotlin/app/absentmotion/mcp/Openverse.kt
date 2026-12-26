@@ -150,7 +150,11 @@ internal object Openverse {
                 if (authenticate) OvAuth.headers(conn,scope)
                 when (val code = status) {
                     401 -> {
-                        if (token == null || retried) error(if (authenticate) OV_LOGIN else "Aset memerlukan izin")
+                        if (token == null) error("Aset memerlukan izin")
+                        if (retried) {
+                            OvAuth.reject(token,scope)
+                            error(OV_LOGIN)
+                        }
                         retried = true
                         OvAuth.bearer(ctx,scope,token)
                         return@repeat

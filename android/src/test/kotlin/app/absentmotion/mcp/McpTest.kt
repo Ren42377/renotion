@@ -181,6 +181,22 @@ class McpTest {
         val copies = copyLayers(renamed.layers)
         assertEquals(copies.first().id.toString(),copies.last().expression(position)!!.children.single()["layer"])
         assertTrue(copies.last().keyframes(PropRef.Location).isEmpty())
+        val duplicateScene = Scene(XmlNode("scene",children = listOf(
+            copies.first().withTransform("location",80f,50f,0f).node,copies.last().node)))
+        val frame = duplicateScene.expressionFrame(500)
+        assertEquals(frame.results.toString(),92f,frame.document.layer(copies.last().id)!!.location[0],0.01f)
+    }
+
+    @Test fun expressionFollowsPuppetInCompositionSpace() {
+        val point = Pt(10f,20f)
+        val puppet = XmlNode("effect",mapOf("id" to "puppet")).withPuppetPin(point,point)
+        val source = layer.withId(2).withTransform("location",100f,200f,0f)
+            .withTransform("scale",2f,2f).withRotation(90f).addEffect(puppet)
+        val scene = Scene(XmlNode("scene",children=listOf(source.node,layer.withId(3).node)))
+            .attachExpression(json("layerId" to "3","property" to "transform.position",
+                "expression" to "var head=layerById('2'); head.toComp(pin(head,'pin1',1))"))
+        val result = scene.expressionFrame(1000)
+        assertArrayEquals(result.results.toString(),floatArrayOf(140f,180f,0f),result.document.layer(3)!!.location,0.01f)
     }
 
     @Test fun expressionAnimateTextEffectsAndAudio() {

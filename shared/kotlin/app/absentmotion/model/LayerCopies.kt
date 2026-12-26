@@ -20,7 +20,7 @@ fun copyLayers(
         if (node.name == "valueLink") node["layer"]?.toLongOrNull()?.let { id -> ids[id]?.let { result = result.with("layer", "$it") } }
         if (node.name == "beatLink") node["target"]?.toLongOrNull()?.let { id -> ids[id]?.let { result = result.with("target", "$it") } }
         if (node.name == "kf") node["gen"]?.let { retaggedBeatKey(it, ids) }?.let { result = result.with("gen", it) }
-        val children = node.children.filterNot { it.name == "beatLink" && it["target"]?.toLongOrNull()?.let(ids::containsKey) != true }
+        val children = result.children.filterNot { it.name == "beatLink" && it["target"]?.toLongOrNull()?.let(ids::containsKey) != true }
         return result.copy(children = children.map(::remap))
     }
     val shift = if (startTime == null || layers.isEmpty()) 0 else startTime - layers.minOf { it.startTime }
