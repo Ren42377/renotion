@@ -50,8 +50,7 @@ internal fun Commands.projectActions() {
     action("project.delete", "Home. Permanently delete id and unused media") {
         val id = known(it)
         check(app.user?.projectId != id && app.ai?.projectId != id) { "Project in use" }
-        disk { store.delete(id, app.getExternalFilesDir(null)?.resolve("ai")) }
-        app.projectsChanged++
+        app.unusedProject(id) { store.delete(id, app.getExternalFilesDir(null)?.resolve("ai")) }
     }
     action("project.versions", "Home. id") {
         val id = known(it)
@@ -61,18 +60,25 @@ internal fun Commands.projectActions() {
         val id = known(a)
         val version = disk { store.versions.list(id).single { it.time == a.getLong("time") } }
         atHome()
-        app.ui.restoreVersion(id, version)
+        app.unusedProject(id) { store.restore(id, version); true }
     }
-    action("project.collectMedia", "Home. Copy media for project id") { app.ui.collectMedia(known(it)) }
+    action("project.collectMedia", "Home. Copy media for project id") { val id = known(it)
+        app.unusedProject(id) {
+            val scene = checkNotNull(store.load(id))
+            val result = MediaKeeper(store, { uri -> app.contentResolver.openInputStream(android.net.Uri.parse(uri)) })
+                .collect(id, MediaRelink.relink(app, scene))
+            if (result.copied > 0) {
+                store.snapshot(id)
+                store.save(id, result.scene)
+            }
+            json("copied" to result.copied, "unreadable" to result.unreadable, "noSpace" to result.noSpace)
+        } }
     action("project.save", "Flush current editor changes") {
-        if (!app.live) return@action app.sync()
-        val saver = editor().saver
-        disk { saver.flush().get() }
-        check(!saver.failing) { "Save failed" }
+        app.sync()
     }
     action("project.close", "Save and close current project. Poll ren_status for Home or a save error") {
         editor(false).playing = false
-        if (app.live) app.ui.closeEditor() else app.sync(close = true)
+        app.sync(close = true)
     }
     action("project.update", "Current scene. Optional title, width, height, fps, background #AARRGGBB") { a ->
         val s = editor()
@@ -122,20 +128,4 @@ internal fun Commands.projectActions() {
         "playbackSpeed" to p.playbackSpeed, "countIn" to p.countIn, "homePictureOpacity" to p.homePictureOpacity)
     }
     action("settings.get", "Read available app settings and choices") { settings() }
-    action("settings.set", "key, value. One boolean from settings.get, theme, previewQuality, accent (#AARRGGBB or null), defaultLayerDuration (seconds), playbackSpeed (1,2,4), countIn (0..3), homePictureOpacity (0..100)") { a ->
-        val p = app.settings
-        val switches = switchesFor(p)
-        check(app.canControlHome || app.mcpScreen == "editor")
-        when (val key = a.getString("key")) {
-            "theme" -> p.theme = a.getString("value").also { require(it in themes) }
-            "previewQuality" -> p.previewQuality = PreviewQuality.valueOf(a.getString("value"))
-            "accent" -> p.accent = if (a.get("value") == JSONObject.NULL) null else a.color("value")
-            "defaultLayerDuration" -> p.defaultLayerDuration = a.int("value", 1..60)
-            "playbackSpeed" -> p.playbackSpeed = a.int("value", 1..4).also { require(it != 3) }
-            "countIn" -> p.countIn = a.int("value", 0..3)
-            "homePictureOpacity" -> p.homePictureOpacity = a.int("value", 0..100)
-            else -> switches.getValue(key).set(a.getBoolean("value"))
-        }
-        settings()
-    }
 }

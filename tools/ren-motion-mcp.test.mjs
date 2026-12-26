@@ -88,7 +88,13 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   }
   const call = async (name, args = {}) => (await send('tools/call', { name, arguments:args })).result
   assert.equal((await send('initialize', { protocolVersion:'2025-06-18' })).result.protocolVersion, '2025-06-18')
-  assert.equal((await send('tools/list')).result.tools.length, 8)
+  const tools = (await send('tools/list')).result.tools
+  assert.equal(tools.length, 7)
+  assert.ok(!tools.some(t => t.name === 'ren_screen'))
+  for (const action of ['workspace.mode','screen','ui.back','ui.gesture','settings.set','home.navigate','plugin.remove','timeline.play']) {
+    assert.equal((await call('ren_call',{action})).isError, true)
+  }
+  assert.equal(requests.length,0)
   assert.equal((await call('ren_status')).isError, true)
   const pair = JSON.parse((await call('ren_pair')).content[0].text)
   const cert = execFileSync('openssl', ['x509','-in','cert.pem','-outform','DER'], { cwd:home })

@@ -58,7 +58,7 @@ class McpService : Service() {
                     if (!allowed(this@McpService)) { link.stop(); break }
                     val project = link.app.editor?.project?.title
                     val action = when (link.app.operation) {
-                        null, "status", "list" -> if (link.app.live) "Kontrol layar" else link.notice
+                        null, "status", "list" -> link.notice
                         "preview" -> "Merender preview"
                         "project.save", "workspace.sync" -> "Menyimpan"
                         else -> "Mengedit"

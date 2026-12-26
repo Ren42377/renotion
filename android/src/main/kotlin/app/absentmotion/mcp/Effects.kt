@@ -133,16 +133,4 @@ internal fun Commands.effectActions() {
             }
         } }
     }
-    action("plugin.remove", "Uninstall added effect by effectId") { a ->
-        val def = find(a)
-        check(app.addedEffects.idle && def.isAdded)
-        app.addedEffects.remove(def)
-        check(app.engine.effects.value.find(def.id) == null)
-    }
-    action("plugin.category", "effectId, show boolean. Place installed effect in category") { a ->
-        val def = find(a)
-        require(def.isAdded)
-        app.addedEffects.showInCategory(def.id, a.getBoolean("show"))
-        true
-    }
 }

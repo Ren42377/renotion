@@ -878,7 +878,7 @@ class MainActivity : ComponentActivity() {
         val scene = try { loadInBackground(id) } finally { gate?.unlock() } ?: return null
         addedEffects.confirmMissing(scene, id)
         cameFromEditor = true
-        return prepareOpenedProject(id, scene, emptyList()).also { editor = it }
+        return prepareOpenedProject(id, scene, emptyList()).also { editor = it; mcp?.app?.attached(it) }
     }
 
     private fun prepareOpenedProject(id: String, scene: Scene, path: List<Long>): EditorState {
@@ -1152,7 +1152,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        mcp?.app?.live = false
         app.absentmotion.export.ImportRun.visible = false
         editor?.let { it.playing = false; engine.audio?.stop() }
     }

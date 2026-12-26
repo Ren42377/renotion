@@ -18,23 +18,19 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var operation: String? = null
     val visible get() = activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
-    val ui get() = checkNotNull(activity?.takeIf { visible && live }) { "needs_foreground: request live mode" }
     private val offlineSettings by lazy { AppSettings(applicationContext) }
     val settings get() = activity?.settings ?: offlineSettings
     val store = initial.store
     val templates = TemplateStore(applicationContext)
-    val addedEffects get() = ui.addedEffects
-    val mcp get() = ui.mcp
     var projectsChanged: Int
         get() = activity?.projectsChanged ?: 0
         set(value) { activity?.projectsChanged = value }
     private var render: EngineThread? = null
     private fun renderer() = render ?: EngineThread(0, applicationContext) { settings.openGl }.also { render = it }
-    val engine get() = if (live) ui.engine else renderer()
+    val engine get() = renderer()
     val catalog get() = (activity?.engine ?: render)?.effects?.value
     private var mirrored: app.absentmotion.effects.EffectCatalog? = null
     suspend fun refreshPlugins() {
-        if (live) return
         val source = activity?.engine?.effects?.value ?: return
         if (source.message != null || source === mirrored) return
         renderer().mirrorPlugins(source)
@@ -49,14 +45,12 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     private var waiting: Job? = null
     private var failure: String? = null
     private var busy = false
-    var live = false
     var ai: EditorState? = null
         private set
-    val editor get() = if (live) activity?.editor else ai
+    val editor get() = ai
     val user get() = activity?.editor
-    val canControlHome get() = if (live) ui.canControlHome else ai == null && !busy
+    val canControlHome get() = ai == null && !busy
     val mcpScreen get() = when {
-        live -> activity?.mcpScreen ?: "home"
         busy -> "opening"
         ai != null -> "editor"
         else -> "home"
@@ -69,7 +63,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     fun reason(): String? = editor?.let {
         when {
             it.typing != null -> "typing"
-            it.gestureOpen || (live && activity?.touching == true) -> "gesture"
+            it.gestureOpen -> "gesture"
             it.addingMedia -> "adding_media"
             it.playing -> "playing"
             it.lookOnly -> "read_only"
@@ -80,25 +74,81 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         json("projectId" to it.projectId, "project" to it.project.title, "timeMs" to it.timeMs,
             "editing" to (it.gestureOpen || it.typing != null), "unsavedChanges" to (it === ai && dirty))
     }
-    fun info() = json("mode" to if (live) "live" else "independent", "backgroundActive" to true,
+    fun info() = json("mode" to "independent", "autoSync" to true, "protocol" to 2, "backgroundActive" to true,
         "userEditor" to describe(user), "aiEditor" to describe(ai), "sameProject" to (ai != null && user?.projectId == ai?.projectId),
         "busyReason" to reason(), "syncStatus" to when {
-            waiting?.isActive == true -> "pending"
+            waiting?.isActive == true || delivery?.isActive == true -> "pending"
             tracking.conflicts.isNotEmpty() -> "conflict"
-            failure != null -> "failed"
+            failure != null || ai?.saver?.failing == true || (user?.projectId == ai?.projectId && user?.saver?.failing == true) -> "failed"
             dirty -> "modified"
             else -> "synced"
         }, "syncError" to failure, "conflicts" to tracking.conflicts.toList())
 
+    // Never transfer playhead, selection, focus or the activity's clipboard.
+    private var delivery: Job? = null
+    private var merging = false
+    private var commandDepth = 0
+    private var resync = false
+    private val bases = mutableMapOf<String, SaveQueue<Scene>>()
+    private fun baseQueue(id: String) = bases.getOrPut(id) {
+        SaveQueue(DiskThread.executor, 450L, { drafts.save("base-$id", it) }, { failure = it.message })
+    }
     fun userEdit(id: String, next: Scene) {
-        if (id == ai?.projectId) observe(next)
+        if (!merging && id == ai?.projectId) {
+            observe(next)
+            schedule()
+        }
+    }
+    fun attached(state: EditorState) = userEdit(state.projectId, state.project)
+    fun enterCommand() { commandDepth++ }
+    fun leaveCommand() {
+        commandDepth--
+        if (resync || dirty) schedule()
+    }
+    fun schedule() {
+        val independent = ai ?: return
+        if (user?.projectId != independent.projectId || merging) return
+        resync = true
+        if (delivery?.isActive == true) return
+        delivery = scope.launch {
+            yield()
+            while (ai === independent && resync && isActive) {
+                val active = user?.takeIf { it.projectId == independent.projectId } ?: break
+                if (commandDepth > 0 || holding() || independent.gestureOpen || independent.addingMedia ||
+                    waiting?.isActive == true || ioGate.isLocked) {
+                    delay(40)
+                    continue
+                }
+                resync = false
+                val original = base ?: break
+                val current = active.project
+                observe(current)
+                val next = tracking.merge(original, current, independent.project)
+                if (tracking.conflicts.isNotEmpty()) break
+                merging = true
+                try {
+                    if (next != current) active.mergeDocument(next)
+                    if (next != independent.project) independent.rebaseWorkspace(next)
+                    base = next
+                    observed = next
+                    tracking = SceneMerge()
+                    baseQueue(independent.projectId).submit(next)
+                } catch (e: Exception) {
+                    failure = e.message ?: "Synchronization failed"
+                    break
+                } finally { merging = false }
+            }
+        }
+    }
+    suspend fun <T> unusedProject(id: String, work: () -> T): T = ioGate.withLock {
+        check(ai?.projectId != id && user?.projectId != id && activity?.closingEditor != true) { "Project in use" }
+        disk { work() }.also { projectsChanged++ }
     }
     private fun observe(current: Scene) {
         observed?.let { tracking.record(it.node, current.node, false) }
         observed = current
     }
     suspend fun open(id: String) {
-        if (live) { ui.open(id); return }
         check(canControlHome)
         busy = true
         try {
@@ -127,15 +177,17 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
             worker.startProblem().await()?.let { error(it) }
             ai = EditorState(id, restored ?: current, store, worker, settings, saver, isolatedEditor = true).also { state ->
                 state.documentChanged = { old, next ->
-                    user?.takeIf { it.projectId == id }?.let { observe(it.project) }
-                    tracking.record(old.node, next.node, true)
+                    if (!merging) {
+                        tracking.record(old.node, next.node, true)
+                        schedule()
+                    }
                 }
             }
             failure = null
+            if (restored == null) user?.let(::attached)
         } finally { busy = false }
     }
     suspend fun sync(close: Boolean = false): JSONObject {
-        check(!live)
         val state = checkNotNull(ai) { "Open a project first" }
         if (holding()) {
             if (waiting?.isActive != true) waiting = scope.launch {
@@ -159,7 +211,8 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         val merged = tracking.merge(original, current, state.project)
         check(tracking.conflicts.isEmpty()) { "Structural conflict. See workspace.conflicts" }
         if (active != null) {
-            if (merged != current) active.mergeDocument(merged)
+            merging = true
+            try { if (merged != current) active.mergeDocument(merged) } finally { merging = false }
             val flush = active.saver.flush()
             disk { flush.get() }
             check(!active.saver.failing) { "Save failed" }
@@ -172,8 +225,10 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         state.documentChanged = null
         if (merged != state.project) state.rebaseWorkspace(merged)
         state.documentChanged = { old, next ->
-            user?.takeIf { it.projectId == id }?.let { observe(it.project) }
-            tracking.record(old.node, next.node, true)
+            if (!merging) {
+                tracking.record(old.node, next.node, true)
+                schedule()
+            }
         }
         base = merged
         observed = merged
@@ -183,16 +238,21 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         val flush = state.saver.flush()
         disk { flush.get() }
         check(!state.saver.failing) { "Workspace draft save failed" }
-        withContext(DiskThread.dispatcher) { drafts.save("base-$id", merged) }
+        baseQueue(id).submit(merged)
+        val persisted = baseQueue(id).flush()
+        disk { persisted.get() }
+        check(!baseQueue(id).failing) { "Base save failed" }
+        user?.takeIf { it.projectId == id && it.project != merged }?.let(::attached)
         projectsChanged++
         if (close) discard()
         json("saved" to true, "pending" to false)
     }
     private fun ensureCurrent(state: EditorState) = check(ai === state) { "Workspace closed" }
     suspend fun discard() {
-        check(!live)
         val state = ai ?: return
         state.documentChanged = null
+        delivery?.cancel()
+        bases.remove(state.projectId)?.cancel()
         state.saver.cancel()
         val id = state.projectId
         withContext(DiskThread.dispatcher) {
@@ -203,6 +263,9 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         release()
     }
     private fun release() {
+        delivery?.cancel()
+        delivery = null
+        resync = false
         ai?.documentChanged = null
         ai = null
         base = null
@@ -214,12 +277,19 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         mirrored = null
     }
     private var clipboard: Scene? = null
-    fun shortcut(s: EditorState, key: app.absentmotion.desk.Shortcut): Boolean = with(s) {
+    private var keys = emptyList<CopiedKey>()
+    private var copiedEffects = emptyList<XmlNode>()
+    private var style: StyleSnapshot? = null
+    fun shortcut(s: EditorState, key: app.absentmotion.desk.Shortcut, args: JSONObject): Boolean = with(s) {
+        require(key.name in independentShortcuts) { "Unsupported independent shortcut" }
+        val ids = chosenLayers.mapTo(linkedSetOf()) { it.id }
+        fun picked() = checkNotNull(selected) { "Select one layer" }
         fun remove() { if (layerSelection.active) deleteChosen() else deleteSelected() }
         when (key.name) {
             "Copy", "Cut" -> {
                 val ids = chosenLayers.map { it.id }.toSet()
                 require(ids.isNotEmpty())
+                style = chosenLayers.firstOrNull()?.let { StyleSnapshot.capture(it, scene.media) }
                 clipboard = Scene(scene.node.copy(children = scene.layersToCopy(ids).map { it.node } + scene.media.map { it.node }))
                 if (key.name == "Cut") remove()
             }
@@ -234,7 +304,64 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
             "Duplicate" -> duplicateChosen()
             "PreviousFrame" -> stepTo((frame - 1).coerceAtLeast(0))
             "NextFrame" -> stepTo((frame + 1).coerceAtMost(scene.lastFrame))
-            else -> error("needs_live_mode")
+            "Back10", "Forward10" -> stepTo((frame + if (key.name == "Back10") -10 else 10).coerceIn(0, scene.lastFrame))
+            "GoStart" -> stepTo(0)
+            "GoEnd" -> stepTo(scene.lastFrame)
+            "SkipBack" -> skipBack()
+            "SkipForward" -> skipForward()
+            "NextKeyframe", "PreviousKeyframe" -> jumpAlong(picked(), key.name == "NextKeyframe")
+            "PreviousBookmark", "NextBookmark" -> {
+                val stops = scene.bookmarks.map { scene.frameAt(it) }
+                val next = if (key.name == "NextBookmark") stops.filter { it > frame }.minOrNull()
+                    else stops.filter { it < frame }.maxOrNull()
+                stepTo(checkNotNull(next) { "No further bookmark" })
+            }
+            "ToggleBookmark" -> toggleBookmark()
+            "AddBookmark" -> if (scene.bookmarks.none { scene.frameAt(it) == frame }) toggleBookmark()
+            "SelectAll" -> selectAll()
+            "Split" -> split()
+            "TrimStart", "TrimEnd" -> trimChosen(key.name == "TrimStart")
+            "FlipHorizontal", "FlipVertical" -> { picked(); flip(key.name == "FlipHorizontal") }
+            "ResetTransform" -> resetTransform(listOf(0,1,2,3,4,5))
+            "ToggleClippingMask" -> { require(canClip); toggleClippingMask() }
+            "GroupLayers" -> { require(ids.size >= 2); groupLayers(ids) }
+            "UngroupLayer" -> ungroupSelected()
+            "ToggleHide", "ToggleLock" -> {
+                require(ids.isNotEmpty())
+                val hide = chosenLayers.any { !it.hidden }
+                val lock = if (chosenLayers.any { !it.locked }) "all" else null
+                edit { scene -> scene.updateAll(ids) { if (key.name == "ToggleHide") it.withHidden(hide) else it.withLock(lock) } }
+            }
+            "CopyKeyframes" -> keys = picked().keysAtPlayhead(null).also { require(it.isNotEmpty()) }
+            "PasteKeyframes" -> {
+                require(ids.isNotEmpty() && keys.isNotEmpty())
+                edit { sc -> sc.updateAll(ids, sampleMs, drawn = true) { it.withKeysPasted(keys) } }
+            }
+            "CopyEffects" -> copiedEffects = picked().effects.also { require(it.isNotEmpty()) }
+            "PasteEffects" -> {
+                require(ids.isNotEmpty() && copiedEffects.isNotEmpty())
+                edit { it.withEffectsPasted(ids, copiedEffects) }
+            }
+            "PasteStyle" -> {
+                val snapshot = checkNotNull(style)
+                val parts = args.optJSONArray("parts")?.let { p -> List(p.length()) { StylePart.valueOf(p.getString(it)) }.toSet() }
+                    ?: snapshot.defaultSelection()
+                require(ids.isNotEmpty())
+                edit { snapshot.apply(it, ids.toList(), sampleMs, parts, engine.effects.value).scene }
+            }
+            else -> {
+                val d = if (key.name.endsWith("10")) 10 else 1
+                if (key.name.startsWith("Nudge")) {
+                    val first = chosenLayers.first()
+                    val offset = if (key.name.startsWith("NudgeEarlier")) -d else d
+                    val dest = scene.firstShownFrame(first.startTime) + offset.coerceAtLeast(-chosenLayers.minOf { scene.firstShownFrame(it.startTime) })
+                    edit { app.absentmotion.ui.editor.TimelineMath.movedClips(it, first, chosenLayers.drop(1), dest) }
+                } else {
+                    val delta = d.toFloat()
+                    check(moveChosen(when { "Left" in key.name -> -delta; "Right" in key.name -> delta; else -> 0f },
+                        when { "Up" in key.name -> -delta; "Down" in key.name -> delta; else -> 0f }))
+                }
+            }
         }
         true
     }
@@ -247,32 +374,24 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         clipboard = null
         waiting?.cancel()
         waiting = null
-        live = false
+        clipboard = null
+        keys = emptyList()
+        copiedEffects = emptyList()
+        style = null
         ai?.saver?.flush()
+        bases.values.forEach { it.flush() }
+        bases.clear()
         release()
     }
     fun checkAvailable(action: String) {
         if (waiting?.isActive == true && action !in setOf("workspace.status","workspace.changes","workspace.conflicts"))
             error("sync_pending: check ren_status")
-        if (live && !visible) live = false
-        if (!live && (action in setOf("screen","home.navigate","settings.set","timeline.play","tool.open","tool.builtin",
-                    "project.restore","project.collectMedia") || action.startsWith("plugin.") || action.startsWith("ui.") || action.startsWith("export.")))
-            error("needs_live_mode")
     }
 }
 
 internal fun Commands.workspaceActions() {
-    action("workspace.status", "Independent and screen editors, pending saves and conflicts") { app.info() }
-    action("workspace.mode", "mode independent or live. Live requires visible app and explicit user request.") {
-        val mode = it.getString("mode")
-        require(mode in setOf("live", "independent"))
-        if (mode == "live") foreground()
-        app.live = mode == "live"
-        screen.clear()
-        app.info()
-    }
+    action("workspace.status", "Independent editor, automatic merge, pending saves and conflicts") { app.info() }
     action("workspace.open", "Open a local id in the independent editor") {
-        check(!app.live)
         val id = it.getString("id")
         require(disk { app.store.list().any { p -> p.id == id } })
         app.open(id)
@@ -282,3 +401,12 @@ internal fun Commands.workspaceActions() {
     action("workspace.conflicts", "Inspect structural conflicts") { app.info().get("conflicts") }
     action("workspace.discard", "Discard unsaved AI changes and close workspace") { app.discard() }
 }
+
+internal val independentShortcuts = """
+    Copy Cut Paste Delete Duplicate Undo Redo Split TrimStart TrimEnd ToggleBookmark AddBookmark SelectAll
+    PreviousFrame NextFrame Back10 Forward10 GoStart GoEnd SkipBack SkipForward PreviousKeyframe NextKeyframe
+    PreviousBookmark NextBookmark FlipHorizontal FlipVertical ResetTransform ToggleClippingMask GroupLayers UngroupLayer
+    ToggleHide ToggleLock CopyKeyframes PasteKeyframes CopyEffects PasteEffects PasteStyle
+    MoveLeft MoveRight MoveUp MoveDown MoveLeft10 MoveRight10 MoveUp10 MoveDown10
+    NudgeEarlier NudgeLater NudgeEarlier10 NudgeLater10
+""".trim().split(Regex("\\s+")).toSet()

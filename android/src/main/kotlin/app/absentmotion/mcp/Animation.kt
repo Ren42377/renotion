@@ -6,13 +6,14 @@ import org.json.JSONObject
 private val transforms = listOf(PropRef.Location, PropRef.Pivot, PropRef.Scale, PropRef.Tilt, PropRef.Skew,
     PropRef.Opacity, PropRef.Rotation, PropRef.FillColor).associateBy { it.name }
 
-private fun JSONObject.property(layer: Layer): PropRef {
+internal fun JSONObject.property(layer: Layer): PropRef {
     val name = getString("property")
     if (has("effectIndex")) {
         val i = int("effectIndex", layer.effects.indices)
         require(layer.effects[i].effectProperty(name) != null)
         return PropRef.effect(i, name)
     }
+    layer.expressionTracks().firstOrNull { it.path == name }?.ref?.let { return it }
     return transforms[name] ?: PropRef.shape(name).also { require(layer.element(it) != null) { "Unknown property" } }
 }
 

@@ -6,7 +6,7 @@ import app.absentmotion.model.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-private fun String.contoursChecked(): List<Contour> {
+internal fun String.contoursChecked(): List<Contour> {
     require(length in 1..262144)
     val paths = parseSvgPath(this)
     require(paths.isNotEmpty() && paths.sumOf { it.knots.size } in 2..8192)
@@ -16,7 +16,7 @@ private fun String.contoursChecked(): List<Contour> {
     return paths
 }
 
-private fun Scene.generated(spec: JSONObject, start: Int, end: Int): Layer {
+internal fun Scene.generated(spec: JSONObject, start: Int, end: Int): Layer {
     val kind = spec.optString("kind", "vector")
     require(kind in setOf("text", "shape", "vector", "null"))
     val attrs = linkedMapOf("label" to spec.optString("label", kind), "id" to Layer.newId().toString(),

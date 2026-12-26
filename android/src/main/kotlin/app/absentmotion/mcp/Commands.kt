@@ -4,7 +4,7 @@ import androidx.lifecycle.Lifecycle
 import app.absentmotion.BuildConfig
 import app.absentmotion.MainActivity
 import app.absentmotion.editor.EditorState
-import app.absentmotion.editor.MultiSelect
+import app.absentmotion.model.expressionTracks
 import app.absentmotion.tools.custom.ToolsChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,17 +37,13 @@ internal class Commands(val app: Workspace) {
     private var frame: Int? = null
     private var catalog: Any? = null
     private var catalogCounter = 0L
-    var export: ((String, JSONObject) -> JSONObject)? = null
-    var home: ((JSONObject) -> JSONObject)? = null
     val uploads = Uploads(app)
-    val screen = Screen(this)
-    val visible get() = app.visible
-
-    fun foreground() = check(visible) { "needs_foreground" }
+    val jobs = WorkQueue(app)
+    val exports = RemoteExport(this)
     fun atHome() = check(app.canControlHome) { "Home required. Check status first." }
     fun editor(paused: Boolean = true): EditorState {
         val s = checkNotNull(app.editor) { "Open a project first" }
-        check(!(app.live && app.activity?.touching == true) && app.mcpScreen == "editor" && !s.lookOnly && !s.addingMedia && !s.gestureOpen && s.typing == null) {
+        check(app.mcpScreen == "editor" && !s.lookOnly && !s.addingMedia && !s.gestureOpen && s.typing == null) {
             "Editor busy. Finish the active edit or close the overlay first."
         }
         if (paused) check(!s.playing && s.countInRemaining == 0) { "Pause playback first" }
@@ -65,36 +61,35 @@ internal class Commands(val app: Workspace) {
         workspaceActions()
         subtitleActions()
         elementActions()
-        screenActions()
         projectActions()
         editorActions()
         styleActions()
         effectActions()
         fileActions()
-        action("home.navigate", "Home only. page 0 projects, 1 templates, 2 tools, 3 community. tab 0 projects, 1 elements, 2 presets. settings boolean.") {
-            atHome()
-            checkNotNull(home) { "Home not ready" }(it)
+        jobs.register(this)
+        exports.register()
+        advancedActions()
+        action("capabilities.list", "Features and callable operations. Optional query.") { a ->
+            val match = a.optString("query")
+            json("protocol" to 2, "independent" to true, "autoSync" to true,
+                "actions" to descriptions.keys.filter { it.contains(match, true) }.groupBy { it.substringBefore('.') },
+                "manual" to listOf("screen", "camera.capture", "microphone", "permissions", "settings.set",
+                    "plugin.install", "plugin.remove", "tool.install", "login", "external confirmations"),
+                "conditional" to listOf("model availability", "media access", "device codecs", "network", "layer type"))
         }
-        action("export.open", "Open the visible export screen for the current scene or group") {
-            foreground()
-            editor().exportOpen = true
-        }
-        for ((key, help) in mapOf(
-            "status" to "Progress, prompts, settings and output",
-            "options" to "Available formats and codecs",
-            "configure" to "Optional kind, name, shortSide, fps, codec, container, transparent, bitrate, quality, image, audioFormat, motionBlur",
-            "start" to "Start from the visible screen after configuring. User resolves any prompts.",
-            "cancel" to "Cancel running export",
-            "save" to "Save a staged result",
-            "close" to "Close an idle or finished screen"
-        )) action("export.$key", help) {
-            if (key !in setOf("status", "options", "cancel")) foreground()
-            checkNotNull(export) { "Export screen not ready" }(key, it)
+        action("action.describe", "name of action, optional layer id for available properties") { a ->
+            val name = a.getString("name")
+            json("name" to name, "arguments" to descriptions.getValue(name),
+                "guards" to listOf("projectId","revision","catalogRevision"),
+                "units" to "string IDs, milliseconds, project pixels, normalized layer key time 0..1, #AARRGGBB",
+                "properties" to if (a.has("id")) editor().target(a, false).expressionTracks().map {
+                    json("name" to it.path, "type" to it.kind) } else null)
         }
     }
 
     fun clear() {
-        screen.clear()
+        jobs.clear()
+        exports.clear()
         uploads.clear()
         root = null
         catalog = null
@@ -126,7 +121,7 @@ internal class Commands(val app: Workspace) {
         return json(
             "version" to BuildConfig.VERSION_NAME, "screen" to app.mcpScreen,
             "foreground" to visible, "homeReady" to app.canControlHome,
-            "home" to if (app.live) home?.invoke(JSONObject()) else null, "export" to if (app.live) export?.invoke("status", JSONObject()) else null,
+            "home" to null, "export" to exports.status(),
             "projectId" to s?.projectId, "revision" to revision, "catalogRevision" to catalogRevision,
             "scene" to s?.let {
                 json("title" to it.scene.title, "width" to it.scene.width, "height" to it.scene.height,
@@ -158,9 +153,12 @@ internal class Commands(val app: Workspace) {
             action == "template.save") app.refreshPlugins()
         if (action.startsWith("openverse.") && action !in setOf("openverse.authStatus", "openverse.credits"))
             OvAuth.requireSession(app)
-        val result = handler(args)
-        if (action == "export.close") app.live = false
-        if (action.startsWith("upload.") || action == "preview" || action == "openverse.preview" || action == "screen") return result as JSONObject
+        if (jobs.busy && action !in setOf("job.list","job.status","job.cancel","workspace.status","workspace.conflicts",
+                "ai.status","ai.cancel","export.status","export.cancel","action.describe","capabilities.list"))
+            error("job_running: use job.status")
+        app.enterCommand()
+        val result = try { handler(args) } finally { app.leaveCommand() }
+        if (action.startsWith("upload.") || action == "preview" || action == "openverse.preview") return result as JSONObject
         return json("result" to (if (result is Unit) true else result), "state" to status())
     }
 }

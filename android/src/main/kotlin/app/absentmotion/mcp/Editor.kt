@@ -1,7 +1,6 @@
 package app.absentmotion.mcp
 
 import android.util.Base64
-import app.absentmotion.desk.DeskShortcuts
 import app.absentmotion.desk.Shortcut
 import app.absentmotion.editor.*
 import app.absentmotion.model.*
@@ -169,13 +168,10 @@ internal fun Commands.editorActions() {
     action("group.ungroup", "Ungroup selected layer") { editor().ungroupSelected() }
     action("selection.align", "edge index 0..5") { editor().alignSelection(it.int("edge", 0..5)) }
     action("selection.distribute", "horizontal boolean") { editor().distributeSelection(it.getBoolean("horizontal")) }
-    action("shortcut.list", "Editor actions including clipboard, trim, split, duplicate, delete and undo") { Shortcut.entries.map { it.name } }
+    action("shortcut.list", "Editor actions including clipboard, trim, split, duplicate, delete and undo") { independentShortcuts.sorted() }
     action("shortcut.run", "name from shortcut.list. Applies to current selection and editor context") { a ->
         val shortcut = Shortcut.valueOf(a.getString("name"))
-        if (shortcut in listOf(Shortcut.PlayPause, Shortcut.Export)) foreground()
-        val state = editor(shortcut != Shortcut.PlayPause)
-        if (app.live) DeskShortcuts.run(state, shortcut, app.ui::closeEditor)
-        else app.shortcut(state, shortcut)
+        app.shortcut(editor(), shortcut, a)
     }
     action("timeline.seek", "frame or atMs") { a ->
         val s = editor(false)
@@ -183,7 +179,6 @@ internal fun Commands.editorActions() {
         s.playing = false
         s.stepTo(frame)
     }
-    action("timeline.play", "Start playback with app visible") { foreground(); editor(false).playing = true }
     action("timeline.pause", "Pause playback") { editor(false).playing = false }
     action("timeline.markers", "List bookmarks. Optional toggle boolean at playhead") { a ->
         val s = editor()

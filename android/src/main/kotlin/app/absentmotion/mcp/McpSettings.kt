@@ -19,9 +19,6 @@ import app.absentmotion.ui.theme.Am
 @Composable
 internal fun AccessIndicator(ready: Boolean) {
     val session = LocalMcp.current ?: return
-    session.review?.let { item ->
-        app.absentmotion.ui.home.ToolReviewDialog(item) { session.review = null }
-    }
     if (ready && session.showSettings) McpDialog(session)
 }
 
@@ -45,7 +42,7 @@ private fun McpDialog(session: McpSession) {
         Column(Modifier.fillMaxWidth().background(Am.Card, RoundedCornerShape(20.dp))
             .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("MCP · Termux", color = Am.Navy, fontWeight = FontWeight.Bold)
-            Text("Akses penuh selama sesi, termasuk menghapus proyek dan mengubah pengaturan. Hanya pasangkan Termux milikmu.", color = Am.Navy)
+            Text("Editor AI independen. Perubahan isi proyek yang sama langsung disinkronkan. AI dapat menghapus proyek, tanpa mengontrol layar. Hanya pasangkan Termux milikmu.", color = Am.Navy)
             Text(session.notice, color = Am.Accent)
             session.code?.let { code ->
                 Text("Cocokkan kode ini dengan hasil ren_pair di Codex", color = Am.Navy)

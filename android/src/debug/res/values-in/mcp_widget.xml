@@ -18,7 +18,6 @@
     <string name="mw_off_info">Hubungkan Termux ke editor</string>
     <string name="mw_preparing">Menyiapkan server lokal</string>
     <string name="mw_ready">Menunggu perintah</string>
-    <string name="mw_screen">Kontrol layar</string>
     <string name="mw_scene">Editor AI · %1$d layer · %2$d fps</string>
     <string name="mw_preview">Merender pratinjau</string>
     <string name="mw_saving">Menyimpan perubahan</string>

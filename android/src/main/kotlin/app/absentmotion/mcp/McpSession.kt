@@ -56,12 +56,8 @@ internal class McpSession(activity: MainActivity) {
     val listening get() = enabled && server?.let { it.isBound && !it.isClosed } == true
     fun detach(activity: MainActivity) {
         if (app.activity === activity) {
-            commands.screen.clear()
-            commands.home = null
-            commands.export = null
             showSettings = false
             app.activity = null
-            app.live = false
         }
     }
     fun notificationsAllowed() = McpService.allowed(app)
@@ -115,7 +111,6 @@ internal class McpSession(activity: MainActivity) {
     fun wakeStatus() = json("registered" to (wakeReceiver != null),
         "lastSignalMsAgo" to lastWake?.let { SystemClock.elapsedRealtime() - it })
 
-    var review by mutableStateOf<app.absentmotion.tools.custom.Review?>(null)
     val commands = Commands(app)
     fun confirm() {
         val choice = pending ?: return
@@ -139,8 +134,6 @@ internal class McpSession(activity: MainActivity) {
         runCatching { server?.close() }
         server = null
         sockets.forEach { runCatching { it.close() } }
-        review?.discard()
-        review = null
         commands.clear()
         app.shutdown()
         if (!fromService) app.stopService(android.content.Intent(app, McpService::class.java))

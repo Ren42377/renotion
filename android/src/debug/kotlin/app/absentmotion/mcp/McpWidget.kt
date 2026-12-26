@@ -79,8 +79,7 @@ internal object McpWidgetUpdates {
         val detail = when (app.operation) {
             "preview" -> context.getString(R.string.mw_preview)
             "project.save", "workspace.sync" -> context.getString(R.string.mw_saving)
-            null, "status", "list" -> if (app.live) context.getString(R.string.mw_screen)
-                else app.ai?.scene?.let { context.getString(R.string.mw_scene, it.layers.size, it.fps) }
+            null, "status", "list" -> app.ai?.scene?.let { context.getString(R.string.mw_scene, it.layers.size, it.fps) }
                     ?: context.getString(R.string.mw_ready)
             else -> context.getString(R.string.mw_busy)
         }

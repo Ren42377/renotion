@@ -7,7 +7,7 @@ import app.absentmotion.model.*
 import app.absentmotion.ui.editor.panels.blendModeIds
 import org.json.JSONObject
 
-private fun Layer.styled(a: JSONObject): Layer {
+internal fun Layer.styled(a: JSONObject): Layer {
     var result = this
     fun set(ref: String, value: String) {
         result = result.withValue(PropRef(PropRef.Kind.Child, ref), value)
@@ -30,6 +30,11 @@ private fun Layer.styled(a: JSONObject): Layer {
     a.optJSONObject("stroke")?.let { v ->
         result = result.withStrokeEnabled(v.optBoolean("enabled", true))
         if (v.has("color")) set("path-stroke/color", formatColor(v.color("color")))
+        for (key in listOf("cap","join","start","end")) if (v.has(key)) {
+            val choice = v.getString(key)
+            require(choice.matches(Regex("[a-zA-Z0-9_-]{1,36}")))
+            result = result.withStrokeAttr(key,choice)
+        }
         if (v.has("width")) set("path-stroke/size", formatNumber(v.number("width", 0f..4096f)))
     }
     a.optJSONObject("border")?.let { b ->
@@ -42,6 +47,7 @@ private fun Layer.styled(a: JSONObject): Layer {
         else {
             if (b.has("color")) set("border[$i]/color", formatColor(b.color("color")))
             if (b.has("size")) set("border[$i]/size", formatNumber(b.number("size", 0f..4096f)))
+            if (b.has("to")) result = result.withBorderMoved(i,b.int("to",result.borders.indices))
             if (b.has("direction")) result = result.withBorderDirection(i, b.getString("direction").also { require(it in setOf("inside", "outside", "center")) })
         }
     }
