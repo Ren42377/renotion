@@ -24,6 +24,8 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
     val scope = rememberCoroutineScope()
     var checked by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    var backup by remember { mutableStateOf<Pair<String,String>?>(null) }
     var existing by remember { mutableStateOf(false) }
     var field by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
@@ -50,9 +52,9 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
         }
     }
     LaunchedEffect(Unit) { submit { OvAuth.session(ctx) } }
-    if (checked && account.state == "ready") {
+    if (checked && !leaving && account.state == "ready") {
         key(account.scope,audio) {
-            OpenverseBrowser(state, audio, account, close) { submit { OvAuth.logout(ctx) } }
+            OpenverseBrowser(state, audio, account, close) { leaving = true }
         }
         return
     }
@@ -62,10 +64,21 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Openverse",style = MaterialTheme.typography.headlineSmall)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else if (leaving) {
+                    Text("Keluar akan menghapus kredensial dan cache Openverse di perangkat ini. Simpan kredensial sebelum keluar karena Openverse tidak bisa menampilkannya lagi.")
+                    val keys = backup
+                    if (keys == null) TextButton({ submit { backup = OvAuth.backupForOwner(ctx) } }) { Text("Lihat kredensial saya") }
+                    else {
+                        OutlinedTextField(keys.first,{},readOnly=true,label = { Text("Client ID") })
+                        OutlinedTextField(keys.second,{},readOnly=true,label = { Text("Client Secret") })
+                    }
+                    Button({ submit { OvAuth.logout(ctx); leaving = false; backup = null; existing = true } }) { Text("Hapus dan keluar") }
+                    TextButton({ leaving = false; backup = null }) { Text("Batal") }
+                }
                 else if (account.state == "unverified") {
                     Text("Buka tautan verifikasi di email dari Openverse, lalu periksa kembali di sini.")
                     Button({ submit { OvAuth.session(ctx,checkEmail = true) } }) { Text("Saya sudah verifikasi") }
-                    TextButton({ submit { OvAuth.logout(ctx) } }) { Text("Ganti akun") }
+                    TextButton({ leaving = true }) { Text("Ganti akun") }
                 } else {
                     Text(if (existing) "Masukkan kredensial API Openverse pribadi."
                         else "Daftar untuk mencari gambar dan audio. Email, nama aplikasi unik dan deskripsi penggunaan akan dikirim ke Openverse.")

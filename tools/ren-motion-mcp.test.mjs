@@ -98,9 +98,9 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen, 'home')
   assert.equal(requests[1].token, requests[0].token)
   assert.equal((await call('ren_preview', { atMs:50 })).content[1].type, 'image')
-  const edit = { projectId:'p1',revision:'v1',layerId:'9007199254740993',property:'transform.position',expression:'wiggle(2,15)' }
-  assert.equal(JSON.parse((await call('ren_call',{action:'expression.set',args:edit})).content[0].text).result.valid,true)
-  assert.deepEqual(requests.at(-1).args,edit)
+  const expressionEdit = { projectId:'p1',revision:'v1',layerId:'9007199254740993',property:'transform.position',expression:'wiggle(2,15)' }
+  assert.equal(JSON.parse((await call('ren_call',{action:'expression.set',args:expressionEdit})).content[0].text).result.valid,true)
+  assert.deepEqual(requests.at(-1).args,expressionEdit)
   assert.equal(JSON.parse((await call('ren_call',{action:'openverse.authStatus'})).content[0].text).result.state,'signedOut')
   assert.equal((await call('ren_call', { action:'unknown' })).isError, true)
   assert.ok((await send('tools/call', { name:'ren_call', arguments:{ action:'pair' } })).error)

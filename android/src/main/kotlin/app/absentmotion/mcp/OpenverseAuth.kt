@@ -82,10 +82,11 @@ internal object OvAuth {
             conn.setRequestProperty("User-Agent","AbsentMotion-Ren/1.0")
             if (token != null) conn.setRequestProperty("Authorization","Bearer $token")
             if (fields != null) {
+                val registration = path == "auth_tokens/register/"
                 conn.requestMethod = "POST"
                 conn.doOutput = true
-                conn.setRequestProperty("Content-Type","application/x-www-form-urlencoded")
-                val bytes = fields.entries.joinToString("&") { it.key + "=" + URLEncoder.encode(it.value,"UTF-8") }.toByteArray()
+                conn.setRequestProperty("Content-Type",if (registration) "application/json" else "application/x-www-form-urlencoded")
+                val bytes = if (registration) JSONObject(fields).toString().toByteArray() else fields.entries.joinToString("&") { it.key + "=" + URLEncoder.encode(it.value,"UTF-8") }.toByteArray()
                 conn.setFixedLengthStreamingMode(bytes.size)
                 conn.outputStream.use { it.write(bytes) }
             }
@@ -135,8 +136,24 @@ internal object OvAuth {
             }
         }
     }
+    // Shown only after an explicit tap inside the secure login window, never by MCP.
+    suspend fun backupForOwner(ctx: Context): Pair<String,String> = withContext(Dispatchers.IO) {
+        gate.withLock {
+            val data = checkNotNull(OvVault(ctx).read())
+            data.getString("client_id") to data.getString("client_secret")
+        }
+    }
+
     suspend fun logout(ctx: Context) = withContext(Dispatchers.IO) {
-        gate.withLock { clear(); OvVault(ctx).delete() }
+        gate.withLock {
+            val scope = account.value.scope
+            clear()
+            OvVault(ctx).delete()
+            if (scope.isNotBlank()) {
+                File(ctx.cacheDir,"openverse-search/$scope").deleteRecursively()
+                File(ctx.cacheDir,"openverse/$scope").deleteRecursively()
+            }
+        }
     }
 
     suspend fun session(ctx: Context, checkEmail: Boolean = false, rejected: String? = null): OvAccount = withContext(Dispatchers.IO) {
