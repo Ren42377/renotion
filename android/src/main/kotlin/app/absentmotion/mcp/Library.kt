@@ -14,6 +14,7 @@ import kotlinx.coroutines.*
 
 internal suspend fun Commands.libraryImport(kind: String, uri: Uri, file: File, options: JSONObject): JSONObject {
     return when (kind) {
+        "qr" -> disk { qrLinks(file) }
         "model" -> {
             val state = editor()
             val (notice, count) = importModel(app,state,listOf(uri))

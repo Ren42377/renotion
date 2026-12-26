@@ -75,6 +75,8 @@ internal fun Commands.advancedActions() {
     rigActions()
     soundAndAiActions()
     trackingActions()
+    mediaToolActions()
+    assetActions()
     action("project.inspect","Read current project, groups, layer IDs, dependencies, timing") { editor().project.inspect() }
     action("scene.inspect","Read active composition recursively") { editor().scene.inspect() }
     action("batch.execute","operations [{action,args}] up to 500, one undo. layer.add (batch kinds), layer.update/reorder, style.update, property.set, vector.update, effect.add/remove") { a ->
@@ -191,6 +193,38 @@ internal fun Commands.advancedActions() {
         }
     }
     action("easing.list","Built-in easing curves") { EasingCatalog.families.map { f -> f.map { it.easing.toString() } } }
+    action("keyframes.record","id, property path in property.list, samples [{frame,value}], optional tolerance and overwrite. Expression units.") { a ->
+        val doc = editor().scene
+        change(a) { layer ->
+            val track = layer.trackFor(a)
+            val ref = checkNotNull(track.ref)
+            require(track.kind !in listOf("path","string"))
+            val samples = a.getJSONArray("samples")
+            require(samples.length() in 1..5000)
+            val frames = List(samples.length()) { index ->
+                val sample = samples.getJSONObject(index)
+                val frame = sample.int("frame",doc.firstShownFrame(layer.startTime)..doc.lastShownFrame(layer.endTime))
+                val here = layer.at(doc.frameTime(frame),doc.fps)
+                RecordedSample(frame,here.t,track.encode(sample.get("value")),here.snap.start,here.snap.endInclusive)
+            }
+            require(frames.zipWithNext().all { it.first.frame < it.second.frame })
+            val keys = mergeRecording(track.keys,frames,a.optBoolean("overwrite",false),a.optDouble("tolerance",-1.0).toFloat())
+            layer.withElement(ref,(track.raw ?: XmlNode(ref.name)).withKeyframes(keys))
+        }
+    }
+    action("style.media","id, mediaIndex for image/video from media.list, mode fill/fit/stretch, or none=true") { a ->
+        val media = editor().scene.media
+        change(a) { l ->
+            require(l.kind in setOf("shape","text"))
+            if (a.optBoolean("none")) return@change l.withFill("none")
+            val m = media[a.int("mediaIndex",media.indices)]
+            val video = m.type.startsWith("video/")
+            require(video || m.type.startsWith("image/"))
+            val mode = MediaFillMode.entries.single { it.xml == a.optString("mode","fill") }
+            l.copy(node=l.node.with("fillImage",m.uri.takeUnless { video }).with("fillVideo",m.uri.takeIf { video })
+                .with("mediaFillMode",mode.xml)).withFill("media")
+        }
+    }
     action("keyframes.loop","id, property, optional effectIndex, mode Repeat/PingPong/off, pauseMs, optional bake=true and repeats") { a ->
         change(a) { l ->
             val ref = a.property(l)

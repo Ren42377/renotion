@@ -33,7 +33,7 @@ const tools = [
     colors:{type:'array',items:string,minItems:1}, patch:{type:'object',additionalProperties:true}
   }, ['shape','x','y']),
   tool('ren_import', 'Transfer a file from one configured asset folder. Media is inserted at the playhead. SRT becomes a group of editable text layers. Project imports require Home.', {
-    path: string, kind: { type: 'string', enum: ['media','project','font','brush','srt','model','palette','preset','backup'] }, options: { type: 'object', description: 'SRT: layerId, offsetMs, style. Backup restore: restore=true. Palette: name.', additionalProperties: true }
+    path: string, kind: { type: 'string', enum: ['media','project','font','brush','srt','model','palette','preset','backup','qr'] }, options: { type: 'object', description: 'SRT: layerId, offsetMs, style. Backup restore: restore=true. Palette: name.', additionalProperties: true }
   }, ['path'])
 ]
 
@@ -156,7 +156,7 @@ async function rpc(action, args = {}, signal) {
 }
 
 async function transfer({ path: filename, kind = 'media', options }, signal) {
-  if (!['media','project','font','brush','srt','model','palette','preset','backup'].includes(kind)) throw Error('Manual installation required')
+  if (!['media','project','font','brush','srt','model','palette','preset','backup','qr'].includes(kind)) throw Error('Manual installation required')
   const file = await realpath(filename)
   const allowed = await Promise.all(roots.map(r => realpath(r).catch(() => null)))
   const inside = (p, root) => root && p.startsWith(root + path.sep)

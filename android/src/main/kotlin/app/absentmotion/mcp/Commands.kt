@@ -87,6 +87,9 @@ internal class Commands(val app: Workspace) {
         }
     }
 
+    internal suspend fun invokeRegistered(name: String,a: JSONObject): Any? =
+        handlers.getValue(name)(a)
+
     fun clear() {
         jobs.clear()
         exports.clear()

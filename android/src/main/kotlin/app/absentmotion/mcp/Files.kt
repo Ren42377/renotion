@@ -31,7 +31,7 @@ internal class Uploads(private val app: Workspace) {
         val name = a.getString("name")
         val size = a.getLong("size")
         val kind = a.getString("kind")
-        require(kind in setOf("project", "media", "font", "brush", "srt", "model", "palette", "backup", "preset"))
+        require(kind in setOf("project", "media", "font", "brush", "srt", "model", "palette", "backup", "preset", "qr"))
         if (kind == "srt") require(size in 1..8388608L && name.endsWith(".srt", true))
         require(name.length in 1..240 && name == File(name).name && !name.startsWith(".") && name.none { it.isISOControl() })
         val id = UUID.randomUUID().toString()
@@ -94,12 +94,15 @@ internal class Uploads(private val app: Workspace) {
                     check(result.isNotEmpty()) { "Project import failed" }
                     json("projects" to result.map { json("id" to it.id, "title" to it.title, "warnings" to it.sections.size, "bundledEffects" to it.bundledEffects.size) })
                 }
-                "font" -> json("font" to FontLibrary(app).import(uri).xml)
+                "font" -> FontLibrary(app).importAll(uri).let { result ->
+                    require(result.fonts.isNotEmpty()) { "No valid fonts" }
+                    json("font" to result.fonts.first().xml,"fonts" to result.fonts.map { it.xml },"failed" to result.failures.size)
+                }
                 "brush" -> {
                     val result = BrushLibrary(app).import(uri)
                     json("brushes" to result.brushes.map { it.id }, "failed" to result.failures.map { it.first })
                 }
-                "model","palette","backup","preset" -> commands.libraryImport(item.kind, uri, file, a.optJSONObject("options") ?: JSONObject())
+                "model","palette","backup","preset","qr" -> commands.libraryImport(item.kind, uri, file, a.optJSONObject("options") ?: JSONObject())
                 else -> error("Invalid file kind")
             }
         } finally {

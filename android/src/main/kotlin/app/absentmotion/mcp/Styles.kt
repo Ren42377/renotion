@@ -30,6 +30,7 @@ internal fun Layer.styled(a: JSONObject): Layer {
     a.optJSONObject("stroke")?.let { v ->
         result = result.withStrokeEnabled(v.optBoolean("enabled", true))
         if (v.has("color")) set("path-stroke/color", formatColor(v.color("color")))
+        if (v.has("endSize")) result = result.withStrokeAttr("end-size",formatNumber(v.number("endSize",0.01f..100f)))
         for (key in listOf("cap","join","start","end")) if (v.has(key)) {
             val choice = v.getString(key)
             require(choice.matches(Regex("[a-zA-Z0-9_-]{1,36}")))
@@ -73,7 +74,7 @@ internal fun Commands.styleActions() {
         val l = editor().target(a, false)
         json("blend" to l.blend, "blendModes" to blendModeIds, "fillType" to l.fillType,
             "borders" to l.borders.map { json("index" to it.index, "size" to it.size, "direction" to it.direction, "color" to formatColor(it.color)) },
-            "stroke" to l.stroke.let { json("enabled" to it.enabled, "width" to it.width, "color" to formatColor(it.color)) },
+            "stroke" to l.stroke.let { json("enabled" to it.enabled, "width" to it.width, "cap" to it.cap, "join" to it.join, "start" to it.start, "end" to it.end, "endSize" to it.endSize, "color" to formatColor(it.color)) },
             "shadow" to l.shadow.let { json("enabled" to it.enabled, "opacity" to it.opacity, "size" to it.size, "color" to formatColor(it.color), "offset" to listOf(it.x, it.y)) },
             "gradient" to l.gradient.let { json("type" to it.type, "startColor" to formatColor(it.startColor), "endColor" to formatColor(it.endColor), "start" to listOf(it.x0, it.y0), "end" to listOf(it.x1, it.y1)) })
     }
