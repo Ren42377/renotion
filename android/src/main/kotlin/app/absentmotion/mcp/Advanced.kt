@@ -71,6 +71,10 @@ internal fun Scene.batch(a: JSONObject, at: Int, effects: EffectCatalog): Scene 
 
 internal fun Commands.advancedActions() {
     libraryActions()
+    artActions()
+    rigActions()
+    soundAndAiActions()
+    trackingActions()
     action("project.inspect","Read current project, groups, layer IDs, dependencies, timing") { editor().project.inspect() }
     action("scene.inspect","Read active composition recursively") { editor().scene.inspect() }
     action("batch.execute","operations [{action,args}] up to 500, one undo. layer.add (batch kinds), layer.update/reorder, style.update, property.set, vector.update, effect.add/remove") { a ->

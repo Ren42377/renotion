@@ -204,7 +204,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
             cutoutSetup = layer
             return
         }
-        if (action == AiAction.Background && cutoutSetup != null && BestCutout.offered) CutoutChoice.of(context).choose(cutoutQuality)
+        if (!state.isolated && action == AiAction.Background && cutoutSetup != null && BestCutout.offered) CutoutChoice.of(context).choose(cutoutQuality)
         val quality = if (BestCutout.offered && cutoutSetup != null) cutoutQuality else if (BestCutout.kept) CutoutChoice.of(context).quality(true) else CutoutQuality.Standard
         unlock.spend()
         cutoutSetup = null
@@ -331,6 +331,7 @@ class AiTools(private val context: Context, private val state: EditorState, priv
                                     standard = {
                                         smallOrStandard(
                                             install = {
+                                                if (state.isolated && !AiModel.CutoutSmall.installed(context)) error("Use bundled cutout")
                                                 if (!AiModel.CutoutSmall.installed(context)) report(0f, AppText.get(R.string.ai_downloading_model))
                                                 BestCutout.installSmall(context) { fraction -> progress = fraction.coerceIn(0f, 1f) }
                                             },

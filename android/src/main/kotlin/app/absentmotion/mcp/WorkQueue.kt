@@ -20,7 +20,7 @@ internal class Task(val action: String, val owner: EditorState?, val input: Scen
         "progress" to progress, "note" to note, "result" to result, "error" to error, "retryable" to (retry != null))
     fun checkInput(app: Workspace): EditorState {
         val s = checkNotNull(owner)
-        check(app.ai === s && s.scene === input && !s.gestureOpen) { "Source changed. Refresh and repeat." }
+        check(app.ai === s && s.scene.node === input?.node && !s.gestureOpen) { "Source changed. Refresh and repeat." }
         return s
     }
 }
@@ -50,7 +50,7 @@ internal class WorkQueue(private val app: Workspace) {
             } catch (e: Exception) {
                 task.phase = "failed"
                 task.error = (e.message ?: e.javaClass.simpleName).take(400)
-                if (retryable && app.ai === task.owner && app.ai?.scene === task.input) task.retry = block
+                if (retryable && app.ai === task.owner && app.ai?.scene?.node === task.input?.node) task.retry = block
             } finally { app.schedule() }
         }
         task.worker!!.start()
@@ -64,7 +64,7 @@ internal class WorkQueue(private val app: Workspace) {
             when (op) {
                 "cancel" -> task.worker?.cancel()
                 "retry" -> {
-                    check(task.owner === app.ai && task.input === app.ai?.scene)
+                    check(task.owner === app.ai && task.input?.node === app.ai?.scene?.node)
                     return@action launch(task.action,true,checkNotNull(task.retry) { "Job not retryable" }).report()
                 }
             }

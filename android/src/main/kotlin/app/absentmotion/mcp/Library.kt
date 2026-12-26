@@ -105,7 +105,7 @@ internal fun Commands.libraryActions() {
         val s = editor()
         val scene = s.scene
         val repaired = disk { MediaRelink.relink(app,scene) }
-        check(scene === s.scene)
+        check(scene.node === s.scene.node)
         s.edit { repaired }
     }
     fun palette(p: ColourPalette) = json("id" to p.id, "name" to p.name, "locked" to p.locked, "builtIn" to p.builtIn,

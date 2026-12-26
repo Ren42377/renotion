@@ -120,7 +120,7 @@ internal class Commands(val app: Workspace) {
         val s = app.editor
         return json(
             "version" to BuildConfig.VERSION_NAME, "screen" to app.mcpScreen,
-            "foreground" to visible, "homeReady" to app.canControlHome,
+            "foreground" to app.visible, "homeReady" to app.canControlHome,
             "home" to null, "export" to exports.status(),
             "projectId" to s?.projectId, "revision" to revision, "catalogRevision" to catalogRevision,
             "scene" to s?.let {

@@ -35,6 +35,11 @@ internal suspend fun EditorState.importSubtitles(text: String, options: JSONObje
         layers to invalid
     }
     check(scene.node === host.node) { "Project changed" }
+    return addCueGroup(result,skipped)
+}
+
+internal fun EditorState.addCueGroup(result: List<Layer>, skipped: Int = 0): JSONObject {
+    require(result.isNotEmpty())
     val id = Layer.newId()
     val end = result.maxOf { it.endTime }
     val attrs = mapOf("id" to id.toString(), "label" to "Subtitle", "startTime" to "0", "endTime" to end.toString())
@@ -51,6 +56,53 @@ internal fun Commands.subtitleActions() {
         json("startMs" to group.startTime, "cues" to group.nested!!.layers.map {
             json("cueId" to it.id.toString(), "text" to it.content, "startMs" to it.startTime, "endMs" to it.endTime)
         })
+    }
+    action("subtitle.create","SRT string in data, optional layerId, offsetMs and style") { a -> editor().importSubtitles(a.getString("data"),a) }
+    for (op in listOf("delete","split","merge","add","batch")) action("subtitle.$op",
+        "id group; cueId; split atMs and optional first/second text; merge nextId; add text,startMs,endMs; batch edits [{cueId,patch}]") { a ->
+        val s = editor()
+        val group = group(s,a)
+        require(!group.locked && !group.timingLocked)
+        var next = checkNotNull(group.nested)
+        fun cue(id: Long) = checkNotNull(next.layer(id)).also { require(!it.locked && !it.timingLocked) }
+        when (op) {
+            "batch" -> {
+                val list = a.getJSONArray("edits")
+                require(list.length() in 1..5000)
+                for (i in 0 until list.length()) {
+                    val row = list.getJSONObject(i)
+                    val l = cue(row.id("cueId"))
+                    next = next.update(l.id) { it.patch(row.getJSONObject("patch")) }
+                }
+            }
+            "add" -> {
+                val base = next.layers.first()
+                val from = a.int("startMs",0..86399999)
+                val to = a.int("endMs",from+1..86400000)
+                next = next.add(base.copy(node=base.node.with("id",Layer.newId().toString())).withTimes(from,to).withContent(a.getString("text")))
+            }
+            else -> {
+                val l = cue(a.id("cueId"))
+                when (op) {
+                    "delete" -> { require(next.layers.size > 1) { "Delete the last cue by deleting the group" }; next = next.remove(l.id) }
+                    "merge" -> {
+                        val other = cue(a.id("nextId"))
+                        require(l.id != other.id && l.startTime <= other.startTime)
+                        next = next.remove(other.id).update(l.id) { it.withTimes(it.startTime,maxOf(it.endTime,other.endTime)).withContent(l.content+" "+other.content) }
+                    }
+                    else -> {
+                        val at = a.int("atMs",l.startTime+1 until l.endTime)
+                        val split = l.content.lastIndexOf(' ',l.content.length/2).takeIf { it > 0 } ?: (l.content.length/2)
+                        val right = l.copy(node=l.node.with("id",Layer.newId().toString())).withTimes(at,l.endTime).withContent(a.optString("second",l.content.drop(split).trim()))
+                        next = next.update(l.id) { it.withTimes(l.startTime,at).withContent(a.optString("first",l.content.take(split).trim())) }.add(right)
+                    }
+                }
+            }
+        }
+        val end = next.layers.maxOf { it.endTime }
+        s.edit { doc -> doc.update(group.id) { it.copy(node=it.node.withChild("scene",next.node.with("totalTime",end.toString()))
+            .with("endTime",(group.startTime+end).toString())) } }
+        json("cueIds" to next.layers.map { it.id.toString() })
     }
     action("subtitle.offset", "id, offsetMs delta. Move entire subtitle group.") { a ->
         val s = editor()
