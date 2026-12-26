@@ -50,6 +50,16 @@ jobs:
         if: env.VARIANT == 'debug'
         run: node --test tools/ren-motion-mcp.test.mjs tools/install-mcp.test.mjs
 
+      - name: Build EffectCraft helpers and test the isolated expression runtime
+        run: |
+          rustup target add aarch64-linux-android
+          if [[ "$VARIANT" == debug ]]; then
+            export JAVA_HOME="$JAVA_HOME_21_X64"
+            cmake -S shared/cpp/expression -B android/build/expr-host -DCMAKE_BUILD_TYPE=Release
+            cmake --build android/build/expr-host --parallel 2
+            "$JAVA_HOME/bin/java" -Djava.library.path=android/build/expr-host tools/ExpressionNative.java
+          fi
+
       - name: Check ProRes 4444 detail, timestamps and alpha
         if: env.VARIANT == 'debug'
         run: |
