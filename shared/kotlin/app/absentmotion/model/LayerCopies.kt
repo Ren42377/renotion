@@ -92,6 +92,12 @@ internal fun XmlNode.withUniqueLayerIds(taken: Set<Long> = emptySet()): XmlNode 
 
 internal fun XmlNode.withSiblingRefs(map: (Long) -> Long?): XmlNode {
     var result = this
+    if (child("expression") != null) result = copy(children = children.map { child ->
+        if (child.name != "expression") child else child.copy(children = child.children.map { ref ->
+            val id = ref["layer"]?.toLongOrNull()?.let(map)
+            if (ref.name == "ref" && id != null) ref.with("layer",id.toString()) else ref
+        })
+    })
     for (name in listOf("noiseId", "pathLayer")) this[name]?.toLongOrNull()?.let(map)?.let { result = result.with(name, it.toString()) }
     for (slot in MotionSlot.entries) MotionRecord.parse(this[slot.attr])?.takeIf { it.transition }?.let { record ->
         map(record.partner)?.let { result = result.with(slot.attr, record.copy(partner = it).toString()) }

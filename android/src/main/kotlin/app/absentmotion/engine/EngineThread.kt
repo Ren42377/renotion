@@ -49,6 +49,8 @@ import app.absentmotion.media.Mesh
 import app.absentmotion.model.modelUris
 import app.absentmotion.fonts.FontLibrary
 import app.absentmotion.fonts.prepareText
+import app.absentmotion.model.resolvedAt
+import app.absentmotion.model.hasExpressions
 import app.absentmotion.model.fontNames
 import app.absentmotion.model.font
 import app.absentmotion.model.Scene
@@ -319,7 +321,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 Handler(android.os.Looper.getMainLooper()).post(::refreshMedia)
             }
             scene?.let { document ->
-                val prepared = fonts?.prepareText(document, textTime) ?: document.node
+                val frame = document.resolvedAt(textTime)
+                val prepared = fonts?.prepareText(frame, textTime) ?: frame.node
                 next.setScene(prepared, gpuCache)
                 installed = prepared
                 if (physicsTextActive) next.applyTextPhysics(physicsText, document, textTime)
@@ -735,7 +738,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
 
     private fun setEngineScene(document: Scene, timeMs: Int = view?.timeMs ?: 0, keepHeld: Boolean = false) {
         val native = engine()
-        val prepared = fonts?.prepareText(document, timeMs) ?: document.node
+        val frame = document.resolvedAt(timeMs)
+        val prepared = fonts?.prepareText(frame, timeMs) ?: frame.node
         val sceneChanged = prepared !== installed
         if (sceneChanged) {
             native.setScene(prepared, gpuCache, keepHeld)
@@ -743,14 +747,14 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         } else if (!keepHeld) native.forgetHeld()
         rememberScene(document, timeMs)
         if (physicsTextActive && (sceneChanged || physicsTime != timeMs)) {
-            native.applyTextPhysics(physicsText, document, timeMs)
+            native.applyTextPhysics(physicsText, frame, timeMs)
             physicsTime = timeMs
         }
     }
 
     private fun rememberScene(document: Scene?, timeMs: Int) {
         if (scene?.node !== document?.node) {
-            animatedText = document?.node?.let(::animatesTextSpacing) == true
+            animatedText = document?.node?.let { it.hasExpressions || animatesTextSpacing(it) } == true
             physicsTextActive = document?.node?.let { app.absentmotion.editor.hasTextPhysics(it) } == true
             physicsTime = Int.MIN_VALUE
         }
@@ -871,6 +875,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     suspend fun propertyNumbers(layerId: Long, effect: Int, name: String, timeMs: Int): FloatArray? = captureLock.withLock {
         withContext(dispatcher) {
             applyPending()
+            prepareTextTime(timeMs)
             engine().propertyNumbers(layerId, effect, name, timeMs.toDouble())
         }
     }

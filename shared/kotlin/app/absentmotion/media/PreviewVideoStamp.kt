@@ -3,6 +3,7 @@ package app.absentmotion.media
 import app.absentmotion.model.LayerTrack
 import app.absentmotion.model.Scene
 import app.absentmotion.model.layerTracks
+import app.absentmotion.model.resolvedAt
 
 internal data class PreviewVideoStamp(val scene: Scene, val timeMs: Int, val playing: Boolean, val uri: String? = null) {
     fun matches(scene: Scene, timeMs: Int, playing: Boolean): Boolean =
@@ -17,7 +18,7 @@ internal data class VideoSample(val track: LayerTrack, val timeMs: Double) {
 private const val WARM_MS = 1000
 
 internal fun Scene.videoSamples(timeMs: Int, playing: Boolean, warm: Boolean): List<VideoSample> {
-    val tracks = layerTracks().filter { track -> track.layer.mediaFill?.let { it.video && !isMissing(it.uri) } == true }
+    val tracks = resolvedAt(timeMs).layerTracks().filter { track -> track.layer.mediaFill?.let { it.video && !isMissing(it.uri) } == true }
     fun at(ms: Int, among: List<LayerTrack>) = among.mapNotNull { track -> track.timeAt(ms.toDouble(), true)?.let { VideoSample(track, it.ms) } }
     val now = at(timeMs, tracks)
     if (!warm) return now

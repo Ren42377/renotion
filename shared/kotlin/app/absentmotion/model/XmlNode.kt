@@ -19,6 +19,7 @@ data class XmlNode(
     internal class SceneCache {
         @Volatile var layers: List<Layer>? = null
         @Volatile var ids: Map<Long, XmlNode>? = null
+        @Volatile var expressionProgram: ExpressionProgram? = null
         @Volatile var tracks: List<LayerTrack>? = null
         @Volatile var media: List<MediaDeclaration>? = null
     }
@@ -58,6 +59,7 @@ data class XmlNode(
             name == "embedScene" -> EDIT_FLAG_GROUPS
             name == "shape" && this["outlineShape"] != null -> EDIT_FLAG_OUTLINE
             name == "facepath" -> EDIT_FLAG_FACE
+            name == "expression" && this["enabled"] != "false" -> EDIT_FLAG_EXPRESSION
             name == "stabpath" -> EDIT_FLAG_STAB
             else -> 0
         }
@@ -242,3 +244,4 @@ internal const val EDIT_FLAG_GROUPS = 1
 internal const val EDIT_FLAG_OUTLINE = 2
 internal const val EDIT_FLAG_FACE = 4
 internal const val EDIT_FLAG_STAB = 8
+internal const val EDIT_FLAG_EXPRESSION = 16

@@ -148,6 +148,37 @@ class McpTest {
         }
     }
 
+    @Test fun expressionFrameKeepsKeysAndResolvesLinkedLayersAfterReload() {
+        fun script(path: String, code: String) = XmlNode("expression",mapOf("source" to code,"property" to path))
+        val x = "transform.position"
+        val key = XmlNode("location").withKeyframes(listOf(Keyframe(0f,"10,0,0"),Keyframe(1f,"110,0,0")))
+        val moving = layer.withLabel("Leader").withElement(PropRef.Location,key)
+            .withExpression(x,script(x,"value + [time*20,5,0]"))
+        val other = layer.withId(42).withExpression(x,script(x,"thisComp.layer('Leader').position + [2,3,0]"))
+            .withExpression("transform.scale",script("transform.scale","[50,125]"))
+        val source = Scene(XmlNode("scene",mapOf("totalTime" to "2000"),listOf(moving.node,other.node)))
+        val restored = Scene(XmlNode.parse(source.node.toXml()))
+        val result = restored.expressionFrame(1000)
+        assertEquals(result.results.toString(),3,result.results.count { !it.has("error") })
+        assertArrayEquals(floatArrayOf(82f,8f,0f),result.document.layer(42)!!.location,0.01f)
+        assertArrayEquals(floatArrayOf(0.5f,1.25f),result.document.layer(42)!!.scale,0.01f)
+        assertEquals(2,restored.layer(layer.id)!!.keyframes(PropRef.Location).size)
+        assertTrue(restored.layer(42)!!.keyframes(PropRef.Location).isEmpty())
+        val disabled = restored.update(42) { it.withExpression(x,it.expression(x)!!.with("enabled","false")) }
+        assertArrayEquals(floatArrayOf(0f,0f,0f),disabled.resolvedAt(1000).layer(42)!!.location,0f)
+    }
+
+    @Test fun expressionsHandleCyclesAndKeepOriginalValues() {
+        val a = layer.withId(1).withLabel("A").withRotation(30f)
+        val b = layer.withId(2).withLabel("B")
+        fun linked(l: Layer, target: String) = l.withExpression("transform.rotation", XmlNode("expression",
+            mapOf("property" to "transform.rotation","source" to "thisComp.layer('$target').rotation + 10")))
+        val scene = Scene(XmlNode("scene",children=listOf(linked(a,"B").node,linked(b,"A").node)))
+        val frame = scene.expressionFrame(200)
+        assertEquals(2,frame.results.count { it.has("error") })
+        assertEquals(30f,frame.document.layer(1)!!.rotation,0f)
+    }
+
     @Test fun openverseKeepsBearerAndLocalCredentialsPrivate() {
         assertTrue(ovApi(java.net.URL("https://api.openverse.org/v1/images/")))
         for (url in listOf("http://api.openverse.org/v1/images/", "https://api.openverse.org.example.com/v1/",

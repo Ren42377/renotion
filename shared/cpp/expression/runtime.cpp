@@ -20,7 +20,7 @@ struct Frame {
     int samples = 0;
 };
 
-int interrupted(JSRuntime*, void* data) {
+int interrupted(JSContext*, void* data) {
     return Clock::now() > static_cast<Frame*>(data)->deadline;
 }
 
