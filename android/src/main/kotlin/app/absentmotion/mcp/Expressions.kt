@@ -52,7 +52,7 @@ private fun ExpressionFrame.resultFor(l: Layer, path: String): JSONObject =
     results.firstOrNull { it.optString("property") == path && it.optString("layerId") == l.id.toString() }
         ?: json("property" to path, "layerId" to l.id.toString(), "error" to "Missing or disabled expression")
 
-private fun Scene.bake(l: Layer, t: ExpressionTrack, start: Int, end: Int, step: Int): Scene {
+private suspend fun Scene.bake(engine: app.absentmotion.engine.EngineThread, l: Layer, t: ExpressionTrack, start: Int, end: Int, step: Int): Scene {
     val ref = requireNotNull(t.ref) { "Property has no keyframe track" }
     require(t.kind !in setOf("path","string") && t.expression?.get("enabled") != "false" && t.expression != null)
     require(start in l.startTime..l.endTime && end in start..l.endTime && l.endTime > l.startTime)
@@ -60,7 +60,7 @@ private fun Scene.bake(l: Layer, t: ExpressionTrack, start: Int, end: Int, step:
     if (times.last() != end) times += end
     require(times.size <= 1800) { "Too many samples. Increase stepMs." }
     val keys = t.keys.filter { l.timeOf(it.t) !in start..end } + times.map { ms ->
-        val row = expressionFrame(ms).resultFor(l,t.path)
+        val row = engine.evaluateExpressions(this,ms).resultFor(l,t.path)
         check(!row.has("error")) { row.optString("error") }
         Keyframe((ms - l.startTime).toFloat() / (l.endTime - l.startTime),t.encode(row.get("value")))
     }
@@ -74,7 +74,7 @@ internal fun Commands.expressionActions() {
         val layer = if (a.has("layerId") || a.has("id")) editor(false).scene.owner(a) else null
         json("version" to 1,"engine" to "QuickJS / EffectCraft","units" to "seconds, degrees, scale & opacity in percent, RGBA 0..1",
             "layerIndex" to "1-based, front first. Use layerById(string) for durable references.",
-            "limitations" to listOf("sampleImage uses solid fill in local bounds","toComp uses orthographic projection","shape.path changes the first contour"),
+            "limitations" to listOf("sampleImage reads the original layer in local coordinates, up to 8 samples per frame and 128x128 pixels per region","toComp uses orthographic projection","shape.path changes the first contour"),
             "tracks" to layer?.expressionTracks()?.map { json("property" to it.path,"type" to it.kind,
                 "base" to it.read(layer.startTime/1000.0),"canBake" to (it.ref != null && it.kind !in setOf("path","string"))) })
     }
@@ -99,7 +99,7 @@ internal fun Commands.expressionActions() {
             require(edits.map { it.owner() to it.path() }.distinct().size == edits.size) { "Duplicate property in batch" }
             val (next,rows) = withContext(Dispatchers.Default) {
                 val next = edits.fold(original) { scene,edit -> scene.attachExpression(edit) }
-                val frame = next.expressionFrame(time)
+                val frame = s.engine.evaluateExpressions(next,time)
                 next to edits.map { frame.resultFor(next.owner(it),it.path()) }
             }
             val problem = rows.firstOrNull { it.has("error") }
@@ -130,7 +130,7 @@ internal fun Commands.expressionActions() {
             withContext(Dispatchers.Default) {
                 times.map { ms ->
                     ensureActive()
-                    val results = scene.expressionFrame(ms).results.filter {
+                    val results = s.engine.evaluateExpressions(scene,ms).results.filter {
                         (!a.has("layerId") || a.owner().toString() == it.optString("layerId")) &&
                         (!a.has("property") || a.path() == it.optString("property")) &&
                         (op != "errors" || it.has("error"))
@@ -147,7 +147,7 @@ internal fun Commands.expressionActions() {
         val step = a.optInt("stepMs",maxOf(1,1000/scene.fps))
         require(step > 0)
         val next = withContext(Dispatchers.Default) {
-            scene.bake(l,l.track(a.path()),a.optInt("startMs",l.startTime),a.optInt("endMs",l.endTime),step)
+            scene.bake(s.engine,l,l.track(a.path()),a.optInt("startMs",l.startTime),a.optInt("endMs",l.endTime),step)
         }
         check(editor() === s && s.scene.node === scene.node) { "Scene changed. Refresh status." }
         s.edit { next }

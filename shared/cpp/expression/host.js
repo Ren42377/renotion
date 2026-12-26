@@ -7,6 +7,7 @@ function controller(name) { return thisLayer.effect(name)(1).value; }
 function pin(layer, name, effectIndex) { return layer.effect(effectIndex || 1)(name).value; }
 function sampleImage(point, radius, post, t) { return thisLayer.sampleImage(point, radius, post, t); }
 (function (comps, clocks) {
+  Math.random = function() { return random(); };
   const stack = [], memo = new Map(), deps = new Map(), out = [];
   const layers = comps.map(c => new Map(c.layers.map(l => [l.id, l])));
   const group = (p, name, count, index) => [p, true, name, name, count, index || 1];
@@ -138,8 +139,7 @@ function sampleImage(point, radius, post, t) { return thisLayer.sampleImage(poin
       case __MARKERS: return (l?l.markers:sc.markers).map(m=>[m[0],0,m[1],'','','',false,'',[],false]);
       case __DOC: return {text:read(c,l,l.props.get(a),b,d),fontSize:l.size};
       case __SAMPLE: {
-        const color = read(c,l,l.props.get('fill.color'),at);
-        return Math.abs(a)>l.w/2 || Math.abs(b)>l.h/2 ? [0,0,0,0] : color;
+        return __read(l.tracks[0].index,at,a,b,d,e,h);
       }
       case __PROJ: return [8,false];
       case __SOURCE: return l.nested === undefined ? null : ['comp',l.nested];

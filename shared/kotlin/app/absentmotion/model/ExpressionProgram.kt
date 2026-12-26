@@ -4,6 +4,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.IdentityHashMap
 
+internal typealias ExpressionSampler = (Scene,Layer,Int,Double,Double,Double,Double,Boolean) -> List<Double>
+
 internal object ExpressionNative {
     init { System.loadLibrary("amexpr") }
     external fun rewrite(script: ByteArray): ByteArray?
@@ -15,6 +17,9 @@ internal data class ExpressionFrame(val document: Scene, val results: List<JSONO
 // One immutable binding table per scene revision. A rendered copy never enters undo or project XML.
 internal class ExpressionProgram(private val source: Scene) {
     private val tracks = mutableListOf<ExpressionTrack>()
+    private val owners = IdentityHashMap<XmlNode,Scene>()
+    private var sampler: ExpressionSampler? = null
+    private var readsPixels = false
     private val clocks = mutableListOf<Pair<Layer?,Int>>()
     private val compositions = JSONArray()
     private val input: ByteArray
@@ -58,6 +63,7 @@ internal class ExpressionProgram(private val source: Scene) {
             .put("w",scene.width).put("h",scene.height).put("bg",JSONArray(rgba(scene.bgColor)))
             .put("duration",scene.totalTime / 1000.0).put("markers",markers(scene.node)).put("layers",layers))
         for (layer in scene.layers.asReversed()) {
+            owners[layer.node] = scene
             val tx = layer.expressionTracks()
             val size = layer.prop("size")
             val info = JSONObject().put("id",layer.id.toString()).put("name",layer.label)
@@ -82,6 +88,14 @@ internal class ExpressionProgram(private val source: Scene) {
         return encoded.substring(1,encoded.length - 1).toByteArray()
     }
 
+    @Suppress("unused")
+    fun pixels(index: Int, seconds: Double, x: Double, y: Double, rx: Double, ry: Double, post: Boolean): ByteArray {
+        readsPixels = true
+        val layer = tracks[index].layer
+        val color = checkNotNull(sampler)(checkNotNull(owners[layer.node]),layer,(seconds*1000).toInt(),x,y,rx,ry,post)
+        return JSONArray(color).toString().toByteArray()
+    }
+
     private fun times(ms: Int): ByteArray {
         val values = DoubleArray(clocks.size)
         values[0] = ms.toDouble()
@@ -92,9 +106,10 @@ internal class ExpressionProgram(private val source: Scene) {
         return JSONArray(values.map { it / 1000.0 }).toString().toByteArray()
     }
 
-    @Synchronized fun frame(ms: Int): ExpressionFrame {
+    @Synchronized fun frame(ms: Int, pixels: ExpressionSampler? = null): ExpressionFrame {
         last?.takeIf { it.first == ms }?.let { return it.second }
-        val bytes = ExpressionNative.render(this,input,times(ms))
+        sampler = pixels
+        val bytes = try { ExpressionNative.render(this,input,times(ms)) } finally { sampler = null }
         val output = if (bytes == null) JSONArray() else JSONArray(bytes.decodeToString())
         val rows = (0 until output.length()).map { output.getJSONObject(it) }.associateBy { it.getInt("index") }
         val changes = IdentityHashMap<XmlNode,Layer>()
@@ -125,20 +140,20 @@ internal class ExpressionProgram(private val source: Scene) {
             }
             return if (changed) scene.copy(children=next) else scene
         }
-        return ExpressionFrame(Scene(resolve(source.node)),diagnostics).also { last = ms to it }
+        return ExpressionFrame(Scene(resolve(source.node)),diagnostics).also { if (!readsPixels) last = ms to it }
     }
 }
 
-internal fun Scene.expressionFrame(ms: Int): ExpressionFrame {
+internal fun Scene.expressionFrame(ms: Int, pixels: ExpressionSampler? = null): ExpressionFrame {
     if (!node.hasExpressions) return ExpressionFrame(this,emptyList())
     val cache = node.sceneCache()
     val program = cache.expressionProgram ?: synchronized(cache) {
         cache.expressionProgram ?: ExpressionProgram(this).also { cache.expressionProgram = it }
     }
-    return program.frame(ms)
+    return program.frame(ms,pixels)
 }
 
-internal fun Scene.resolvedAt(ms: Int): Scene {
+internal fun Scene.resolvedAt(ms: Int, pixels: ExpressionSampler? = null): Scene {
     if (!node.hasExpressions) return this
-    return try { expressionFrame(ms).document } catch (_: Exception) { this }
+    return try { expressionFrame(ms,pixels).document } catch (_: Exception) { this }
 }

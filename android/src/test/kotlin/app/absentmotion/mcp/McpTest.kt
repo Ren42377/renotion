@@ -198,6 +198,21 @@ class McpTest {
         assertEquals("abc",scripted.layer(10)!!.content)
     }
 
+    @Test fun expressionsFollowEffectsAndSurviveNestedComposition() {
+        val field = XmlNode("property",mapOf("name" to "amount","value" to "10"))
+        val effect = XmlNode("effect",mapOf("id" to "test"),listOf(field))
+        val l = layer.addEffect(effect).addEffect(effect.with("id","other"))
+        val s = Scene(XmlNode("scene",mapOf("totalTime" to "2000"),listOf(l.node)))
+            .attachExpression(json("id" to l.id.toString(),"property" to "effect.0.amount","expression" to "value+time"))
+        val moved = s.layer(l.id)!!.moveEffect(0,1)
+        assertEquals("value+time",moved.expression("effect.1.amount")!!["source"])
+        assertEquals(2,moved.duplicateEffect(1).expressions.size)
+        val group = XmlNode("embedScene",mapOf("id" to "123","startTime" to "500","endTime" to "2500"),listOf(s.node))
+        val parent = Scene(XmlNode("scene",children=listOf(group)))
+        val frame = parent.expressionFrame(1000)
+        assertEquals(frame.results.toString(),10.5,frame.results.single().getDouble("value"),0.05)
+    }
+
     @Test fun expressionsHandleCyclesAndKeepOriginalValues() {
         val a = layer.withId(1).withLabel("A").withRotation(30f)
         val b = layer.withId(2).withLabel("B")

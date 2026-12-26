@@ -17,7 +17,7 @@ struct Frame {
     jobject reader;
     jmethodID read;
     Clock::time_point deadline;
-    int samples = 0;
+    int samples = 0, images = 0;
 };
 
 int interrupted(JSContext*, void* data) {
@@ -60,11 +60,25 @@ JSValue readValue(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
     auto f = static_cast<Frame*>(JS_GetContextOpaque(ctx));
     int32_t index;
     double t;
-    if (argc != 2 || JS_ToInt32(ctx,&index,argv[0]) < 0 || JS_ToFloat64(ctx,&t,argv[1]) < 0 ||
+    if ((argc != 2 && argc != 7) || JS_ToInt32(ctx,&index,argv[0]) < 0 || JS_ToFloat64(ctx,&t,argv[1]) < 0 ||
         !std::isfinite(t) || ++f->samples > 8192 || interrupted(nullptr,f))
         return JS_ThrowRangeError(ctx,"Invalid sample or frame budget exhausted");
     auto env = f->env;
-    auto arr = static_cast<jbyteArray>(env->CallObjectMethod(f->reader,f->read,index,t));
+    jbyteArray arr = nullptr;
+    if (argc == 7) {
+        if (++f->images > 8) return JS_ThrowRangeError(ctx,"Image sample limit");
+        double area[4];
+        for (int i=0; i<4; ++i)
+            if (JS_ToFloat64(ctx,area+i,argv[i+2]) < 0 || !std::isfinite(area[i]) || std::abs(area[i]) > 1000000)
+                return JS_ThrowRangeError(ctx,"Invalid image sample");
+        auto cls = env->GetObjectClass(f->reader);
+        auto sample = env->GetMethodID(cls,"pixels","(IDDDDDZ)[B");
+        env->DeleteLocalRef(cls);
+        if (sample) arr = static_cast<jbyteArray>(env->CallObjectMethod(f->reader,sample,index,t,
+            area[0],area[1],area[2],area[3],JS_ToBool(ctx,argv[6])));
+    } else {
+        arr = static_cast<jbyteArray>(env->CallObjectMethod(f->reader,f->read,index,t));
+    }
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
         return JS_ThrowRangeError(ctx,"Cannot sample this track");

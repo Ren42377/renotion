@@ -9,6 +9,11 @@ public class ExpressionNative {
     static byte[] bytes(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     public byte[] read(int index, double t) { return bytes("[10,20,0]"); }
 
+    public byte[] pixels(int index,double t,double x,double y,double rx,double ry,boolean post) {
+        return bytes(index == 1 && t == 0.5 && x == 3 && y == 7 && rx == 1 && ry == 2 && post
+            ? "[0.25,0.5,1,1]" : "null");
+    }
+
     private String frame(String code) {
         var js = new String(rewrite(bytes(code)), StandardCharsets.UTF_8)
             .replace("\\", "\\\\").replace("\"", "\\\"").replace("\n","\\n");
@@ -28,6 +33,7 @@ public class ExpressionNative {
         require(vector.contains("[15,18,0]"),"vector arithmetic " + vector);
         String noise = vm.frame("wiggle(3,25)");
         require(noise.contains("value") && noise.equals(vm.frame("wiggle(3,25)")),"noise " + noise);
+        require(vm.frame("sampleImage([3,7],[1,2]).slice(0,3)").contains("[0.25,0.5,1]"),"pixel sampling");
         require(vm.frame("valueAtTime(0.1)").contains("[10,20,0]"),"key sampling");
         require(!vm.frame("while(true) {}").contains("\"value\":"),"timeout");
         require(vm.frame("value").contains("[10,20,0]"),"recovery");

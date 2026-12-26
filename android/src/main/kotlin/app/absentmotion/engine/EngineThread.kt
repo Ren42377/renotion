@@ -49,6 +49,9 @@ import app.absentmotion.media.Mesh
 import app.absentmotion.model.modelUris
 import app.absentmotion.fonts.FontLibrary
 import app.absentmotion.fonts.prepareText
+import app.absentmotion.model.ExpressionSampler
+import app.absentmotion.model.ExpressionFrame
+import app.absentmotion.model.expressionFrame
 import app.absentmotion.model.resolvedAt
 import app.absentmotion.model.hasExpressions
 import app.absentmotion.model.fontNames
@@ -321,7 +324,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 Handler(android.os.Looper.getMainLooper()).post(::refreshMedia)
             }
             scene?.let { document ->
-                val frame = document.resolvedAt(textTime)
+                val frame = document.resolvedAt(textTime,sampleImage)
                 val prepared = fonts?.prepareText(frame, textTime) ?: frame.node
                 next.setScene(prepared, gpuCache)
                 installed = prepared
@@ -736,9 +739,53 @@ class EngineThread(private val background: Int, context: Context? = null, privat
     private var installed: app.absentmotion.model.XmlNode? = null
     private var renderedScene: app.absentmotion.model.XmlNode? = null
 
+    // Only run on the renderer thread. Isolate the sampled pre-expression layer
+    // in local coordinates and restore the installed scene before the next draw.
+    private val sampleImage: ExpressionSampler = { source, layer, ms, x, y, rx, ry, post ->
+        val w = kotlin.math.ceil(kotlin.math.abs(rx)*2).toInt().coerceIn(1,8192)
+        val h = kotlin.math.ceil(kotlin.math.abs(ry)*2).toInt().coerceIn(1,8192)
+        val stripped = layer.node.copy(children = layer.node.children.filterNot {
+            it.name == "transform" || it.name == "expression" || (!post && it.name == "effect")
+        }).with("parent",null).with("hidden",null).with("blending",null)
+        val local = app.absentmotion.model.Layer(stripped).withTransform("location",(w/2.0-x).toFloat(),(h/2.0-y).toFloat(),0f)
+        val isolated = Scene(source.node.copy(children = source.node.children.filter { it.name == "media" } + local.node)
+            .with("width","$w").with("height","$h").with("bgcolor","#00000000"))
+        val native = engine()
+        val saved = installed
+        try {
+            native.setCameraView(false)
+            native.setScene(fonts?.prepareText(isolated,ms) ?: isolated.node,gpuCache,true)
+            val rgba = checkNotNull(native.still(ms.toDouble(),minOf(w,128),minOf(h,128)))
+            val channels = LongArray(4)
+            for (i in rgba.indices) channels[i%4] += (rgba[i].toInt() and 255).toLong()
+            channels.map { it / (255.0 * (rgba.size/4)) }
+        } finally {
+            native.setCameraView(view?.camera ?: true)
+            installed = null
+            if (saved != null) {
+                native.setScene(saved,gpuCache,true)
+                installed = saved
+            }
+        }
+    }
+
+    internal suspend fun evaluateExpressions(document: Scene, timeMs: Int): ExpressionFrame {
+        if (!document.usesPixelSamples()) return withContext(Dispatchers.Default) { document.expressionFrame(timeMs) }
+        awaitMedia()
+        return captureLock.withLock {
+            withContext(dispatcher) { document.expressionFrame(timeMs,sampleImage) }
+        }
+    }
+
+    private fun Scene.usesPixelSamples(): Boolean {
+        fun scan(n: app.absentmotion.model.XmlNode): Boolean = n.hasExpressions &&
+            ((n.name == "expression" && n["source"].orEmpty().contains("sampleImage")) || n.children.any(::scan))
+        return scan(node)
+    }
+
     private fun setEngineScene(document: Scene, timeMs: Int = view?.timeMs ?: 0, keepHeld: Boolean = false) {
         val native = engine()
-        val frame = document.resolvedAt(timeMs)
+        val frame = document.resolvedAt(timeMs,sampleImage)
         val prepared = fonts?.prepareText(frame, timeMs) ?: frame.node
         val sceneChanged = prepared !== installed
         if (sceneChanged) {
