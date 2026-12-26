@@ -70,7 +70,7 @@ internal data class OvAsset(val source: JSONObject, val audio: Boolean) {
 }
 
 internal object Openverse {
-    private const val API = "https://api.openverse.org/v1/"
+    private const val API = OV_API
     val images = listOf("Semua", "Foto", "Ilustrasi", "Seni", "SVG", "PNG", "Vector", "Elements",
         "Background", "Texture", "Pattern", "Overlay", "Sticker", "Icon", "Ornament", "Frame", "Abstract", "Landscape", "Paper", "Grunge")
     val sounds = listOf("SFX", "Ambience", "Musik")
@@ -128,8 +128,11 @@ internal object Openverse {
         return endpoint(audio) + "?" + parameters.joinToString("&")
     }
 
-    private suspend fun fetch(link: String, max: Long, out: OutputStream, progress: (Float) -> Unit = {}) {
+    private suspend fun fetch(ctx: Context, link: String, max: Long, out: OutputStream, progress: (Float) -> Unit = {}) {
+        val scope = OvAuth.requireSession(ctx).scope
         var url = URL(link)
+        var authenticate = ovApi(url)
+        var retried = false
         repeat(5) {
             currentCoroutineContext().ensureActive()
             require(url.protocol == "https" && url.userInfo == null && url.port in listOf(-1,443) &&
@@ -140,7 +143,18 @@ internal object Openverse {
                 conn.connectTimeout = 10000
                 conn.readTimeout = 15000
                 conn.setRequestProperty("User-Agent","AbsentMotion-Ren/1.0 (+https://github.com/Ren42377/absentmotion-ren)")
-                when (val code = conn.responseCode) {
+                authenticate = authenticate && ovApi(url)
+                val token = if (authenticate) OvAuth.bearer(ctx,scope) else null
+                if (token != null) conn.setRequestProperty("Authorization","Bearer $token")
+                val status = conn.responseCode
+                if (authenticate) OvAuth.headers(conn,scope)
+                when (val code = status) {
+                    401 -> {
+                        if (token == null || retried) error(if (authenticate) OV_LOGIN else "Aset memerlukan izin")
+                        retried = true
+                        OvAuth.bearer(ctx,scope,token)
+                        return@repeat
+                    }
                     in 301..303,307,308 -> {
                         url = URL(url, checkNotNull(conn.getHeaderField("Location")))
                         return@repeat
@@ -156,7 +170,7 @@ internal object Openverse {
                         throw OvLimit(System.currentTimeMillis() + wait, if (url.host == "api.openverse.org") "Openverse" else url.host)
                     }
                     200 -> Unit
-                    else -> error("Sumber tidak tersedia (HTTP $code)")
+                    else -> throw java.io.IOException("Sumber tidak tersedia (HTTP $code)")
                 }
                 val size = conn.contentLengthLong
                 require(size <= max) { "File terlalu besar" }
@@ -173,6 +187,7 @@ internal object Openverse {
                         if (size > 0) progress(count.toFloat() / size)
                     }
                 }
+                check(OvAuth.account.value.scope == scope) { OV_LOGIN }
                 check(count > 0 && (size <= 0 || count == size)) { "Unduhan tidak lengkap" }
                 return
             } finally { conn.disconnect() }
@@ -180,21 +195,23 @@ internal object Openverse {
         error("Terlalu banyak pengalihan")
     }
 
-    private suspend fun api(url: String): JSONObject {
-        metadata.get(url)?.let { if (System.currentTimeMillis() - it.first < 180000) return JSONObject(it.second) }
+    private suspend fun api(ctx: Context, url: String): JSONObject {
+        val cacheKey = OvAuth.requireSession(ctx).scope + url
+        metadata.get(cacheKey)?.let { if (System.currentTimeMillis() - it.first < 180000) return JSONObject(it.second) }
         val output = ByteArrayOutputStream()
-        fetch(url, 2048L * 1024, output)
+        fetch(ctx,url, 2048L * 1024, output)
         val body = output.toString("UTF-8")
         val data = JSONObject(body)
-        metadata.put(url, System.currentTimeMillis() to body)
+        metadata.put(cacheKey, System.currentTimeMillis() to body)
         return data
     }
 
-    suspend fun sources(audio: Boolean) = withContext(Dispatchers.IO) {
+    suspend fun sources(ctx: Context, audio: Boolean) = withContext(Dispatchers.IO) {
+        OvAuth.requireSession(ctx)
         requests.withLock {
             providers[audio]?.let { return@withLock it }
             val out = ByteArrayOutputStream()
-            fetch(endpoint(audio) + "stats/", 512000, out)
+            fetch(ctx,endpoint(audio) + "stats/", 512000, out)
             val entries = org.json.JSONArray(out.toString("UTF-8"))
             List(entries.length()) { entries.getJSONObject(it).optString("source_name") }
                 .filter { it.isNotBlank() }.sorted().also { providers[audio] = it }
@@ -210,7 +227,8 @@ internal object Openverse {
 
     suspend fun search(context: Context, audio: Boolean, options: JSONObject, cacheOnly: Boolean = false) = withContext(Dispatchers.IO) {
         val url = query(audio, options)
-        val cache = OvSearchCache(File(context.cacheDir, "openverse-search"))
+        val scope = OvAuth.requireSession(context).scope
+        val cache = OvSearchCache(File(context.cacheDir, "openverse-search/$scope"))
         var note: String? = null
         val response = requests.withLock {
             val now = System.currentTimeMillis()
@@ -222,7 +240,7 @@ internal object Openverse {
             if (cacheOnly && until <= now) return@withContext null
             try {
                 if (until > now) throw OvLimit(until, "Openverse")
-                api(url).also { cache.save(url, it) }
+                api(context,url).also { cache.save(url, it) }
             } catch (e: java.io.IOException) {
                 if (e is OvLimit && until <= now) cache.pause(e.until)
                 note = "Hasil tersimpan · " + (e.message ?: "Koneksi gagal")
@@ -243,18 +261,18 @@ internal object Openverse {
         return OvResults(items, page < minOf(12, response.optInt("page_count", 1)), note)
     }
 
-    suspend fun details(audio: Boolean, id: String) = withContext(Dispatchers.IO) {
+    suspend fun details(ctx: Context, audio: Boolean, id: String) = withContext(Dispatchers.IO) {
         val key = UUID.fromString(id)
-        OvAsset(api(endpoint(audio) + "$key/"), audio).also { require(it.id == id && valid(it)) }
+        OvAsset(api(ctx,endpoint(audio) + "$key/"), audio).also { require(it.id == id && valid(it)) }
     }
 
     // Openverse metadata alone does not establish rights in a recording.
-    private suspend fun verifyMusic(asset: OvAsset) {
+    private suspend fun verifyMusic(ctx: Context, asset: OvAsset) {
         val page = Uri.parse(asset.page)
         require(page.host == "commons.wikimedia.org" && page.path?.startsWith("/wiki/File:") == true &&
             Uri.parse(asset.field("url")).host == "upload.wikimedia.org") { "Rekaman belum terverifikasi" }
         val file = page.path!!.removePrefix("/wiki/")
-        val result = api("https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Cextmetadata&titles=" + Uri.encode(file))
+        val result = api(ctx,"https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Cextmetadata&titles=" + Uri.encode(file))
         val info = result.getJSONObject("query").getJSONArray("pages").getJSONObject(0).getJSONArray("imageinfo").getJSONObject(0)
         val fields = info.getJSONObject("extmetadata")
         val description = android.text.Html.fromHtml(fields.optJSONObject("Permission")?.optString("value").orEmpty(),
@@ -269,10 +287,11 @@ internal object Openverse {
     suspend fun file(ctx: Context, asset: OvAsset, thumb: Boolean = false, progress: (Float) -> Unit = {}): File = withContext(Dispatchers.IO) {
         check(valid(asset))
         require(!thumb || !asset.audio)
-        if (asset.music) verifyMusic(asset)
+        val scope = OvAuth.requireSession(ctx).scope
+        if (asset.music) verifyMusic(ctx,asset)
         val link = if (thumb) asset.field("thumbnail").replaceFirst(Regex("^http://"), "https://") else asset.field("url")
         require(link.isNotEmpty())
-        val dir = File(ctx.cacheDir, "openverse").apply { mkdirs() }
+        val dir = File(ctx.cacheDir, "openverse/$scope").apply { mkdirs() }
         val ext = if (thumb) "thumb" else asset.type.takeIf { it.matches(Regex("[a-z0-9]{2,6}")) } ?: "bin"
         val dest = File(dir, asset.id + "." + ext)
         downloads[(dest.name.hashCode() and Int.MAX_VALUE) % downloads.size].withLock {
@@ -280,7 +299,7 @@ internal object Openverse {
                 val tmp = File.createTempFile("ov-", ".part", dir)
                 try {
                     val max = if (thumb) 3L else if (asset.audio) 100L else if (ext == "svg") 16L else 40L
-                    tmp.outputStream().use { fetch(link, max * 1024 * 1024, it, progress) }
+                    tmp.outputStream().use { fetch(ctx,link, max * 1024 * 1024, it, progress) }
                     if (ext == "svg") {
                         val svg = tmp.readText()
                         val checked = checkedSvg(svg)
@@ -316,7 +335,13 @@ internal object Openverse {
                     if (asset.field("thumbnail").isBlank()) throw e
                 }
             }
-            val path = file(context, asset, (side <= 256 && asset.field("thumbnail").isNotBlank()) || asset.type == "svg").path
+            val thumb = (side <= 256 && asset.field("thumbnail").isNotBlank()) || asset.type == "svg"
+            val path = try { file(context,asset,thumb).path }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (e is OvLimit || asset.type == "svg" || asset.field("thumbnail").isBlank()) throw e
+                file(context,asset,!thumb).path
+            }
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, opts)
             while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > side * 2)
@@ -339,12 +364,13 @@ internal fun Scene.ovCredits(): List<String> {
 
 internal suspend fun EditorState.insertOpenverse(context: Context, item: OvAsset, mode: String, valid: () -> Boolean,
     progress: (Float) -> Unit = {}): JSONObject {
+    val session = OvAuth.requireSession(context).scope
     val at = frame
     val host = scene
     val group = groupPath
     val file = Openverse.file(context, item, progress = progress)
     val source = Uri.fromFile(file)
-    fun checkTarget() = check(valid() && groupPath == group && !gestureOpen && typing == null) { "Editor berubah. Coba lagi." }
+    fun checkTarget() = check(session == OvAuth.account.value.scope && valid() && groupPath == group && !gestureOpen && typing == null) { "Editor berubah. Coba lagi." }
     checkTarget()
     val warnings = mutableListOf<String>()
     val background = mode == "background"
@@ -411,16 +437,20 @@ internal fun Commands.openverseActions() {
         require(type in setOf("image","audio"))
         return type == "audio"
     }
+    action("openverse.authStatus", "Verified Openverse session state only. Sign in on the device.") {
+        OvAuth.session(app).publicInfo()
+    }
+    action("openverse.quota", "Last observed Openverse request allowance") { OvAuth.requireSession(app).publicInfo() }
     action("openverse.categories", "Optional mediaType image or audio") { if (it.audio()) Openverse.sounds else Openverse.images }
-    action("openverse.sources", "Optional mediaType image or audio") { Openverse.sources(it.audio()) }
+    action("openverse.sources", "Optional mediaType image or audio") { Openverse.sources(app,it.audio()) }
     action("openverse.search", "mediaType image/audio, query, category, source, creator, format, size, ratio, license, length and page") {
         val (items, more, note) = checkNotNull(Openverse.search(app,it.audio(), it))
         json("results" to items.map { item -> item.summary() }, "more" to more, "note" to note)
     }
-    action("openverse.details", "mediaType, id from search") { Openverse.details(it.audio(), it.getString("id")).summary() }
+    action("openverse.details", "mediaType, id from search") { Openverse.details(app,it.audio(), it.getString("id")).summary() }
     action("openverse.credits", "Attribution for current project") { editor(false).project.ovCredits() }
     action("openverse.preview", "Preview image by id. Sound playback requires a user tap.") {
-        val item = Openverse.details(false,it.getString("id"))
+        val item = Openverse.details(app,false,it.getString("id"))
         val bitmap = Openverse.preview(app,item,600)
         val out = ByteArrayOutputStream()
         disk { bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
@@ -428,7 +458,7 @@ internal fun Commands.openverseActions() {
     }
     for (mode in listOf("add","background","saveElement")) action("openverse.$mode", "mediaType, id. Only add requested assets.") {
         val s = editor()
-        val item = Openverse.details(it.audio(),it.getString("id"))
+        val item = Openverse.details(app,it.audio(),it.getString("id"))
         check(s === editor())
         s.insertOpenverse(app,item,if (mode == "saveElement") "element" else mode,{ app.editor === s }).also {
             if (mode == "saveElement") app.projectsChanged++

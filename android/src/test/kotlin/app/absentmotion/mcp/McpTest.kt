@@ -148,6 +148,19 @@ class McpTest {
         }
     }
 
+    @Test fun openverseKeepsBearerAndLocalCredentialsPrivate() {
+        assertTrue(ovApi(java.net.URL("https://api.openverse.org/v1/images/")))
+        for (url in listOf("http://api.openverse.org/v1/images/", "https://api.openverse.org.example.com/v1/",
+                "https://api.openverse.org:8080/v1/", "https://api.openverse.org@evil.example/v1/",
+                "https://cdn.freesound.org/previews/x","https://api.openverse.org/admin/")) {
+            assertFalse(url,ovApi(java.net.URL(url)))
+        }
+        val status = OvAccount("ready","private-local-scope","standard", 19,"10000/day").publicInfo()
+        assertTrue(status.getBoolean("verified"))
+        assertFalse(status.toString().contains("private-local-scope"))
+        assertFalse(OvAccount("unverified").publicInfo().getBoolean("verified"))
+    }
+
     @Test fun openverseHonorsRetryAfterAndReusesOnlyMatchingPagesAcrossSessions() {
         assertEquals(42000L, retryDelayMs("42", ""))
         assertEquals(82199000L, retryDelayMs(null, "Expected available in 82199 seconds."))

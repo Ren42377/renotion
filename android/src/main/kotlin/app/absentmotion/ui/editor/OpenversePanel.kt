@@ -87,7 +87,7 @@ private fun PreviewPicture(asset: OvAsset, large: Boolean, modifier: Modifier) {
         if (image == null) {
             if (failure != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (large) failure.orEmpty() else "Preview tidak tersedia",color = Am.OnDarkDim,fontSize = 12.sp, maxLines = 3)
-                if (large) Choice("Ulangi") { attempt++ }
+                Choice("Ulangi") { attempt++ }
             }
             else CircularProgressIndicator(Modifier.size(20.dp),color = Am.Accent, strokeWidth = 2.dp)
         } else {
@@ -157,7 +157,7 @@ private class AudioSample {
 }
 
 @Composable
-internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Unit) {
+internal fun OpenverseBrowser(state: EditorState, audio: Boolean, account: OvAccount, close: () -> Unit, logout: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sample = remember { AudioSample() }
@@ -189,14 +189,15 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
     val picks = remember(criteria, audio) {
         if (audio && query.isEmpty() && !creator && filters.isEmpty()) openversePicks(category) else emptyList()
     }
-    var list by remember(criteria) { mutableStateOf(picks) }
+    var list by remember { mutableStateOf(picks) }
     var page by remember(criteria) { mutableIntStateOf(1) }
     var more by remember(criteria) { mutableStateOf(false) }
     var loading by remember(criteria) { mutableStateOf(false) }
     var retry by remember(criteria) { mutableIntStateOf(0) }
     var searched by remember(criteria) { mutableStateOf(false) }
+    var sourceError by remember { mutableStateOf<String?>(null) }
     var note by remember(criteria) {
-        mutableStateOf(if (picks.isNotEmpty()) "Pilihan CC0 · Tekan Cari untuk hasil lain" else null)
+        mutableStateOf(if (picks.isNotEmpty()) "Pilihan CC0" else null)
     }
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun search() {
@@ -206,23 +207,23 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
         retry++
     }
     LaunchedEffect(filter) {
-        if (filter && sources.isEmpty()) try { sources = Openverse.sources(audio) }
+        if (filter && sources.isEmpty()) try { sourceError = null; sources = Openverse.sources(context,audio) }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = e.message ?: "Sumber tidak tersedia" }
+        catch (e: Exception) { sourceError = e.message ?: "Sumber tidak tersedia" }
     }
     LaunchedEffect(criteria) {
         sample.release()
         grid.scrollToItem(0)
     }
     LaunchedEffect(criteria,page,retry) {
-        val local = retry == 0 && page == 1
-        if (local && query.isNotBlank()) delay(350)
-        loading = !local
         more = false
         error = null
+        if (retry == 0 && page == 1 && query.isNotBlank()) delay(600)
+        loading = true
         try {
-            val found = Openverse.search(context, audio, JSONObject(criteria).put("page",page), cacheOnly = local)
+            val found = Openverse.search(context, audio, JSONObject(criteria).put("page",page), cacheOnly = false)
                 ?: return@LaunchedEffect
+            ensureActive()
             list = (if (page == 1) found.items else list + found.items).distinctBy { it.id }
             more = found.more
             note = found.note
@@ -361,9 +362,15 @@ internal fun OpenversePanel(state: EditorState, audio: Boolean, close: () -> Uni
                         if (category != "Musik") FilterButton("Sumber", sources,filters["source"].orEmpty()) { choose("source",it) }
                         Choice("Reset") { filters = emptyMap(); creator = false }
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val quota = account.remaining?.let { " · Sisa $it / " + account.limit.orEmpty() }.orEmpty()
+                        Text("Terverifikasi$quota",Modifier.weight(1f),color = Am.OnDarkDim,fontSize = 12.sp)
+                        Choice("Keluar", enabled = job == null) { sample.release(); logout() }
+                    }
+                    if (filter) sourceError?.let { Text(it,color = Am.OnDarkDim,fontSize = 12.sp) }
                     note?.let { Text(it, color = Am.OnDarkDim, fontSize = 12.sp) }
                     if (!loading && list.isEmpty() && error == null) Text(when {
-                        !searched -> "Pilih kategori atau tulis kata kunci, lalu tekan Cari. Kuota pencarian Openverse terbatas."
+                        !searched -> "Menyiapkan hasil…"
                         audio -> "Belum ada audio yang cocok dengan filter dan lisensi ini."
                         else -> "Tidak ada hasil."
                     }, color = Am.OnDarkDim)

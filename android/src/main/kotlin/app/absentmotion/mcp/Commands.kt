@@ -155,6 +155,8 @@ internal class Commands(val app: Workspace) {
         val handler = handlers[action] ?: error("Unknown action. Use ren_actions.")
         if (action == "preview" || action.startsWith("effect.") || action.startsWith("keyframes.") ||
             action == "template.save") app.refreshPlugins()
+        if (action.startsWith("openverse.") && action !in setOf("openverse.authStatus", "openverse.credits"))
+            OvAuth.requireSession(app)
         val result = handler(args)
         if (action == "export.close") app.live = false
         if (action.startsWith("upload.") || action == "preview" || action == "openverse.preview" || action == "screen") return result as JSONObject
