@@ -40,7 +40,7 @@ private fun McpDialog(session: McpSession) {
     ) { if (it) session.activate() else session.denied() }
     val network = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { session.setLan(it) }
+    ) { session.enableLan(it) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var reset by remember { mutableStateOf(false) }
     var copied by remember(session.address) { mutableStateOf(false) }
@@ -57,12 +57,12 @@ private fun McpDialog(session: McpSession) {
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Lokal · HP ini",Modifier.weight(1f),color=Am.Navy)
-                androidx.compose.material3.Switch(session.local,session::setLocal)
+                androidx.compose.material3.Switch(session.local,session::enableLocal)
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Wi-Fi · jaringan yang sama",Modifier.weight(1f),color=Am.Navy)
                 androidx.compose.material3.Switch(session.lan,{ on ->
-                    if (on && !canUseLan(ctx)) network.launch(LAN_PERMISSION) else session.setLan(on)
+                    if (on && !canUseLan(ctx)) network.launch(LAN_PERMISSION) else session.enableLan(on)
                 })
             }
             if (session.lan) {

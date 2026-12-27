@@ -120,14 +120,15 @@ internal class McpSession(activity: MainActivity) {
         prefs.edit().remove("digest").putString("devices",encodeDevices(devices)).apply()
     }
     private fun listenForWake() {
-        wakeReceiver?.let { runCatching { app.unregisterReceiver(it) } }
+        wakeReceiver?.let { runCatching { app.applicationContext.unregisterReceiver(it) } }
         wakeReceiver = null
         if (!enabled || !local || devices.isEmpty()) return
         val filter = IntentFilter()
-        devices.forEach { filter.addAction(wakeAction(it.digest)) }
+        devices.filter { it.localOnly }.forEach { filter.addAction(wakeAction(it.digest)) }
+        if (filter.countActions()==0) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (enabled && intent.action == action && intent.`package` == app.packageName) {
+                if (enabled && intent.action?.let(filter::hasAction) == true && intent.`package` == app.packageName) {
                     lastWake = SystemClock.elapsedRealtime()
                 }
             }
@@ -193,18 +194,18 @@ internal class McpSession(activity: MainActivity) {
     fun refresh() {
         val now = SystemClock.elapsedRealtime()
         if (accepting && now >= pairing.until) reject()
-        if (lan && !canUseLan(app)) setLan(false)
+        if (lan && !canUseLan(app)) enableLan(false)
         editors.filterValues { !it.gate.isLocked && !it.workspace.working && now - it.lastSeen > 15*60_000L }
             .keys.toList().forEach(::drop)
         online = editors.values.filter { it.workspace.working || it.gate.isLocked || now-it.lastSeen < 90000L }
             .groupBy({ it.device },{ it.name })
     }
-    fun setLocal(on: Boolean) {
+    fun enableLocal(on: Boolean) {
         local=on
         if (!on) closeListener(false) else if (enabled) listen(false,null)
         listenForWake()
     }
-    fun setLan(on: Boolean) {
+    fun enableLan(on: Boolean) {
         lan=on && canUseLan(app)
         if (!lan) {
             wifi?.close()
@@ -266,7 +267,7 @@ internal class McpSession(activity: MainActivity) {
                 tls=identity
                 notice="Server aktif"
                 if (local) listen(false,null)
-                if (lan) setLan(true)
+                if (lan) enableLan(true)
             } catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) {
                 if (generation==epoch) { stop(); notice="Koneksi gagal · " + e.javaClass.simpleName }
@@ -317,7 +318,7 @@ internal class McpSession(activity: MainActivity) {
         }
     }
     private fun authenticated(digest: String,remote: Boolean): TrustedDevice {
-        val device = devices.singleOrNull { it.digest==digest && (!remote || !it.localOnly) }
+        val device = devices.singleOrNull { it.digest==digest && (it.localOnly != remote) }
             ?: error("pair_required: Pasangkan perangkat di HP")
         check(device.digest !in paused) { "device_paused: Izinkan kembali di HP" }
         return device
