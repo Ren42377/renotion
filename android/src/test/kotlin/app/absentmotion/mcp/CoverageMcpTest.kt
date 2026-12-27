@@ -86,7 +86,7 @@ class CoverageMcpTest {
     @Test fun keyframeAndPathValuesPersistWithoutUsingScreenState() {
         val path = "M0 0 L10 0 L10 10 Z".contoursChecked()
         val l = base.layers.single().withContours(path).withShapeKeys(listOf(ShapeKey(0f,path),ShapeKey(1f,path)))
-        val edited = l.copy(t=0.5f).pointEdit("updatePoint",json("at" to listOf(3,4),"index" to 0))
+        val edited = l.at(1000,30).pointEdit("updatePoint",json("at" to listOf(3,4),"index" to 0))
         assertEquals(3,edited.shapeKeys.size)
         assertEquals(Pt(3f,4f),edited.shapeKeys[1].contours.first().knots.first().p)
         assertEquals(Pt(0f,0f),edited.shapeKeys.last().contours.first().knots.first().p)

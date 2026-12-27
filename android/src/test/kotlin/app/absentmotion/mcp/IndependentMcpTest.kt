@@ -39,9 +39,11 @@ class IndependentMcpTest {
 
     @Test fun typedValuesKeepAnimatedTracks() {
         val keys = listOf(Keyframe(0f,"0"),Keyframe(1f,"-90"))
-        val l = shape.withElement(PropRef.Rotation,XmlNode("rotation").withKeyframes(keys)).copy(t=0.5f)
+        val l = shape.withElement(PropRef.Rotation,XmlNode("rotation").withKeyframes(keys)).at(1000,30)
         val changed = l.changedValue(json("property" to "transform.rotation","value" to 30))
-        assertTrue(changed.keyframes(PropRef.Rotation).size >= 2)
+        assertEquals(3,changed.keyframes(PropRef.Rotation).size)
+        assertEquals(0f,changed.keyframes(PropRef.Rotation).first().t,0f)
+        assertEquals(0.5f,changed.keyframes(PropRef.Rotation)[1].t,0f)
         assertEquals("-90",changed.keyframes(PropRef.Rotation).last().v)
     }
 
