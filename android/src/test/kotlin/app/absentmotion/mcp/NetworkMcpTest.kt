@@ -2,11 +2,32 @@ package app.absentmotion.mcp
 
 import org.junit.Assert.*
 import org.junit.Test
+import app.absentmotion.model.Scene
+import app.absentmotion.model.XmlNode
 import java.net.InetAddress
 
 class NetworkMcpTest {
     private val first = "1".repeat(64)
     private val second = "2".repeat(64)
+
+    @Test fun delayedClientPublicationCannotUndoALaterIndependentEdit() {
+        fun scene(x: String, color: String) = Scene(XmlNode("scene",children=listOf(
+            XmlNode("shape",mapOf("id" to "42","x" to x,"color" to color)))))
+        val base = scene("1","red")
+        val laptop = scene("2","blue")
+        val phone = scene("3","red")
+        val first = SceneMerge()
+        val second = SceneMerge()
+        first.record(base.node,laptop.node,true)
+        second.record(base.node,phone.node,true)
+        second.record(base.node,laptop.node,false,first)
+        assertEquals(scene("3","blue"),second.merge(base,laptop,phone))
+        first.record(base.node,phone.node,false,second)
+        assertEquals(scene("3","blue"),first.merge(base,phone,laptop))
+        val manual = scene("5","green")
+        second.record(laptop.node,manual.node,false)
+        assertEquals(manual,second.merge(base,manual,phone))
+    }
 
     @Test fun lanRejectsNonWifiPeersAndDifferentSubnets() {
         fun accepted(ip: String, prefix: Int = 24) = samePrivateLink(InetAddress.getByName("192.168.1.33"), prefix, InetAddress.getByName(ip))

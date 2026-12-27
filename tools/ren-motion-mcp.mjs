@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { realpath, open, mkdir, stat, unlink, link, copyFile, lstat } from 'node:fs/promises'
+import { realpath, open, mkdir, unlink, link, copyFile, lstat } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir, hostname } from 'node:os'
 import { credentials, dir, profiles, atomic, readJson, discover, listProfiles, selectProfile, profileName } from './ren-motion-network.mjs'
@@ -23,7 +23,7 @@ function tool(name, description, properties = {}, required = []) {
 const tools = [
   tool('ren_devices','List connection profiles on this computer without revealing credentials.'),
   tool('ren_discover','Find AbsentMotion servers announced on this local network. Addresses are unverified until paired.'),
-  tool('ren_connect','Select a profile for this client. Optional host is a private IPv4 address, optionally with :port. Keep the same profile if IP changed.', { profile:string, host:string, port:{type:'integer',minimum:1,maximum:65535} }),
+  tool('ren_connect','Use a profile for this client and make it the default for new processes. Optional host is a private IPv4 address, optionally with :port. Keep the same profile if IP changed.', { profile:string, host:string, port:{type:'integer',minimum:1,maximum:65535} }),
   tool('ren_disconnect','Close only this client session. Save edits first. Does not revoke other clients.'),
   tool('ren_pair','First connection only. Open Pair device on the phone. Compare the codes, confirm there and check ren_status.',{device:string}),
   tool('ren_repair','Explicit re-pair after certificate change or revocation. Existing credentials remain until confirmation.',{device:string}),
@@ -270,7 +270,7 @@ async function download({fileId,name},signal) {
        /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(base)) throw Error('Provide a safe filename without directories')
     await mkdir(downloads,{recursive:true,mode:0o700})
     const folder=await realpath(downloads)
-    if (folder!==downloads || !(await lstat(folder)).isDirectory()) throw Error('Invalid downloads directory')
+    if (folder!==path.join(await realpath(homedir()),'ren-motion-downloads') || !(await lstat(downloads)).isDirectory()) throw Error('Invalid downloads directory')
     const target=path.join(folder,base)
     if(await lstat(target).catch(e=>{if(e.code!=='ENOENT') throw e})) throw Error('Destination exists. Choose a new name.')
     const partial=path.join(folder,'.'+hash(active,fileId,sha256)+'.part')
@@ -367,7 +367,7 @@ async function call(name, args, signal) {
   if (['ren_connect','ren_disconnect','ren_pair','ren_repair'].includes(name) && flights.size>1)
     throw Error('Wait for other operations to finish before switching connections.')
   if (name==='ren_connect') {
-    const target=await selectProfile(args.profile || args.host ? args : {...args,profile:active},false)
+    const target=await selectProfile(args.profile || args.host ? args : {...args,profile:active})
     if (disconnected || active!==target.profile) session=randomBytes(16).toString('hex')
     active=target.profile
     disconnected=false
@@ -394,6 +394,7 @@ async function call(name, args, signal) {
     value.assetFolders = roots
     value.profile = active
     value.downloadFolder = downloads
+    if (!value.connection?.version && value.protocol===2) value.compatibility='Single-client APK. Update AbsentMotion debug for Wi-Fi, multiple editors and downloads.'
     if (value.protocol !== 2) value.compatibility = 'Legacy APK. Update the MCP debug build for independent collaboration. Do not edit if mode is not independent.'
   }
   if (value.actions) for (const key of Object.keys(value.actions)) if (manual.test(key)) delete value.actions[key]

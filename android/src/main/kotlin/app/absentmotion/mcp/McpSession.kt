@@ -72,7 +72,6 @@ internal class McpSession(activity: MainActivity) {
     private var wakeReceiver: BroadcastReceiver? = null
     private var lastWake: Long? = null
     private var wifi: WifiEndpoint? = null
-    private var link: WifiLink? = null
     private val pairing = PairWindow()
     var devices by mutableStateOf(decodeDevices(prefs.getString("devices",null),prefs.getString("digest",null)))
         private set
@@ -195,7 +194,8 @@ internal class McpSession(activity: MainActivity) {
         val now = SystemClock.elapsedRealtime()
         if (accepting && now >= pairing.until) reject()
         if (lan && !canUseLan(app)) enableLan(false)
-        editors.filterValues { !it.gate.isLocked && !it.workspace.working && now - it.lastSeen > 15*60_000L }
+        editors.filterValues { !it.gate.isLocked && !it.workspace.working && now - it.lastSeen > 15*60_000L &&
+            it.workspace.info().getString("syncStatus") == "synced" }
             .keys.toList().forEach(::drop)
         online = editors.values.filter { it.workspace.working || it.gate.isLocked || now-it.lastSeen < 90000L }
             .groupBy({ it.device },{ it.name })
@@ -214,14 +214,13 @@ internal class McpSession(activity: MainActivity) {
         } else if (enabled && tls != null) {
             val watcher = wifi ?: WifiEndpoint(app) { next ->
                 closeListener(true)
-                link=next
                 if (next!=null && lan && enabled) listen(true,next)
             }.also { wifi=it }
             runCatching { watcher.start() }.onFailure { notice="Wi-Fi tidak tersedia" }
         }
     }
     private fun closeListener(remote: Boolean) {
-        if (remote) { address=null; link=null }
+        if (remote) address=null
         servers.remove(remote)?.let { runCatching { it.close() } }
         sockets.filterValues { it==remote }.keys.forEach { requests[it]?.cancel(); runCatching { it.close() } }
         if (!(if (remote) lan else local))
@@ -361,7 +360,21 @@ internal class McpSession(activity: MainActivity) {
                     return@withContext json("pending" to true)
                 val device=authenticated(digest,remote)
                 if (action=="pair.check") return@withContext json("paired" to true)
-                if (action=="session.close") { drop(key); refresh(); return@withContext json("closed" to true) }
+                if (action=="session.close") {
+                    editors[key]?.let { client ->
+                        check(!client.gate.isLocked && !client.workspace.working) { "Client is busy. Wait for current operation." }
+                        if (client.workspace.ai != null) {
+                            check(client.workspace.info().getString("syncStatus") == "synced") { "Save the project and wait for sync before disconnecting" }
+                            client.gate.withLock {
+                                val saved = client.workspace.sync(close=true)
+                                check(!saved.optBoolean("pending")) { "Sync pending. Check status." }
+                            }
+                        }
+                    }
+                    drop(key)
+                    refresh()
+                    return@withContext json("closed" to true)
+                }
                 val now=System.currentTimeMillis()
                 if (now-device.seen>30000) {
                     devices=devices.map { if (it==device) it.copy(seen=now) else it }

@@ -23,7 +23,6 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   let decision = {pending:true}
   const output = Buffer.from('rendered frame')
   const checksum = createHash('sha256').update(output).digest('hex')
-  let offset = 0
   let interrupt = true
   const server = createServer({
     cert: await readFile(join(home,'cert.pem')), key: await readFile(join(home,'key.pem')), minVersion:'TLSv1.3'
@@ -133,6 +132,21 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   assert.equal((await download()).isError,true)
   assert.equal((await call('ren_download',{fileId:'out',name:'../escape'})).isError,true)
   assert.deepEqual(JSON.parse((await call('ren_actions')).content[0].text).actions, { 'project.create':'title' })
+  // Two independent stdio processes use one device credential and distinct editors.
+  const firstSession=requests.at(-1).session
+  const sibling=spawn(process.execPath,['tools/ren-motion-mcp.mjs',root],{
+    env:{...process.env,HOME:home,USERPROFILE:home},stdio:['pipe','pipe','inherit']
+  })
+  t.after(()=>sibling.kill())
+  const replies=createInterface({input:sibling.stdout})[Symbol.asyncIterator]()
+  sibling.stdin.write(JSON.stringify({jsonrpc:'2.0',id:1,method:'initialize',params:{clientInfo:{name:'Claude Code'}}})+'\n')
+  assert.ok((await replies.next()).value)
+  sibling.stdin.write(JSON.stringify({jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'ren_status'}})+'\n')
+  assert.ok(JSON.parse((await replies.next()).value).result.content.length)
+  assert.equal(requests.at(-1).client,'Claude Code')
+  assert.equal(requests.at(-1).token,requests[0].token)
+  assert.notEqual(requests.at(-1).session,firstSession)
+  sibling.stdin.end()
   const countBeforeManual = requests.length
   for (const kind of ['effect','tool']) {
     assert.equal((await call('ren_import',{path:join(root,'unused'),kind})).isError,true)

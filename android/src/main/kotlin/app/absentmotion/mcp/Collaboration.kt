@@ -34,18 +34,26 @@ internal class Collaboration(initial: MainActivity) : ContextWrapper(initial.app
     fun count(id: String) = peers.count { it.ai?.projectId == id }
     fun current(id: String): Scene? = user?.takeIf { it.projectId == id && !it.gestureOpen && it.typing == null }?.project
         ?: rooms[id]?.scene
+    private var delivering = false
     fun userEdit(id: String,next: Scene) {
+        if (delivering) return
         rooms[id]?.scene = next
         peers.forEach { it.userEdit(id,next) }
     }
     fun attached(state: EditorState) = userEdit(state.projectId,state.project)
-    fun published(by: Workspace,id: String,next: Scene, save: Boolean) {
+    fun published(by: Workspace,id: String,next: Scene, source: SceneMerge, save: Boolean, target: EditorState? = null) {
+        if (target != null) {
+            check(target === user && target.projectId == id)
+            delivering = true
+            try { target.receiveSharedScene(next,::reconcileHistory) }
+            finally { delivering = false }
+        }
         if (save) {
             val room = rooms.getOrPut(id) { Room(ProjectSaver(id,store,Recovery(java.io.File(filesDir,"recovery")),failed={}),next) }
             room.scene = next
             room.saver.commit(next)
         } else rooms[id]?.scene = next
-        peers.forEach { if (it !== by) it.userEdit(id,next) }
+        peers.forEach { if (it !== by) it.userEdit(id,next,source) }
     }
     suspend fun flush(id: String) {
         val writer = rooms[id]?.saver ?: return

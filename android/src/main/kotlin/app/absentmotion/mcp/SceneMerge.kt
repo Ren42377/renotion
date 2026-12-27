@@ -24,7 +24,11 @@ internal fun Scene.sameDocument(other: Scene) = node === other.node ||
     node.with("modifiedTime", null) == other.node.with("modifiedTime", null)
 
 internal class SceneMerge {
+    // Delivery can be delayed by an active gesture or background job. Compare
+    // when each property was actually changed, not when a peer could display it.
     private val lastWriter = hashMapOf<String, Boolean>()
+    private val versions = hashMapOf<String,Long>()
+    private companion object { val sequence = java.util.concurrent.atomic.AtomicLong() }
     private val changed = hashSetOf<String>()
 
     private fun coordinates(attr: String, value: String?): List<String>? {
@@ -34,11 +38,21 @@ internal class SceneMerge {
 
     val conflicts = linkedSetOf<String>()
 
-    fun record(old: XmlNode, next: XmlNode, ai: Boolean, path: String = "scene") {
+    fun record(old: XmlNode, next: XmlNode, ai: Boolean, source: SceneMerge? = null) {
+        if (old != next) recordAt(old,next,ai,"scene",sequence.incrementAndGet(),source)
+    }
+
+    private fun recordAt(old: XmlNode, next: XmlNode, ai: Boolean, path: String, order: Long, source: SceneMerge?) {
         if (old == next) return
         changed.add(path)
-        lastWriter[path] = ai
-        fun mark(key: String) { lastWriter[key] = ai }
+        fun mark(key: String) {
+            val version = source?.versions?.get(key) ?: order
+            if (version >= (versions[key] ?: 0)) {
+                versions[key] = version
+                lastWriter[key] = ai
+            }
+        }
+        mark(path)
         for (attr in old.attrs.keys + next.attrs.keys) {
             if (old[attr] == next[attr] || attr == "modifiedTime") continue
             val key = "$path@$attr"
@@ -57,7 +71,7 @@ internal class SceneMerge {
             val prior = before[key]
             val current = after[key]
             if (prior == null || current == null) mark("$path/$key")
-            else record(prior, current, ai, "$path/$key")
+            else recordAt(prior, current, ai, "$path/$key",order,source)
         }
     }
 

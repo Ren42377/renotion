@@ -99,9 +99,9 @@ internal class Workspace(val hub: Collaboration, val slot: String, val device: S
     private fun baseQueue(id: String) = bases.getOrPut(id) {
         SaveQueue(DiskThread.executor, 450L, { drafts.save("base-$id", it) }, { failure = it.message })
     }
-    fun userEdit(id: String, next: Scene) {
+    fun userEdit(id: String, next: Scene, source: SceneMerge? = null) {
         if (!merging && id == ai?.projectId && next != observed) {
-            observe(next)
+            observe(next,source)
             schedule()
         }
     }
@@ -134,8 +134,7 @@ internal class Workspace(val hub: Collaboration, val slot: String, val device: S
                 merging = true
                 try {
                     if (next != current) {
-                        active?.receiveSharedScene(next, ::reconcileHistory)
-                        hub.published(this@Workspace,independent.projectId,next,active == null)
+                        hub.published(this@Workspace,independent.projectId,next,tracking,active == null, active)
                     }
                     if (next != independent.project) independent.receiveSharedScene(next, ::reconcileHistory)
                     base = next
@@ -153,8 +152,8 @@ internal class Workspace(val hub: Collaboration, val slot: String, val device: S
         check(!hub.inUse(id) && activity?.closingEditor != true) { "Project in use" }
         disk { work() }.also { projectsChanged++ }
     }
-    private fun observe(current: Scene) {
-        observed?.let { tracking.record(it.node, current.node, false) }
+    private fun observe(current: Scene, source: SceneMerge? = null) {
+        observed?.let { tracking.record(it.node, current.node, false, source) }
         observed = current
     }
     suspend fun open(id: String) {
@@ -226,7 +225,7 @@ internal class Workspace(val hub: Collaboration, val slot: String, val device: S
         check(tracking.conflicts.isEmpty()) { "Structural conflict. See workspace.conflicts" }
         if (active != null) {
             merging = true
-            try { if (merged != current) active.receiveSharedScene(merged, ::reconcileHistory) } finally { merging = false }
+            try { if (merged != current) hub.published(this@Workspace,id,merged,tracking,false,active) } finally { merging = false }
             val flush = active.saver.flush()
             disk { flush.get() }
             check(!active.saver.failing) { "Save failed" }
@@ -236,7 +235,7 @@ internal class Workspace(val hub: Collaboration, val slot: String, val device: S
             store.save(id, merged)
         }
         ensureCurrent(state)
-        if (active == null) hub.published(this,id,merged,false)
+        if (active == null) hub.published(this@Workspace,id,merged,tracking,false)
         state.documentChanged = null
         if (merged != state.project) state.receiveSharedScene(merged, ::reconcileHistory)
         state.documentChanged = { old, next ->
