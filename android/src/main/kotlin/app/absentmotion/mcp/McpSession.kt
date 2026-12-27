@@ -288,7 +288,7 @@ internal class McpSession(activity: MainActivity) {
                 withContext(Dispatchers.IO) { listener.bind(InetSocketAddress(host,PORT),12) }
                 if (servers[remote] !== listener || generation!=epoch) return@launch
                 if (network != null) {
-                    address = host.hostAddress + ":" + PORT
+                    address = checkNotNull(host.hostAddress) { "Alamat Wi-Fi tidak tersedia" } + ":" + PORT
                     wifi?.advertise(network,sha(cert).hex())
                 }
                 while (isActive && !listener.isClosed) {
