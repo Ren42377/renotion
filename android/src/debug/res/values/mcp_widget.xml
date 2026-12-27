@@ -15,10 +15,10 @@
     <string name="mw_starting">Starting</string>
     <string name="mw_pair">Pairing</string>
     <string name="mw_pair_info">Confirm pairing inside the app</string>
-    <string name="mw_off_info">Connect Termux to your editor</string>
+    <string name="mw_off_info">Connect an MCP client</string>
     <string name="mw_preparing">Starting the local server</string>
     <string name="mw_ready">Waiting for commands</string>
-    <string name="mw_scene">AI editor · %1$d layers · %2$d fps</string>
+    <string name="mw_scene">%1$d devices · %2$d jobs</string>
     <string name="mw_preview">Rendering preview</string>
     <string name="mw_saving">Saving changes</string>
     <string name="mw_busy">Processing a command</string>

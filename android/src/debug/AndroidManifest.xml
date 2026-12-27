@@ -15,7 +15,7 @@
         <service android:name="app.absentmotion.mcp.McpService" android:exported="false"
             android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-started local editor control session for paired Termux with ongoing edits and notification disconnect" />
+                android:value="User-started independent editor sessions for approved local and Wi-Fi clients with notification disconnect" />
         </service>
     </application>
 </manifest>

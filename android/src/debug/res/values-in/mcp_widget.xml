@@ -15,10 +15,10 @@
     <string name="mw_starting">Memulai</string>
     <string name="mw_pair">Pasangkan</string>
     <string name="mw_pair_info">Cocokkan kode di aplikasi</string>
-    <string name="mw_off_info">Hubungkan Termux ke editor</string>
+    <string name="mw_off_info">Hubungkan klien MCP</string>
     <string name="mw_preparing">Menyiapkan server lokal</string>
     <string name="mw_ready">Menunggu perintah</string>
-    <string name="mw_scene">Editor AI · %1$d layer · %2$d fps</string>
+    <string name="mw_scene">%1$d perangkat · %2$d tugas</string>
     <string name="mw_preview">Merender pratinjau</string>
     <string name="mw_saving">Menyimpan perubahan</string>
     <string name="mw_busy">Memproses perintah</string>

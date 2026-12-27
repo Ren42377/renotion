@@ -13,14 +13,18 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File
 
-internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applicationContext) {
-    var activity: MainActivity? = initial
+internal class Workspace(val hub: Collaboration, val slot: String, val device: String) : ContextWrapper(hub.applicationContext) {
+    init { hub.join(this) }
+    val activity get() = hub.activity
+    var working = false
+    var openingId: String? = null
+        private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     var operation: String? = null
     val visible get() = activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.STARTED) == true
     private val offlineSettings by lazy { AppSettings(applicationContext) }
     val settings get() = activity?.settings ?: offlineSettings
-    val store = initial.store
+    val store = hub.store
     val templates = TemplateStore(applicationContext)
     var projectsChanged: Int
         get() = activity?.projectsChanged ?: 0
@@ -36,9 +40,9 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         renderer().mirrorPlugins(source)
         mirrored = source
     }
-    val ioGate = Mutex()
-    private val drafts = ProjectStore(File(filesDir, "mcp-drafts"))
-    private val recovery = Recovery(File(filesDir, "mcp-recovery"))
+    val ioGate get() = hub.ioGate
+    private val drafts = ProjectStore(File(filesDir, "mcp-drafts/$slot"))
+    private val recovery = Recovery(File(filesDir, "mcp-recovery/$slot"))
     private var base: Scene? = null
     private var observed: Scene? = null
     private var tracking = SceneMerge()
@@ -75,11 +79,11 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
             "editing" to (it.gestureOpen || it.typing != null), "unsavedChanges" to (it === ai && dirty))
     }
     fun info() = json("mode" to "independent", "autoSync" to true, "protocol" to 2, "backgroundActive" to true,
-        "userEditor" to describe(user), "aiEditor" to describe(ai), "sameProject" to (ai != null && user?.projectId == ai?.projectId),
+        "editorsOnProject" to (ai?.let { hub.count(it.projectId) } ?: 0), "userEditor" to describe(user), "aiEditor" to describe(ai), "sameProject" to (ai != null && user?.projectId == ai?.projectId),
         "busyReason" to reason(), "syncStatus" to when {
             waiting?.isActive == true -> "pending"
             tracking.conflicts.isNotEmpty() -> "conflict"
-            failure != null || ai?.saver?.failing == true || (user?.projectId == ai?.projectId && user?.saver?.failing == true) -> "failed"
+            failure != null || hub.failing(ai?.projectId) || ai?.saver?.failing == true || (user?.projectId == ai?.projectId && user?.saver?.failing == true) -> "failed"
             delivery?.isActive == true -> "pending"
             dirty -> "modified"
             else -> "synced"
@@ -96,7 +100,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         SaveQueue(DiskThread.executor, 450L, { drafts.save("base-$id", it) }, { failure = it.message })
     }
     fun userEdit(id: String, next: Scene) {
-        if (!merging && id == ai?.projectId) {
+        if (!merging && id == ai?.projectId && next != observed) {
             observe(next)
             schedule()
         }
@@ -109,13 +113,13 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     }
     fun schedule() {
         val independent = ai ?: return
-        if (user?.projectId != independent.projectId || merging || (base == independent.project && user?.project == base && !resync)) return
+        if (merging || (!resync && !dirty && observed == base)) return
         resync = true
         if (delivery?.isActive == true) return
         delivery = scope.launch {
             yield()
             while (ai === independent && resync && isActive) {
-                val active = user?.takeIf { it.projectId == independent.projectId } ?: break
+                val active = user?.takeIf { it.projectId == independent.projectId }
                 if (commandDepth > 0 || processingInput || holding() || independent.gestureOpen || independent.addingMedia ||
                     waiting?.isActive == true || ioGate.isLocked) {
                     delay(40)
@@ -123,13 +127,16 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
                 }
                 resync = false
                 val original = base ?: break
-                val current = active.project
+                val current = active?.project ?: hub.current(independent.projectId) ?: observed ?: original
                 observe(current)
                 val next = tracking.merge(original, current, independent.project)
                 if (tracking.conflicts.isNotEmpty()) break
                 merging = true
                 try {
-                    if (next != current) active.receiveSharedScene(next, ::reconcileHistory)
+                    if (next != current) {
+                        active?.receiveSharedScene(next, ::reconcileHistory)
+                        hub.published(this@Workspace,independent.projectId,next,active == null)
+                    }
                     if (next != independent.project) independent.receiveSharedScene(next, ::reconcileHistory)
                     base = next
                     observed = next
@@ -143,7 +150,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         }
     }
     suspend fun <T> unusedProject(id: String, work: () -> T): T = ioGate.withLock {
-        check(ai?.projectId != id && user?.projectId != id && activity?.closingEditor != true) { "Project in use" }
+        check(!hub.inUse(id) && activity?.closingEditor != true) { "Project in use" }
         disk { work() }.also { projectsChanged++ }
     }
     private fun observe(current: Scene) {
@@ -153,12 +160,13 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
     suspend fun open(id: String) {
         check(canControlHome)
         busy = true
+        openingId = id
         try {
             val loaded = ioGate.withLock { withContext(DiskThread.dispatcher) {
                 val saved = checkNotNull(store.load(id)) { "Project unavailable" }
                 Triple(saved, drafts.load(id), drafts.load("base-$id"))
             } }
-            val current = user?.takeIf { it.projectId == id && !it.gestureOpen && it.typing == null }?.project ?: loaded.first
+            val current = hub.current(id) ?: loaded.first
             val storedBase = loaded.third
             val restored = loaded.second?.takeIf {
                 storedBase != null && !it.sameDocument(storedBase) && !it.sameDocument(current)
@@ -186,8 +194,11 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
                 }
             }
             failure = null
-            if (restored == null) user?.takeIf { it.projectId == id }?.let { if (holding()) schedule() else attached(it) }
-        } finally { busy = false }
+            if (restored == null) {
+                hub.current(id)?.let { userEdit(id,it) }
+                if (holding()) schedule()
+            }
+        } finally { busy = false; openingId = null }
     }
     suspend fun sync(close: Boolean = false): JSONObject {
         val state = checkNotNull(ai) { "Open a project first" }
@@ -204,11 +215,12 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         check(ai === state)
         val id = state.projectId
         val original = checkNotNull(base)
+        hub.flush(id)
         val saved = withContext(DiskThread.dispatcher) { checkNotNull(store.load(id)) { "Project removed" } }
         while (holding()) delay(50)
         ensureCurrent(state)
         val active = user?.takeIf { it.projectId == id }
-        val current = active?.project ?: saved
+        val current = active?.project ?: hub.current(id) ?: saved
         observe(current)
         val merged = tracking.merge(original, current, state.project)
         check(tracking.conflicts.isEmpty()) { "Structural conflict. See workspace.conflicts" }
@@ -224,6 +236,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
             store.save(id, merged)
         }
         ensureCurrent(state)
+        if (active == null) hub.published(this,id,merged,false)
         state.documentChanged = null
         if (merged != state.project) state.receiveSharedScene(merged, ::reconcileHistory)
         state.documentChanged = { old, next ->
@@ -271,6 +284,7 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         resync = false
         ai?.documentChanged = null
         ai = null
+        hub.prune()
         base = null
         observed = null
         tracking = SceneMerge()
@@ -384,6 +398,8 @@ internal class Workspace(initial: MainActivity) : ContextWrapper(initial.applica
         bases.values.forEach { it.flush() }
         bases.clear()
         release()
+        hub.leave(this)
+        scope.cancel()
     }
     fun checkAvailable(action: String) {
         if (waiting?.isActive == true && action !in setOf("workspace.status","workspace.changes","workspace.conflicts"))

@@ -875,7 +875,7 @@ class MainActivity : ComponentActivity() {
         if (!engineWorks()) return null
         val gate = mcp?.app?.ioGate
         gate?.lock()
-        val scene = try { loadInBackground(id) } finally { gate?.unlock() } ?: return null
+        val scene = try { mcp?.app?.flush(id); loadInBackground(id) } finally { gate?.unlock() } ?: return null
         addedEffects.confirmMissing(scene, id)
         cameFromEditor = true
         return prepareOpenedProject(id, scene, emptyList()).also { editor = it; mcp?.app?.attached(it) }

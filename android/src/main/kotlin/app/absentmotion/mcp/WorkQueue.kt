@@ -5,6 +5,7 @@ import app.absentmotion.model.*
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 internal class Task(val action: String, var owner: EditorState?, var input: Scene?) {
@@ -41,13 +42,29 @@ internal class WorkQueue(private val commands: Commands) {
         while (recent.size >= 6) recent.remove(recent.keys.first())
         val task = Task(action, app.ai, app.ai?.scene)
         recent[task.id] = task
+        app.working = true
         task.worker = app.scope.launch(start = CoroutineStart.LAZY) {
             // Keep async analysis on its starting scene while recording user
             // commits for the same three-way merge used by synchronous edits.
             val exclusive = action != "export.start" && action != "transfer.prepare"
-            if (exclusive) app.processingInput = true
             try {
-                task.result = task.block()
+                task.phase = "queued"
+                task.result = app.hub.heavy.withLock {
+                    task.phase = "running"
+                    if (exclusive) {
+                        if (task.owner != null) task.checkInput(app)
+                        app.processingInput = true
+                    }
+                    task.block()
+                }
+                val result = task.result as? JSONObject
+                if (result != null && (action in setOf("export.start","transfer.prepare","backup.create") ||
+                        action.endsWith(".export") || action.startsWith("tool."))) {
+                    currentCoroutineContext().ensureActive()
+                    val files = result.optJSONArray("uris")?.let { items -> List(items.length()) { items.getString(it) } }
+                        ?: listOfNotNull(result.optString("uri").takeIf { it.isNotBlank() })
+                    if (files.isNotEmpty()) result.put("fileIds",JSONArray(app.hub.outputs.register(app.device,task.id,files)))
+                }
                 task.progress = 1f
                 task.phase = "done"
             } catch (e: CancellationException) {
@@ -68,6 +85,7 @@ internal class WorkQueue(private val commands: Commands) {
                 if (task.retry == null) task.release()
                 if (task.owner == null && task.retry == null) task.worker = null
                 if (recent[task.id] === task) {
+                    app.working = false
                     if (exclusive) app.processingInput = false
                     app.schedule()
                 }

@@ -76,13 +76,7 @@ internal object McpWidgetUpdates {
         if (!session.paired) return WidgetState(session.startedAt, R.string.mw_pair, context.getString(R.string.mw_pair_info), amber)
         val app = session.app
         // Keep project names, pairing codes and command parameters off the home screen.
-        val detail = when (app.operation) {
-            "preview" -> context.getString(R.string.mw_preview)
-            "project.save", "workspace.sync" -> context.getString(R.string.mw_saving)
-            null, "status", "list" -> app.ai?.scene?.let { context.getString(R.string.mw_scene, it.layers.size, it.fps) }
-                    ?: context.getString(R.string.mw_ready)
-            else -> context.getString(R.string.mw_busy)
-        }
+        val detail = context.getString(R.string.mw_scene,session.online.size,app.jobs)
         return WidgetState(session.startedAt, R.string.mw_on, detail, 0xff65ddbb.toInt())
     }
 

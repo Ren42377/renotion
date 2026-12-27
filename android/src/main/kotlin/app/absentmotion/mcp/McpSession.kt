@@ -17,6 +17,8 @@ import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -25,14 +27,12 @@ import javax.net.ssl.*
 
 internal val LocalMcp = staticCompositionLocalOf<McpSession?> { null }
 private const val KEY = "RenMotionLocalControl"
-private const val PORT = 39581
 private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
 private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 // A routing label, not a credential. Never send the client token or stored digest via Intent.
 internal fun wakeAction(digest: String): String =
     "app.absentmotion.mcp.WAKE_" + sha(("ren-motion:wake:v1:" + digest).toByteArray()).hex().take(32)
 
-private data class Candidate(val digest: String, val code: String)
 
 private fun endpoint(): Pair<SSLContext, ByteArray> {
     val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -48,15 +48,63 @@ private fun endpoint(): Pair<SSLContext, ByteArray> {
     return tls to store.getCertificate(KEY).encoded
 }
 
+private class ClientEditor(val workspace: Workspace, val name: String, val device: String, val lan: Boolean) {
+    val commands = Commands(workspace)
+    val gate = Mutex()
+    var lastSeen = SystemClock.elapsedRealtime()
+    fun close() {
+        commands.clear()
+        workspace.shutdown()
+    }
+}
+
 internal class McpSession(activity: MainActivity) {
-    val app = Workspace(activity)
+    val app = Collaboration(activity)
+    private val prefs = app.getSharedPreferences("mcp_pair", Context.MODE_PRIVATE)
+    private val editors = linkedMapOf<String,ClientEditor>()
+    private val servers = mutableMapOf<Boolean,SSLServerSocket>()
+    private val sockets = ConcurrentHashMap<SSLSocket,Boolean>()
+    private val owners = ConcurrentHashMap<SSLSocket,String>()
+    private val requests = ConcurrentHashMap<SSLSocket,Job>()
+    private var tls: Pair<SSLContext,ByteArray>? = null
+    private var generation = 0
+    private var job: Job? = null
+    private var wakeReceiver: BroadcastReceiver? = null
+    private var lastWake: Long? = null
+    private var wifi: WifiEndpoint? = null
+    private var link: WifiLink? = null
+    private val pairing = PairWindow()
+    var devices by mutableStateOf(decodeDevices(prefs.getString("devices",null),prefs.getString("digest",null)))
+        private set
+    var candidate by mutableStateOf<Candidate?>(null)
+        private set
+    var accepting by mutableStateOf(false)
+        private set
+    var paused by mutableStateOf(emptySet<String>())
+        private set
+    var online by mutableStateOf(emptyMap<String,List<String>>())
+        private set
     var showSettings by mutableStateOf(false)
+    var enabled by mutableStateOf(false)
+        private set
+    var local by mutableStateOf(true)
+        private set
+    var lan by mutableStateOf(false)
+        private set
+    var address by mutableStateOf<String?>(null)
+        private set
+    var notice by mutableStateOf("MCP nonaktif")
+        private set
+    var recent by mutableStateOf(emptyList<String>())
+        private set
     var startedAt = 0L
         private set
-    val listening get() = enabled && server?.let { it.isBound && !it.isClosed } == true
+    val paired get() = devices.isNotEmpty()
+    val listening get() = enabled && servers.values.any { it.isBound && !it.isClosed }
+
     fun detach(activity: MainActivity) {
         if (app.activity === activity) {
-            showSettings = false
+            dismiss()
             app.activity = null
         }
     }
@@ -67,32 +115,16 @@ internal class McpSession(activity: MainActivity) {
         runCatching { androidx.core.content.ContextCompat.startForegroundService(app, android.content.Intent(app, McpService::class.java)) }
             .onFailure { notice = "Tidak dapat memulai MCP: " + it.javaClass.simpleName }
     }
-    private val prefs = app.getSharedPreferences("mcp_pair", Context.MODE_PRIVATE)
-    private var client by mutableStateOf(prefs.getString("digest", null))
-    private var pending by mutableStateOf<Candidate?>(null)
-    val code get() = pending?.code
-    val paired get() = client != null
-    var enabled by mutableStateOf(false)
-        private set
-    var notice by mutableStateOf("MCP nonaktif")
-        private set
-    var recent by mutableStateOf(emptyList<String>())
-        private set
-    private var job: Job? = null
-    private val gate = Mutex()
-    private val sockets = java.util.concurrent.ConcurrentHashMap.newKeySet<SSLSocket>()
-    private var server: SSLServerSocket? = null
-    private var generation = 0
-    private var wakeReceiver: BroadcastReceiver? = null
-    private var lastWake: Long? = null
 
-    // Some Android builds suspend the whole UID while a foreground service is still
-    // running. A package-scoped broadcast can let Android schedule the pending socket.
-    // This receiver cannot start the service, pair a client, or run any editor action.
+    private fun persist() {
+        prefs.edit().remove("digest").putString("devices",encodeDevices(devices)).apply()
+    }
     private fun listenForWake() {
-        val digest = client ?: return
-        if (!enabled || wakeReceiver != null) return
-        val action = wakeAction(digest)
+        wakeReceiver?.let { runCatching { app.unregisterReceiver(it) } }
+        wakeReceiver = null
+        if (!enabled || !local || devices.isEmpty()) return
+        val filter = IntentFilter()
+        devices.forEach { filter.addAction(wakeAction(it.digest)) }
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (enabled && intent.action == action && intent.`package` == app.packageName) {
@@ -101,7 +133,7 @@ internal class McpSession(activity: MainActivity) {
             }
         }
         try {
-            ContextCompat.registerReceiver(app.applicationContext, receiver, IntentFilter(action), ContextCompat.RECEIVER_EXPORTED)
+            ContextCompat.registerReceiver(app.applicationContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
             wakeReceiver = receiver
         } catch (_: RuntimeException) {
             // The paired socket can still serve requests on devices without this facility.
@@ -111,125 +143,259 @@ internal class McpSession(activity: MainActivity) {
     fun wakeStatus() = json("registered" to (wakeReceiver != null),
         "lastSignalMsAgo" to lastWake?.let { SystemClock.elapsedRealtime() - it })
 
-    val commands = Commands(app)
+
+    fun beginPair() {
+        if (!listening) { notice="Aktifkan server terlebih dahulu"; return }
+        pairing.start(SystemClock.elapsedRealtime())
+        candidate = null
+        accepting = true
+        notice = "Panggil ren_pair atau ren_repair dalam 2 menit"
+    }
+    fun reject() {
+        pairing.clear()
+        accepting = false
+        candidate = null
+        if (enabled) notice="Server aktif"
+    }
+    fun dismiss() { reject(); showSettings=false }
     fun confirm() {
-        val choice = pending ?: return
-        client = choice.digest
-        prefs.edit().putString("digest", choice.digest).apply()
+        if (!enabled || !showSettings || !app.visible) return
+        val choice = pairing.take(SystemClock.elapsedRealtime())
+        reject()
+        if (choice == null) { notice="Permintaan kedaluwarsa"; return }
+        devices = devices.filterNot { it.digest == choice.digest } + choice
+        persist()
         listenForWake()
-        pending = null
-        notice = "Termux terhubung"
+        notice = "Terpasang · " + choice.label
     }
 
+    private fun drop(key: String) { editors.remove(key)?.close() }
+    fun disconnect(id: String, revoke: Boolean) {
+        paused = paused + id
+        owners.filterValues { it == id }.keys.forEach { requests[it]?.cancel(); runCatching { it.close() } }
+        editors.filterValues { it.device == id }.keys.toList().forEach(::drop)
+        if (revoke) {
+            app.outputs.revoke(id)
+            devices = devices.filterNot { it.digest==id }
+            paused = paused - id
+            persist()
+            listenForWake()
+        }
+        refresh()
+    }
+    fun allow(id: String) { paused = paused - id }
+    fun reset() {
+        reject()
+        devices.toList().forEach { disconnect(it.digest,true) }
+        persist()
+        notice="Semua izin perangkat dicabut"
+    }
+    fun refresh() {
+        val now = SystemClock.elapsedRealtime()
+        if (accepting && now >= pairing.until) reject()
+        if (lan && !canUseLan(app)) setLan(false)
+        editors.filterValues { !it.gate.isLocked && !it.workspace.working && now - it.lastSeen > 15*60_000L }
+            .keys.toList().forEach(::drop)
+        online = editors.values.filter { it.workspace.working || it.gate.isLocked || now-it.lastSeen < 90000L }
+            .groupBy({ it.device },{ it.name })
+    }
+    fun setLocal(on: Boolean) {
+        local=on
+        if (!on) closeListener(false) else if (enabled) listen(false,null)
+        listenForWake()
+    }
+    fun setLan(on: Boolean) {
+        lan=on && canUseLan(app)
+        if (!lan) {
+            wifi?.close()
+            wifi=null
+            if (on) notice="Izinkan jaringan lokal untuk mengaktifkan Wi-Fi"
+        } else if (enabled && tls != null) {
+            val watcher = wifi ?: WifiEndpoint(app) { next ->
+                closeListener(true)
+                link=next
+                if (next!=null && lan && enabled) listen(true,next)
+            }.also { wifi=it }
+            runCatching { watcher.start() }.onFailure { notice="Wi-Fi tidak tersedia" }
+        }
+    }
+    private fun closeListener(remote: Boolean) {
+        if (remote) { address=null; link=null }
+        servers.remove(remote)?.let { runCatching { it.close() } }
+        sockets.filterValues { it==remote }.keys.forEach { requests[it]?.cancel(); runCatching { it.close() } }
+        if (!(if (remote) lan else local))
+            editors.filterValues { it.lan == remote }.keys.toList().forEach(::drop)
+        if (candidate?.device?.localOnly == !remote) reject()
+    }
     fun stop(revoke: Boolean = false, fromService: Boolean = false) {
         generation++
-        enabled = false
-        startedAt = 0L
-        wakeReceiver?.let { runCatching { app.applicationContext.unregisterReceiver(it) } }
-        wakeReceiver = null
-        lastWake = null
-        pending = null
+        enabled=false
+        startedAt=0L
+        local=true
+        lan=false
+        reject()
+        wifi?.close()
+        wifi=null
+        listenForWake()
+        lastWake=null
         job?.cancel()
-        job = null
-        runCatching { server?.close() }
-        server = null
-        sockets.forEach { runCatching { it.close() } }
-        commands.clear()
-        app.shutdown()
-        if (!fromService) app.stopService(android.content.Intent(app, McpService::class.java))
-        if (revoke) {
-            client = null
-            prefs.edit().clear().apply()
-        }
-        notice = "MCP nonaktif"
+        job=null
+        tls=null
+        closeListener(false)
+        closeListener(true)
+        editors.keys.toList().forEach(::drop)
+        app.outputs.clear()
+        online=emptyMap()
+        paused=emptySet()
+        if (!fromService) app.stopService(Intent(app,McpService::class.java))
+        if (revoke) { devices=emptyList(); persist() }
+        notice="MCP nonaktif"
     }
 
     fun start() {
         if (enabled) return
         val epoch = ++generation
         startedAt = SystemClock.elapsedRealtime()
-        enabled = true
+        enabled=true
         listenForWake()
-        notice = "Menyiapkan koneksi…"
+        notice="Menyiapkan koneksi…"
         job = app.scope.launch {
             try {
-                val (context, cert) = withContext(Dispatchers.IO) { endpoint() }
-                val listener = (context.serverSocketFactory.createServerSocket() as SSLServerSocket).apply {
-                    enabledProtocols = arrayOf("TLSv1.3")
-                    reuseAddress = true
-                }
-                server = listener
-                withContext(Dispatchers.IO) { listener.bind(java.net.InetSocketAddress(InetAddress.getByName("127.0.0.1"), PORT), 4) }
-                notice = if (paired) "Akses penuh aktif" else "Jalankan ren_pair di Codex"
-                withContext(Dispatchers.IO) {
-                    while (isActive) {
-                        val socket = listener.accept() as SSLSocket
-                        if (!isActive || sockets.size >= 6) { socket.close(); continue }
-                        sockets.add(socket)
-                        launch {
-                            try { socket.use { serve(it, cert, epoch) } }
-                            catch (cancel: CancellationException) { throw cancel }
-                            catch (_: Exception) { /* Invalid frames and disconnected clients end this connection. */ }
-                            finally { sockets.remove(socket) }
-                        }
-                    }
-                }
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (e: Exception) {
-                if (generation == epoch) {
-                    stop()
-                    notice = "Koneksi gagal · " + e.javaClass.simpleName
-                }
+                val identity = withContext(Dispatchers.IO) { endpoint() }
+                if (generation != epoch) return@launch
+                tls=identity
+                notice="Server aktif"
+                if (local) listen(false,null)
+                if (lan) setLan(true)
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) {
+                if (generation==epoch) { stop(); notice="Koneksi gagal · " + e.javaClass.simpleName }
             }
         }
     }
 
-    private suspend fun serve(socket: SSLSocket, cert: ByteArray, epoch: Int) {
-        socket.soTimeout = 8000
+    private fun listen(remote: Boolean, network: WifiLink?) {
+        val (context,cert) = tls ?: return
+        if (servers.containsKey(remote)) return
+        val epoch = generation
+        val listener = context.serverSocketFactory.createServerSocket() as SSLServerSocket
+        listener.enabledProtocols=arrayOf("TLSv1.3")
+        listener.reuseAddress=true
+        servers[remote]=listener
+        app.scope.launch {
+            try {
+                val host = network?.ip ?: InetAddress.getByName("127.0.0.1")
+                withContext(Dispatchers.IO) { listener.bind(InetSocketAddress(host,PORT),12) }
+                if (servers[remote] !== listener || generation!=epoch) return@launch
+                if (network != null) {
+                    address = host.hostAddress + ":" + PORT
+                    wifi?.advertise(network,sha(cert).hex())
+                }
+                while (isActive && !listener.isClosed) {
+                    val socket = withContext(Dispatchers.IO) { listener.accept() as SSLSocket }
+                    if (servers[remote] !== listener || generation!=epoch || sockets.size>=20 ||
+                        network != null && (!canUseLan(app) || !samePrivateLink(network.ip,network.prefix,socket.inetAddress))) {
+                        socket.close()
+                        continue
+                    }
+                    sockets[socket]=remote
+                    app.scope.launch(Dispatchers.IO) {
+                        requests[socket]=currentCoroutineContext().job
+                        try { socket.use { serve(it,cert,epoch,remote,listener) } }
+                        catch (cancel: CancellationException) { throw cancel }
+                        catch (_: Exception) { /* A failed or incomplete frame stays local to this connection. */ }
+                        finally { requests.remove(socket); owners.remove(socket); sockets.remove(socket) }
+                    }
+                }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (e: Exception) {
+                if (servers[remote] === listener) {
+                    closeListener(remote)
+                    notice = (if(remote) "Wi-Fi" else "Lokal") + " gagal · " + e.javaClass.simpleName
+                }
+            } finally { runCatching { listener.close() } }
+        }
+    }
+    private fun authenticated(digest: String,remote: Boolean): TrustedDevice {
+        val device = devices.singleOrNull { it.digest==digest && (!remote || !it.localOnly) }
+            ?: error("pair_required: Pasangkan perangkat di HP")
+        check(device.digest !in paused) { "device_paused: Izinkan kembali di HP" }
+        return device
+    }
+    private suspend fun serve(socket: SSLSocket, cert: ByteArray, epoch: Int, remote: Boolean, listener: SSLServerSocket) {
+        socket.soTimeout=8000
         socket.startHandshake()
-        val input = DataInputStream(socket.inputStream)
-        val size = input.readInt()
+        val input=DataInputStream(socket.inputStream)
+        val size=input.readInt()
         require(size in 1..1_500_000)
-        val payload = ByteArray(size)
-        input.readFully(payload)
-        val req = JSONObject(String(payload, Charsets.UTF_8))
-        val token = req.getString("token")
+        val req=JSONObject(String(ByteArray(size).also { input.readFully(it) }, Charsets.UTF_8))
+        val token=req.getString("token")
         require(token.matches(Regex("[0-9a-f]{64}")))
-        val digest = sha(token.toByteArray()).hex()
-        val action = req.getString("action")
+        val digest=sha(token.toByteArray()).hex()
+        owners[socket]=digest
+        val action=req.getString("action")
+        val agent=deviceLabel(req.optString("client","MCP"))
+        val session=req.optString("session","legacy")
+        require(session.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        val key=sha("$digest/$session".toByteArray()).hex()
         val response = try {
             withContext(Dispatchers.Main.immediate) {
-                check(epoch == generation && enabled)
-                if (action == "pair") {
-                    require(app.visible) { "needs_foreground" }
-                    require(!paired) { "Sudah dipasangkan. Cabut akses lama di aplikasi untuk memasangkan ulang." }
-                    val candidate = Candidate(digest, sha(cert + token.toByteArray()).hex().take(10))
-                    require(pending == null || pending == candidate) { "Tolak permintaan lama di aplikasi" }
-                    pending = candidate
-                    json("pending" to true)
-                } else {
-                    require(client == digest) { "Pasangkan lewat Pengaturan MCP dan ren_pair" }
-                    gate.withLock {
-                        ensureActive()
-                        check(epoch == generation && enabled)
-                        if (action !in listOf("status", "list", "upload.chunk")) {
-                            recent = (listOf(action.take(60)) + recent).take(5)
+                fun valid() {
+                    ensureActive()
+                    check(enabled && generation==epoch && servers[remote]===listener && (!remote || canUseLan(app)))
+                    check(notificationsAllowed()) { "Notifications disabled" }
+                }
+                valid()
+                if (action=="pair") {
+                    check(app.visible && showSettings && accepting) { "Buka Pengaturan → MCP → Pasangkan perangkat di HP" }
+                    val label=deviceLabel(req.optString("device",if(remote) "Laptop" else "HP"))
+                    val choice=Candidate(TrustedDevice(digest,label,System.currentTimeMillis(),!remote),
+                        sha(cert + token.toByteArray()).hex().take(10),agent,
+                        socket.inetAddress.hostAddress.orEmpty(),pairing.until)
+                    pairing.offer(choice,SystemClock.elapsedRealtime())
+                    candidate=choice
+                    return@withContext json("pending" to true,"pairProtocol" to 3)
+                }
+                if (action=="pair.check" && pairing.pending?.device?.digest==digest)
+                    return@withContext json("pending" to true)
+                val device=authenticated(digest,remote)
+                if (action=="pair.check") return@withContext json("paired" to true)
+                if (action=="session.close") { drop(key); refresh(); return@withContext json("closed" to true) }
+                val now=System.currentTimeMillis()
+                if (now-device.seen>30000) {
+                    devices=devices.map { if (it==device) it.copy(seen=now) else it }
+                    persist()
+                }
+                val editor = editors.getOrPut(key) {
+                    check(editors.size<16) { "Too many sessions. Disconnect an idle client." }
+                    val workspace=Workspace(app,key,digest)
+                    ClientEditor(workspace,agent,digest,remote)
+                }
+                editor.lastSeen=SystemClock.elapsedRealtime()
+                refresh()
+                editor.gate.withLock {
+                    valid()
+                    authenticated(digest,remote)
+                    check(editors[key] === editor) { "session_closed" }
+                    if (action !in setOf("status","list","upload.chunk","download.chunk","job.status")) {
+                        recent=(listOf(agent+" · "+deviceLabel(action))+recent).take(5)
+                    }
+                    editor.workspace.operation=action
+                    try {
+                        editor.commands.call(action,req.optJSONObject("args") ?: JSONObject()).also {
+                            if (action=="status") it.put("backgroundWake",wakeStatus()).put("connection",
+                                json("transport" to if(remote) "wifi" else "local","client" to agent,
+                                    "devices" to online.size,"sessions" to editors.size,"jobs" to app.jobs,"version" to 3))
                         }
-                        check(notificationsAllowed()) { "Notifications disabled" }
-                        app.operation = action
-                        try {
-                            commands.call(action, req.optJSONObject("args") ?: JSONObject()).also {
-                                if (action == "status") it.put("backgroundWake", wakeStatus())
-                            }
-                        }
-                        finally { app.operation = null }
+                    } finally {
+                        editor.workspace.operation=null
+                        editor.lastSeen=SystemClock.elapsedRealtime()
                     }
                 }
             }
         } catch (cancel: CancellationException) { throw cancel }
-          catch (e: Exception) { json("error" to (e.message ?: e.javaClass.simpleName).take(512)) }
-        val bytes = response.toString().toByteArray()
+        catch (e: Exception) { json("error" to (e.message ?: e.javaClass.simpleName).take(512)) }
+        val bytes=response.toString().toByteArray()
         DataOutputStream(socket.outputStream).apply { writeInt(bytes.size); write(bytes); flush() }
     }
 }

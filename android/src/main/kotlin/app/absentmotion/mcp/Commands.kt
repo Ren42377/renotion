@@ -42,6 +42,7 @@ internal class Commands(workspace: () -> Workspace) {
     private var catalog: Any? = null
     private var catalogCounter = 0L
     val uploads by lazy { Uploads(app) }
+    val downloads = Downloads(this)
     val jobs = WorkQueue(this)
     val exports = RemoteExport(this)
     fun atHome() = check(app.canControlHome) { "Home required. Check status first." }
@@ -70,6 +71,7 @@ internal class Commands(workspace: () -> Workspace) {
         styleActions()
         effectActions()
         fileActions()
+        downloads.register(this)
         jobs.register(this)
         exports.register()
         advancedActions()
@@ -102,6 +104,7 @@ internal class Commands(workspace: () -> Workspace) {
         jobs.clear()
         exports.clear()
         uploads.clear()
+        downloads.clear()
         root = null
         catalog = null
     }
@@ -169,7 +172,7 @@ internal class Commands(workspace: () -> Workspace) {
             error("job_running: use job.status")
         app.enterCommand()
         val result = try { handler(args) } finally { app.leaveCommand() }
-        if (action.startsWith("upload.") || action == "preview" || action in setOf("openverse.preview","template.preview","preset.preview","element.preview")) return result as JSONObject
+        if (action.startsWith("upload.") || action.startsWith("download.") || action == "preview" || action in setOf("openverse.preview","template.preview","preset.preview","element.preview")) return result as JSONObject
         return json("result" to (if (result is Unit) true else result), "state" to status())
     }
 }

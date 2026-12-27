@@ -22,6 +22,7 @@ internal class Uploads(private val app: Workspace) {
     private data class Item(val id: String, val file: File, val size: Long, val kind: String,
         val project: EditorState?)
     private var current: Item? = null
+    fun status() = json("transferId" to current?.id,"direction" to "upload","offset" to current?.file?.length(),"size" to current?.size)
     fun clear() {
         current?.file?.parentFile?.deleteRecursively()
         current = null
@@ -35,7 +36,7 @@ internal class Uploads(private val app: Workspace) {
         if (kind == "srt") require(size in 1..8388608L && name.endsWith(".srt", true))
         require(name.length in 1..240 && name == File(name).name && !name.startsWith(".") && name.none { it.isISOControl() })
         val id = UUID.randomUUID().toString()
-        val root = File(checkNotNull(app.getExternalFilesDir(null)), "mcp")
+        val root = File(checkNotNull(app.getExternalFilesDir(null)), "mcp/${app.slot}")
         check(current == null) { "Another upload is pending" }
         val item = Item(id, File(File(root, id), name), size, kind, app.editor)
         current = item
@@ -74,6 +75,10 @@ internal class Uploads(private val app: Workspace) {
         val file = item.file
         try {
             check(file.length() == item.size)
+            if (a.has("sha256")) {
+                val expected=a.getString("sha256")
+                check(disk { file.inputStream().use { it.contentDigest().second } } == expected) { "Upload checksum mismatch" }
+            }
             check(item.project === app.editor) { "Workspace changed during upload" }
             val uri = FileProvider.getUriForFile(app, app.packageName + ".files", file)
             return when (item.kind) {

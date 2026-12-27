@@ -36,7 +36,7 @@ internal suspend fun Commands.libraryImport(kind: String, uri: Uri, file: File, 
         }
         "backup" -> {
             atHome()
-            require(options.optBoolean("restore") && app.user == null) { "Close projects and set options.restore=true" }
+            require(options.optBoolean("restore") && !app.hub.hasOpenProjects) { "Close projects and set options.restore=true" }
             val ext = app.getExternalFilesDir(null)
             val result = disk {
                 require(Backup.isBackup(file))
@@ -95,7 +95,7 @@ internal fun Commands.libraryActions() {
     }
     action("backup.create","Local backup. Optional presetsOnly=true or includeMedia=false. Restore using ren_import backup and options.restore=true.") { a ->
         atHome()
-        require(app.user == null) { "Close projects first" }
+        require(!app.hub.hasOpenProjects) { "Close projects first" }
         jobs.launch("backup.create") {
             val presets = a.optBoolean("presetsOnly")
             withContext(Dispatchers.IO) {

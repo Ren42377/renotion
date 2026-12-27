@@ -56,14 +56,15 @@ class McpService : Service() {
                 var last = ""
                 while (link.enabled) {
                     if (!allowed(this@McpService)) { link.stop(); break }
-                    val project = link.app.editor?.project?.title
+                    link.refresh()
+                    val summary = "${link.online.size} perangkat · ${link.app.jobs} tugas"
                     val action = when (link.app.operation) {
                         null, "status", "list" -> link.notice
                         "preview" -> "Merender preview"
                         "project.save", "workspace.sync" -> "Menyimpan"
                         else -> "Mengedit"
                     }
-                    val message = listOfNotNull(action, project).joinToString(" · ")
+                    val message = listOf(action, summary).joinToString(" · ")
                     McpWidgetUpdates.refresh(this@McpService)
                     if (message != last) {
                         getSystemService(NotificationManager::class.java)?.notify(ID, notification(message))
