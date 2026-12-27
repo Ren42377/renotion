@@ -22,7 +22,7 @@ internal class Uploads(private val app: Workspace) {
     private data class Item(val id: String, val file: File, val size: Long, val kind: String,
         val project: EditorState?)
     private var current: Item? = null
-    fun status() = json("transferId" to current?.id,"direction" to "upload","offset" to current?.file?.length(),"size" to current?.size)
+    fun status() = json("transferId" to current?.id,"direction" to "upload","name" to current?.file?.name,"kind" to current?.kind,"offset" to current?.file?.length(),"size" to current?.size)
     fun clear() {
         current?.file?.parentFile?.deleteRecursively()
         current = null

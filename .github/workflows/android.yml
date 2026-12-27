@@ -16,6 +16,26 @@ env:
   VARIANT: ${{ github.event_name == 'workflow_dispatch' && 'release' || 'debug' }}
 
 jobs:
+  connector:
+    if: github.event_name == 'push' && !github.event.deleted
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            skills/ren-motion
+      - name: Check discovery, platform paths, profiles and stdio
+        run: node --test tools/network-mcp.test.mjs
+
   build:
     if: github.event_name == 'workflow_dispatch' || !github.event.deleted
     runs-on: ubuntu-24.04
@@ -159,18 +179,27 @@ jobs:
           fi
           python3 tools/api_floor.py "$RUNNER_TEMP/unsigned.apk"
 
+      - name: Package the standalone MCP connector and skill
+        if: env.VARIANT == 'debug'
+        run: |
+          zip -q "$RUNNER_TEMP/ren-motion-mcp.zip" tools/ren-motion-mcp.mjs tools/ren-motion-network.mjs tools/install-mcp.mjs skills/ren-motion/SKILL.md
+          unzip -t "$RUNNER_TEMP/ren-motion-mcp.zip"
+
       - name: Pass unsigned APK to isolated signing runner
         id: transfer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unsigned-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/unsigned.apk
+          path: |
+            ${{ runner.temp }}/unsigned.apk
+            ${{ runner.temp }}/ren-motion-mcp.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
 
   publish:
-    needs: build
+    needs: [build, connector]
+    if: always() && needs.build.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.connector.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -231,7 +260,7 @@ jobs:
                 echo "A newer debug APK has already been published."
                 exit 0
               fi
-              gh release upload debug "$apk" --clobber
+              gh release upload debug "$apk" ren-motion-mcp.zip --clobber
               expected="sha256:$(sha256sum "$apk" | cut -d' ' -f1)"
               actual=$(gh release view debug --json assets --jq '.assets[] | select(.name == "AbsentMotion-Ren-debug.apk") | .digest')
               [[ "$actual" == "$expected" ]] || { echo "::error::Published APK checksum mismatch"; exit 1; }
@@ -241,8 +270,11 @@ jobs:
               gh release edit debug --title "$title" --notes "$notes" --prerelease --latest=false
               gh api -X PATCH "repos/$GH_REPO/git/refs/tags/debug" -f sha="$GITHUB_SHA" -F force=true --silent || echo "::warning::GitHub restricted the debug tag update. Verify the release commit in the release notes."
             else
-              gh release create debug "$apk" --target "$GITHUB_SHA" --title "$title" --notes "$notes" --prerelease --latest=false
+              gh release create debug "$apk" ren-motion-mcp.zip --target "$GITHUB_SHA" --title "$title" --notes "$notes" --prerelease --latest=false
             fi
+            expected="sha256:$(sha256sum ren-motion-mcp.zip | cut -d' ' -f1)"
+            actual=$(gh release view debug --json assets --jq '.assets[] | select(.name == "ren-motion-mcp.zip") | .digest')
+            [[ "$actual" == "$expected" ]] || { echo "::error::Connector checksum mismatch"; exit 1; }
           fi
           echo "[$apk]($GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag/$apk)" >> "$GITHUB_STEP_SUMMARY"
 

@@ -20,6 +20,11 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
     '-keyout','key.pem','-out','cert.pem','-nodes','-days','1','-subj','/CN=localhost'], { cwd: home, stdio:'ignore' })
   makeCert()
   const requests = []
+  let decision = {pending:true}
+  const output = Buffer.from('rendered frame')
+  const checksum = createHash('sha256').update(output).digest('hex')
+  let offset = 0
+  let interrupt = true
   const server = createServer({
     cert: await readFile(join(home,'cert.pem')), key: await readFile(join(home,'key.pem')), minVersion:'TLSv1.3'
   }, socket => {
@@ -32,7 +37,14 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
       const response = ({
         'expression.set':{result:{valid:true}}, 'openverse.authStatus':{result:{state:'signedOut'}},
         'layer.createBatch':{result:{ids:['1','2','3','4']}}, 'element.create':{result:{id:'demo'}},
-        pair: { pending:true }, status: { screen:'home' }, list:{ actions:{ 'project.create':'title', 'ui.gesture':'tap', 'settings.set':'key', 'workspace.mode':'old' } },
+        'pair.check':decision,
+        'download.begin': {transferId:'tx',name:'frame.png',size:output.length,sha256:checksum},
+        'transfer.resume':{result:{offset:req.args?.offset}},
+        'download.chunk': req.args?.offset===4 && interrupt ? {error:'interrupted'} : {
+          offset:req.args?.offset,next:req.args?.offset===0?4:output.length,
+          data:output.subarray(req.args?.offset||0,req.args?.offset===0?4:undefined).toString('base64')},
+        'session.close':{closed:true},
+        pair: { pending:true, pairProtocol:3 }, status: { screen:'home' }, list:{ actions:{ 'project.create':'title', 'ui.gesture':'tap', 'settings.set':'key', 'workspace.mode':'old' } },
         preview: { png:'ZmFrZQ==', atMs:50 }, 'upload.begin':{ id:'f' },
         'upload.chunk':{ ok:true }, 'upload.finish':{ added:['123456789123456789'] }
       })[req.action] ?? { error:'Unknown action' }
@@ -89,7 +101,9 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   const call = async (name, args = {}) => (await send('tools/call', { name, arguments:args })).result
   assert.equal((await send('initialize', { protocolVersion:'2025-06-18' })).result.protocolVersion, '2025-06-18')
   const tools = (await send('tools/list')).result.tools
-  assert.equal(tools.length, 7)
+  assert.equal(tools.length, 13)
+  for(const name of ['ren_pair','ren_repair','ren_download','ren_connect','ren_disconnect','ren_devices','ren_discover'])
+    assert.ok(tools.some(t=>t.name===name))
   assert.ok(!tools.some(t => t.name === 'ren_screen'))
   for (const action of ['workspace.mode','screen','ui.back','ui.gesture','settings.set','home.navigate','plugin.remove','timeline.play']) {
     assert.equal((await call('ren_call',{action})).isError, true)
@@ -100,9 +114,24 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   const cert = execFileSync('openssl', ['x509','-in','cert.pem','-outform','DER'], { cwd:home })
   assert.equal(pair.verifyInApp, createHash('sha256').update(cert).update(requests[0].token).digest('hex').slice(0,10))
   const file = join(home,'.local/share/ren-motion-mcp/pair.json')
-  assert.equal((await stat(file)).mode & 0o777, 0o600)
+  assert.equal(existsSync(file), false)
+  assert.equal((await call('ren_status')).isError,true)
+  assert.equal(existsSync(file), false)
+  decision={paired:true}
   assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen, 'home')
-  assert.equal(requests[1].token, requests[0].token)
+  assert.equal((await stat(file)).mode & 0o777,0o600)
+  assert.equal(requests.at(-1).token, requests[0].token)
+  assert.equal(requests.at(-1).session, requests[0].session)
+  assert.ok(!(await call('ren_devices')).content[0].text.includes(requests[0].token))
+  const download=()=>call('ren_download',{fileId:'out'})
+  assert.equal((await download()).isError,true)
+  interrupt=false
+  const completed=JSON.parse((await download()).content[0].text)
+  assert.equal(completed.sha256,checksum)
+  assert.deepEqual(await readFile(completed.path),output)
+  assert.equal(requests.find(r=>r.action==='transfer.resume').args.offset,4)
+  assert.equal((await download()).isError,true)
+  assert.equal((await call('ren_download',{fileId:'out',name:'../escape'})).isError,true)
   assert.deepEqual(JSON.parse((await call('ren_actions')).content[0].text).actions, { 'project.create':'title' })
   const countBeforeManual = requests.length
   for (const kind of ['effect','tool']) {
@@ -134,6 +163,7 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   await call('ren_import', {path:cues, kind:'srt', options:{offsetMs:50}})
   assert.equal(requests.at(-3).args.kind, 'srt')
   assert.equal(requests.at(-1).args.options.offsetMs, 50)
+  assert.equal(requests.at(-1).args.sha256,createHash('sha256').update(await readFile(cues)).digest('hex'))
   const spec = {shape:'star', x:100, y:150, layout:'radial', count:4, spacing:40, rotateCopies:true,
     colors:['#ffffff','#ff0000'], projectId:'abc', revision:'r1'}
   assert.equal(JSON.parse((await call('ren_generate', spec)).content[0].text).result.ids.length, 4)
@@ -170,6 +200,16 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
       'app.absentmotion.mcp/app.absentmotion.mcp.McpService'])
   assert.equal(requests.length, previous + 2)
   frozen = false
+  const saved = await readFile(file,'utf8')
+  decision={error:'pair_required'}
+  await call('ren_repair')
+  assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen,'home')
+  assert.equal(await readFile(file,'utf8'),saved)
+  assert.equal((await call('ren_disconnect')).isError,undefined)
+  assert.equal((await call('ren_status')).isError,true)
+  await call('ren_connect',{profile:'local'})
+  assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen,'home')
+  assert.notEqual(requests.at(-1).session,requests[0].session)
   const count = requests.length
   makeCert()
   server.setSecureContext({ key:await readFile(join(home, 'key.pem')), cert:await readFile(join(home, 'cert.pem')) })
