@@ -65,7 +65,7 @@ private fun rememberShapePicture(shape: XmlNode, color: Int, engine: EngineThrea
     val installed by engine.sources.collectAsState()
     val fonts by remember(engine) { engine.fonts?.revision ?: MutableStateFlow(0L) }.collectAsState()
     val uris = remember(shape) { shape.imageUris() }
-    val text = remember(shape) { shape.hasText() }
+    val text = shape.hasText()
     val key = IconKey(shape, color, sourceIdentity(uris, installed), if (text) engine.textIdentity(fonts) else "")
     val seed = remember(key) { key.takeIf { it.sources != null && engine.sourcesChecked }?.let { icons[it] } }
     val shown by produceState<Stamped<IconKey, ImageBitmap>?>(null, key) {
@@ -82,8 +82,6 @@ private fun rememberShapePicture(shape: XmlNode, color: Int, engine: EngineThrea
     }
     return seed ?: shown.of(key) ?: shown?.takeIf { key.shape["id"] != null && it.key.shape["id"] == key.shape["id"] }?.value
 }
-
-internal fun XmlNode.hasText(): Boolean = name == "text" || children.any { it.hasText() }
 
 internal data class StripPicture(val bitmap: ImageBitmap, val offset: IntOffset, val size: IntSize, val frames: List<Pair<Int, ImageBitmap>> = emptyList())
 

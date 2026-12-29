@@ -504,8 +504,9 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
         fonts?.let { library ->
             if (walkFonts != fontNames) {
-                fontNames = walkFonts
-                fontJob = mediaScope.launch { walkFonts.forEach { library.resolve(it) } }
+                val needed = walkFonts
+                fontNames = needed
+                fontJob = mediaScope.launch { needed.forEach { library.resolve(it) } }
             }
         }
         if (media != null) {

@@ -28,7 +28,7 @@ fun FontLibrary.prepareText(xml: String, timeMs: Int = 0): String =
     if ("<text" in xml) prepareText(Scene.parse(xml), timeMs).toXml() else xml
 
 internal fun FontLibrary.prepareText(scene: Scene, timeMs: Int): XmlNode {
-    if (!hasText(scene.node)) return scene.node
+    if (!scene.node.hasText()) return scene.node
     val last = lastPrepared?.takeIf { it.source === scene.node }
     val texts = ArrayList<XmlNode>()
     val node = prepareText(scene.node, scene.fps, timeMs, texts)
@@ -37,8 +37,6 @@ internal fun FontLibrary.prepareText(scene: Scene, timeMs: Int): XmlNode {
 }
 
 private const val UNWRAPPED = 1 shl 24
-
-private fun hasText(scene: XmlNode): Boolean = scene.children.any { it.name == "text" || it.child("scene")?.let(::hasText) == true }
 
 private fun FontLibrary.prepareText(scene: XmlNode, fps: Int, timeMs: Int, texts: MutableList<XmlNode>): XmlNode {
     val emoji = emojiFile()?.absolutePath

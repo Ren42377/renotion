@@ -52,22 +52,34 @@ data class XmlNode(
 
     @Volatile internal var keyCache: List<Keyframe>? = null
     @Volatile internal var effectCache: List<XmlNode>? = null
-    @Volatile private var editFlagsCache: Int = -1
+    @Volatile private var subtreeFlagsCache: Int = -1
 
-    internal fun editFlags(): Int {
-        val cached = editFlagsCache
+    internal fun editFlags(): Int = subtreeFlags() and EDIT_FLAGS
+    internal fun hasEngineInputs() = (subtreeFlags() and (HAS_MEDIA or HAS_TEXT)) != 0
+    internal fun hasText() = (subtreeFlags() and HAS_TEXT) != 0
+    internal fun hasEffectsOrAxes() = (subtreeFlags() and HAS_EFFECT_OR_AXIS) != 0
+
+    // Edits replace only the path to the modified node. Share the scan of unchanged
+    // subtrees between the editor, text layout and the engine's resource discovery.
+    private fun subtreeFlags(): Int {
+        val cached = subtreeFlagsCache
         if (cached >= 0) return cached
         var flags = when {
             name == "embedScene" -> EDIT_FLAG_GROUPS
             name == "shape" && this["outlineShape"] != null -> EDIT_FLAG_OUTLINE
             name == "facepath" -> EDIT_FLAG_FACE
             name == "stabpath" -> EDIT_FLAG_STAB
-            name == "effect" && this["hidden"] != "true" &&
-                (this["id"] == "absent.motionblur" || this["id"] == "absent.shutterblur") -> EDIT_FLAG_MOTION_BLUR
+            name == "text" -> HAS_TEXT
+            name == "model" || name == "spriteFrame" -> HAS_MEDIA
+            name == "effect" -> if (this["hidden"] != "true" &&
+                (this["id"] == "absent.motionblur" || this["id"] == "absent.shutterblur"))
+                HAS_EFFECT_OR_AXIS or EDIT_FLAG_MOTION_BLUR else HAS_EFFECT_OR_AXIS
+            name == "property" && this["name"]?.startsWith(FONT_AXIS) == true -> HAS_EFFECT_OR_AXIS
             else -> 0
         }
-        for (child in children) flags = flags or child.editFlags()
-        editFlagsCache = flags
+        if (this["fillImage"] != null) flags = flags or HAS_MEDIA
+        for (child in children) flags = flags or child.subtreeFlags()
+        subtreeFlagsCache = flags
         return flags
     }
     internal fun layerList(): List<Layer> {
@@ -248,3 +260,7 @@ internal const val EDIT_FLAG_OUTLINE = 2
 internal const val EDIT_FLAG_FACE = 4
 internal const val EDIT_FLAG_STAB = 8
 internal const val EDIT_FLAG_MOTION_BLUR = 16
+private const val EDIT_FLAGS = EDIT_FLAG_GROUPS or EDIT_FLAG_OUTLINE or EDIT_FLAG_FACE or EDIT_FLAG_STAB or EDIT_FLAG_MOTION_BLUR
+private const val HAS_MEDIA = 32
+private const val HAS_TEXT = 64
+private const val HAS_EFFECT_OR_AXIS = 128

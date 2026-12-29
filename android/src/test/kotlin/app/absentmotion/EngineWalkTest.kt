@@ -1,6 +1,7 @@
 package app.absentmotion
 
 import app.absentmotion.model.Scene
+import app.absentmotion.model.XmlNode
 import app.absentmotion.model.fontNames
 import app.absentmotion.model.imageUris
 import app.absentmotion.model.modelUris
@@ -9,6 +10,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class EngineWalkTest {
+    @Test fun cachedSubtreesFollowLayerReplacementWithoutHidingOtherResources() {
+        val drawing = XmlNode.parse("""<shape id="1" outlineShape="s"><transform><rotation><kf t="0" v="1"/></rotation></transform></shape>""")
+        val sprite = XmlNode.parse("""<shape id="2"><spriteFrame uri="sprite.png"/></shape>""")
+        val original = XmlNode("scene", children = listOf(drawing, sprite))
+        assertEquals(false, drawing.hasEngineInputs())
+        assertEquals(setOf("sprite.png"), original.walkForEngine().images)
+        val changed = original.copy(children = listOf(drawing.with("fillImage", "new.png"), sprite))
+        assertEquals(setOf("new.png", "sprite.png"), changed.walkForEngine().images)
+        assertEquals(setOf("sprite.png"), original.walkForEngine().images)
+        assertEquals(false, changed.hasText())
+        assertEquals(true, changed.withChild("text", XmlNode("text")).hasText())
+    }
+
     private val scene = Scene.parse("""<scene width="100" height="100" fps="30">
         <media uri="m1" duration="1000"/>
         <text id="1" font="googlefonts:Roboto:400:false"/><text id="2"/>

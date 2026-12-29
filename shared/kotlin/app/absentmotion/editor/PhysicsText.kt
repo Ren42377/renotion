@@ -35,6 +35,7 @@ import kotlin.math.sin
 internal const val TEXT_PHYSICS_EFFECT = "absent.textphysics"
 
 internal fun hasTextPhysics(node: XmlNode): Boolean {
+    if (!node.hasEffectsOrAxes()) return false
     if (node.name == "effect" && node["id"] == TEXT_PHYSICS_EFFECT && node["hidden"] != "true") return true
     return node.children.any(::hasTextPhysics)
 }

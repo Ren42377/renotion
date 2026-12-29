@@ -12,6 +12,7 @@ private val timedTextIds = TextSpacingEffects + FONT_WEIGHT_EFFECT
 internal fun animatesTextSpacing(xml: String): Boolean = animatesTextSpacing(XmlNode.parse(xml))
 
 internal fun animatesTextSpacing(node: XmlNode): Boolean {
+    if (!node.hasEffectsOrAxes()) return false
     if (node.name == "effect" && node["id"] in timedTextIds &&
         node.children.any { parameter -> parameter.children.any { it.name == "kf" } }) return true
     if (node.name == "property" && node["name"]?.startsWith(FONT_AXIS) == true && node.children.any { it.name == "kf" }) return true

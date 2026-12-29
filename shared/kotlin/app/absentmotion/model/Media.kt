@@ -101,7 +101,7 @@ internal fun XmlNode.walkForEngine(): EngineSceneWalk {
     val images = LinkedHashSet<String>()
     val models = LinkedHashSet<String>()
     fun walk(n: XmlNode) {
-        if (n.name in MarkNodes) return
+        if (!n.hasEngineInputs() || n.name in MarkNodes) return
         if (n.name == "text") fonts += (n["font"] ?: "")
         if (n.name == "model") n.modelKey()?.let { models += it }
         if (n.usesMediaFill()) n["fillImage"]?.let { images += it }
@@ -109,7 +109,7 @@ internal fun XmlNode.walkForEngine(): EngineSceneWalk {
         n.children.forEach(::walk)
     }
     walk(this)
-    return EngineSceneWalk(fonts.toList(), images, models, children.filter { it.name == "media" }.map(::MediaDeclaration))
+    return EngineSceneWalk(fonts.toList(), images, models, Scene(this).media)
 }
 
 fun XmlNode.mapMediaUris(change: (String) -> String): XmlNode {
