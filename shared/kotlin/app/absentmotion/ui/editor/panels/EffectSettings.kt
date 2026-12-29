@@ -50,6 +50,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -392,6 +394,25 @@ internal fun EffectNumbers(state: EditorState, param: EffectParam, raw: String, 
 }
 
 @Composable
+private fun ColourDisc(label: String, hue: Float, amount: Float, dotColor: Color, showLine: Boolean = false) {
+    val sweep = remember {
+        Brush.sweepGradient(List(13) { Color(app.absentmotion.platform.Color.HSVToColor(floatArrayOf(it * 30f % 360f, 1f, 1f))) })
+    }
+    val shade = remember { Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f))) }
+    Canvas(Modifier.fillMaxSize().semantics { contentDescription = label }) {
+        val radius = size.minDimension / 2f
+        drawCircle(sweep, radius, center)
+        drawCircle(shade, radius, center)
+        drawCircle(Color(0x66000000), radius, center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+        val angle = Math.toRadians(hue.toDouble())
+        val dot = center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (amount.coerceIn(0f, 1f) * radius)
+        if (showLine) drawLine(Color.Black, center, dot, 1.5.dp.toPx())
+        drawCircle(Color.Black, 7.dp.toPx(), dot)
+        drawCircle(dotColor, 5.5.dp.toPx(), dot)
+    }
+}
+
+@Composable
 private fun EffectWheel(state: EditorState, param: EffectParam, raw: String, enabled: Boolean, active: Boolean, keyed: Boolean,
                          select: () -> Unit, set: (String, Boolean) -> Unit) {
     fun parts(text: String) = text.split(',').map { it.trim().finiteFloat() ?: 0f }.let { v -> List(3) { v.getOrElse(it) { 0f } } }
@@ -410,18 +431,7 @@ private fun EffectWheel(state: EditorState, param: EffectParam, raw: String, ena
     Row(Modifier.fillMaxWidth().height(disc + 8.dp).padding(3.dp).alpha(if (enabled) 1f else 0.35f), verticalAlignment = Alignment.CenterVertically) {
         PropertyLabel(param.label, active, enabled, Modifier.width(75.dp).height(45.dp).keyframeMark(keyed), select)
         Box(Modifier.padding(horizontal = 6.dp).size(disc)) {
-            Canvas(Modifier.fillMaxSize().semantics { contentDescription = param.label }) {
-                val centre = Offset(size.width / 2f, size.height / 2f)
-                val radius = size.minDimension / 2f
-                val hues = List(13) { Color(app.absentmotion.platform.Color.HSVToColor(floatArrayOf(it * 30f % 360f, 1f, 1f))) }
-                drawCircle(androidx.compose.ui.graphics.Brush.sweepGradient(hues, centre), radius, centre)
-                drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), centre, radius), radius, centre)
-                drawCircle(Color(0x66000000), radius, centre, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                val angle = Math.toRadians(values[0].toDouble())
-                val dot = centre + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (values[1].coerceIn(0f, 1f) * radius)
-                drawCircle(Color.Black, 7.dp.toPx(), dot)
-                drawCircle(if (active) Am.Accent else Color.White, 5.5.dp.toPx(), dot)
-            }
+            ColourDisc(param.label, values[0], values[1], if (active) Am.Accent else Color.White)
             if (enabled) RelativeDiscDrag(
                 Modifier.fillMaxSize(),
                 radius = half,
@@ -497,19 +507,7 @@ private fun HotColorWheel(state: EditorState, layer: Layer, instance: XmlNode, d
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Box(Modifier.size(disc)) {
                 val (hue, amount) = values[picked]
-                Canvas(Modifier.fillMaxSize().semantics { contentDescription = names[picked] }) {
-                    val centre = Offset(size.width / 2f, size.height / 2f)
-                    val radius = size.minDimension / 2f
-                    val hues = List(13) { Color(app.absentmotion.platform.Color.HSVToColor(floatArrayOf(it * 30f % 360f, 1f, 1f))) }
-                    drawCircle(androidx.compose.ui.graphics.Brush.sweepGradient(hues, centre), radius, centre)
-                    drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), centre, radius), radius, centre)
-                    drawCircle(Color(0x66000000), radius, centre, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-                    val angle = Math.toRadians(hue.toDouble())
-                    val dot = centre + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (amount.coerceIn(0f, 1f) * radius)
-                    drawLine(Color.Black, centre, dot, 1.5.dp.toPx())
-                    drawCircle(Color.Black, 7.dp.toPx(), dot)
-                    drawCircle(Am.Accent, 5.5.dp.toPx(), dot)
-                }
+                ColourDisc(names[picked], hue, amount, Am.Accent, showLine = true)
                 if (enabled) RelativeDiscDrag(
                     Modifier.fillMaxSize(),
                     radius = half,
@@ -597,6 +595,26 @@ private fun BlipVoice(state: EditorState, param: EffectParam, raw: String, picke
 }
 
 @Composable
+private fun ChoiceRow(label: String, enabled: Boolean, content: @Composable RowScope.(Boolean) -> Unit) {
+    val rail = LocalRail.current
+    Row(Modifier.fillMaxWidth().height(if (rail) 46.dp else 38.dp).padding(start = if (rail) 12.dp else 8.dp, end = if (rail) 10.dp else 2.dp).alpha(if (enabled) 1f else 0.35f), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.width(if (rail) 96.dp else 70.dp).padding(end = 4.dp), color = Am.OnDark, maxLines = 2, lineHeight = if (rail) 16.sp else 13.sp,
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, if (rail) 14.sp else 12.sp, 0.5.sp))
+        Spacer(Modifier.width(4.dp))
+        content(rail)
+    }
+}
+
+@Composable
+private fun ChoiceButton(label: String, enabled: Boolean, rail: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxSize().clip(PanelShape).background(Color(0x33000000)).clickable(enabled = enabled, role = Role.DropdownList, onClick = onClick)
+        .padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = Am.Accent, fontSize = if (rail) 15.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
+        Icon(app.absentmotion.ui.editor.ChromeIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp), tint = Am.Accent)
+    }
+}
+
+@Composable
 private fun TextPhysicsColliderRow(state: EditorState, layer: Layer, param: EffectParam, raw: String, enabled: Boolean, set: (String) -> Unit) {
     val candidates = remember(state.scene, layer.id) {
         state.scene.layers.filter { it.id != layer.id && !it.hidden && it.kind in setOf("shape", "drawing", "text", "embedScene") }
@@ -605,17 +623,9 @@ private fun TextPhysicsColliderRow(state: EditorState, layer: Layer, param: Effe
     val none = stringResource(R.string.text_physics_collider_none)
     val chosenLabel = candidates.firstOrNull { it.id == chosenId }?.shownName() ?: none
     var open by remember(param.id) { mutableStateOf(false) }
-    val rail = LocalRail.current
-    Row(Modifier.fillMaxWidth().height(if (rail) 46.dp else 38.dp).padding(start = if (rail) 12.dp else 8.dp, end = if (rail) 10.dp else 2.dp).alpha(if (enabled) 1f else 0.35f), verticalAlignment = Alignment.CenterVertically) {
-        Text(param.label, Modifier.width(if (rail) 96.dp else 70.dp).padding(end = 4.dp), color = Am.OnDark, maxLines = 2, lineHeight = if (rail) 16.sp else 13.sp,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, if (rail) 14.sp else 12.sp, 0.5.sp))
-        Spacer(Modifier.width(4.dp))
+    ChoiceRow(param.label, enabled) { rail ->
         Box(Modifier.weight(1f).height(if (rail) 34.dp else 30.dp)) {
-            Row(Modifier.fillMaxSize().clip(PanelShape).background(Color(0x33000000)).clickable(enabled = enabled, role = Role.DropdownList) { open = true }
-                .padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(chosenLabel, Modifier.weight(1f), color = Am.Accent, fontSize = if (rail) 15.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
-                Icon(app.absentmotion.ui.editor.ChromeIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp), tint = Am.Accent)
-            }
+            ChoiceButton(chosenLabel, enabled, rail) { open = true }
             Presence(open) {
                 MenuPopup(DropOrRise, { open = false }) {
                     Column(Modifier.heightIn(max = 360.dp).deskVerticalScroll()) {
@@ -635,32 +645,27 @@ private fun EffectChoice(param: EffectParam, raw: String, enabled: Boolean, effe
     val chosen = (raw.finiteFloat() ?: 0f).roundToInt().coerceIn(param.options.indices)
     var open by remember(param.id) { mutableStateOf(false) }
     val context = LocalContext.current
-    val pictures by produceState<List<ImageBitmap>?>(null, effect, param.id) {
-        value = withContext(Dispatchers.IO) { choicePictures(context, effect, param.id, param.options.size) }
+    val pictures by produceState<List<ImageBitmap>?>(null, effect, param.id, param.options.size) {
+        value = if (param.options.size <= 3) null else withContext(Dispatchers.IO) {
+            choicePictures(context, effect, param.id, param.options.size)
+        }
     }
     val sheet = pictures != null
     fun pick(i: Int) = set(formatFloats(floatArrayOf(i.toFloat())))
-    val rail = LocalRail.current
-    Row(Modifier.fillMaxWidth().height(if (rail) 46.dp else 38.dp).padding(start = if (rail) 12.dp else 8.dp, end = if (rail) 10.dp else 2.dp).alpha(if (enabled) 1f else 0.35f), verticalAlignment = Alignment.CenterVertically) {
-        Text(param.label, Modifier.width(if (rail) 96.dp else 70.dp).padding(end = 4.dp), color = Am.OnDark, maxLines = 2, lineHeight = if (rail) 16.sp else 13.sp,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, if (rail) 14.sp else 12.sp, 0.5.sp))
-        Spacer(Modifier.width(4.dp))
+    ChoiceRow(param.label, enabled) { rail ->
         if (param.options.size <= 3) Row(Modifier.weight(1f).height(if (rail) 34.dp else 30.dp).clip(PanelShape).selectableGroup(), Arrangement.spacedBy(1.dp)) {
+            val locale = LocalConfiguration.current.locales[0]
             param.options.forEachIndexed { i, option ->
                 val on = i == chosen
                 Box(Modifier.weight(1f).fillMaxHeight().background(Am.FieldHi.copy(alpha = if (on) 0.75f else 0.3f))
                     .selectable(on, enabled, Role.RadioButton) { if (!on) pick(i) }.padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                    Text(option.uppercase(java.util.Locale.getDefault()), color = if (on) Am.Accent else Am.OnDark, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    Text(remember(option, locale) { option.uppercase(locale) }, color = if (on) Am.Accent else Am.OnDark, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, if (rail) 14.sp else 13.sp, 0.5.sp))
                 }
             }
         } else Box(Modifier.weight(1f).height(if (rail) 34.dp else 30.dp)) {
-            Row(Modifier.fillMaxSize().clip(PanelShape).background(Color(0x33000000)).clickable(enabled = enabled, role = Role.DropdownList) { open = true }
-                .padding(start = 10.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(param.options[chosen], Modifier.weight(1f), color = Am.Accent, fontSize = if (rail) 15.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
-                Icon(app.absentmotion.ui.editor.ChromeIcons.ChevronDown, null, Modifier.padding(start = 4.dp).size(16.dp), tint = Am.Accent)
-            }
+            ChoiceButton(param.options[chosen], enabled, rail) { open = true }
             if (!sheet) Presence(open) {
                 MenuPopup(DropOrRise, { open = false }) {
                     Column(Modifier.heightIn(max = 360.dp).deskVerticalScroll()) {

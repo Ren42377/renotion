@@ -159,6 +159,15 @@ internal fun blockedCategory(layer: app.absentmotion.model.Layer?): String? = if
 
 private val LocalAddedEffectImport = staticCompositionLocalOf<AddedEffectImport?> { null }
 private val LocalAllPacksMerged = staticCompositionLocalOf { false }
+private val LocalPackIndex = compositionLocalOf<PackIndex?> { null }
+
+private class PackIndex(val packs: List<app.absentmotion.library.CommunityItem>) {
+    val groups = officialPackGroups(packs)
+    val covers = packs.mapNotNullTo(hashSetOf()) { it.coverContent()?.let { cover -> AddedEffectPrefix + cover.id } }
+}
+
+// The packaged catalog is immutable for the lifetime of this process.
+@Volatile private var bundledIndex: PackIndex? = null
 private const val CreatorCategoryPrefix = "creator:"
 
 private val AnimatedTransforms = setOf("location", "rotation", "scale", "tilt", "skew")
@@ -241,7 +250,14 @@ fun EffectBrowser(state: EditorState) {
     val layerKind = if (state.effectTargets == null) state.selectedLayer?.kind else null
     val context = LocalContext.current
     val importer = remember(state.engine, context) { AddedEffectImport(context) { state.engine } }
-    CompositionLocalProvider(LocalBlockedCategory provides blocked, LocalLayerKind provides layerKind, LocalAddedEffectImport provides importer, LocalAllPacksMerged provides state.settings.packsInCategories) {
+    val index by produceState(bundledIndex, context) {
+        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            bundledIndex ?: PackIndex(officialEffectPacks(context)).also { if (it.packs.isNotEmpty()) bundledIndex = it }
+        }
+    }
+    CompositionLocalProvider(LocalBlockedCategory provides blocked, LocalLayerKind provides layerKind,
+        LocalAddedEffectImport provides importer, LocalAllPacksMerged provides state.settings.packsInCategories,
+        LocalPackIndex provides index) {
         val pickFile = rememberAddedEffectPicker(importer)
         BrowserBody(state, pickFile)
         AddedEffectDialogs(importer, pickFile = pickFile)
@@ -276,8 +292,9 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
     var category by remember { mutableStateOf<String?>(state.effectCategory ?: if (audio) "audio" else null) }
     var creator by remember { mutableStateOf<String?>(null) }
     var packCategory by remember { mutableStateOf<String?>(null) }
-    val officialPacks = remember(context) { officialEffectPacks(context) }
-    val officialGroups = remember(officialPacks) { officialPackGroups(officialPacks) }
+    val packs = LocalPackIndex.current
+    val officialPacks = packs?.packs.orEmpty()
+    val officialGroups = packs?.groups.orEmpty()
     var searching by remember { mutableStateOf(false) }
     var helpPage by remember { mutableStateOf<String?>(null) }
     var captionClip by remember { mutableStateOf<Long?>(null) }
@@ -648,7 +665,7 @@ private fun BrowserBody(state: EditorState, pickFile: () -> Unit) {
                 }
                 if (addedPage && creator == null) {
                     items(creatorTiles, key = { "creator-${it.key}" }) { (slug, effects) ->
-                        AddedCreatorTile(catalog, slug, creatorName(slug, effects), creatorPicture(effects, packCovers()), 100f) { creator = slug }
+                        AddedCreatorTile(catalog, slug, creatorName(slug, effects), creatorPicture(effects, packs?.covers.orEmpty()), 100f) { creator = slug }
                     }
                     item(key = "add-effect") { AddEffectTile(100f, pickFile) }
                     if (creators.isEmpty()) item(key = "added-empty", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { AddedEffectsEmpty() }
@@ -876,7 +893,7 @@ private fun EffectsCategoryTile(
     }
     Box(modifier.then(style).then(interaction), Alignment.Center) {
         when {
-            slug != null -> Thumbnail(catalog, creators[slug]?.let { creatorPicture(it, packCovers()) }, Modifier.fillMaxSize(), ContentScale.Crop)
+            slug != null -> Thumbnail(catalog, creators[slug]?.let { creatorPicture(it, LocalPackIndex.current?.covers.orEmpty()) }, Modifier.fillMaxSize(), ContentScale.Crop)
             key == "ai" -> AiBackdrop(Modifier.fillMaxSize())
             key == "audio" -> AudioBackdrop(Modifier.fillMaxSize())
             else -> Thumbnail(catalog, catalog.listed(key).firstOrNull { (!it.isAdded || key == AddedEffectCategory) && key !in it.alsoIn }?.thumbnail, Modifier.fillMaxSize(), ContentScale.Crop)
@@ -947,17 +964,11 @@ private fun EffectTile(catalog: EffectCatalog, effect: EffectDefinition, width: 
 
 private const val FolderCategoryMin = 24
 
-@Composable
-private fun packCovers(): Set<String> {
-    val context = LocalContext.current
-    return remember(context) { officialEffectPacks(context).mapNotNullTo(hashSetOf()) { pack -> pack.coverContent()?.let { AddedEffectPrefix + it.id } } }
-}
-
 internal fun creatorPicture(effects: List<EffectDefinition>, covers: Set<String>): String? =
     (effects.firstOrNull { it.id in covers && it.addedPicture != null } ?: effects.firstOrNull { it.addedPicture != null })?.addedPicture
 
-internal fun officialEffectPacks(context: app.absentmotion.platform.Context): List<app.absentmotion.library.CommunityItem> = runCatching {
-    val text = context.assets.open("effect-packs.json").use { it.readBytes().toString(Charsets.UTF_8) }
+private fun officialEffectPacks(context: app.absentmotion.platform.Context): List<app.absentmotion.library.CommunityItem> = runCatching {
+    val text = context.assets.open("effect-packs.json").bufferedReader().use { it.readText() }
     app.absentmotion.library.parseCommunityIndex(text, app.absentmotion.BuildConfig.VERSION_CODE).items.filter { it.official }
 }.getOrDefault(emptyList())
 
@@ -998,17 +1009,27 @@ internal fun packSlug(pack: app.absentmotion.library.CommunityItem, definitions:
 }
 
 @Composable
-private fun FolderCategoryTile(catalog: EffectCatalog, name: String, count: Int, picture: String?, width: Float, onClick: () -> Unit) {
-    Column(Modifier.width(width.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor().clickable(onClick = onClick).padding(5.dp),
+private fun PackTile(width: Float, interaction: Modifier, label: String? = null, content: @Composable BoxScope.() -> Unit) {
+    Column(Modifier.width(width.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor().then(interaction).padding(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)).background(RecommendedBg), Alignment.Center) {
-            if (picture != null) Thumbnail(catalog, picture, Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(24.dp).clip(RoundedCornerShape(4.dp)).background(RecommendedBg), Alignment.Center) {
-                Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(18.dp), tint = Am.OnDark)
-            }
-        }
-        Text("$name ($count)", Modifier.fillMaxWidth().padding(top = 4.dp), color = Am.OnDark, fontSize = if (deskLayout) 12.sp else 8.sp,
+        Box(Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)).background(RecommendedBg), Alignment.Center, content = content)
+        if (label != null) Text(label, Modifier.fillMaxWidth().padding(top = 4.dp), color = Am.OnDark, fontSize = if (deskLayout) 12.sp else 8.sp,
             lineHeight = if (deskLayout) 14.sp else 9.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun BoxScope.FolderPicture(catalog: EffectCatalog, picture: String?) {
+    if (picture != null) Thumbnail(catalog, picture, Modifier.fillMaxSize())
+    Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(24.dp).clip(RoundedCornerShape(4.dp)).background(RecommendedBg), Alignment.Center) {
+        Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(18.dp), tint = Am.OnDark)
+    }
+}
+
+@Composable
+private fun FolderCategoryTile(catalog: EffectCatalog, name: String, count: Int, picture: String?, width: Float, onClick: () -> Unit) {
+    PackTile(width, Modifier.clickable(onClick = onClick), "$name ($count)") {
+        FolderPicture(catalog, picture)
     }
 }
 
@@ -1016,21 +1037,10 @@ private fun FolderCategoryTile(catalog: EffectCatalog, name: String, count: Int,
 private fun AddedCreatorTile(catalog: EffectCatalog, slug: String, name: String, picture: String?, width: Float, onClick: () -> Unit) {
     var menu by remember(slug) { mutableStateOf(false) }
     val hold = { menu = true }
-    Column(Modifier.width(width.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor()
-        .rightClick(hold).combinedClickable(onClick = onClick, onLongClick = hold).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)).background(RecommendedBg), Alignment.Center) {
-            if (picture != null) Thumbnail(catalog, picture, Modifier.fillMaxSize())
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(4.dp).size(24.dp).clip(RoundedCornerShape(4.dp)).background(RecommendedBg),
-                Alignment.Center,
-            ) {
-                Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(18.dp), tint = Am.OnDark)
-            }
-            AddedThumbnailBadge()
-            AddedCreatorMenu(listOf(slug), slug in catalog.shownAddedCreators, menu) { menu = false }
-        }
-        Text(name, Modifier.fillMaxWidth().padding(top = 4.dp), color = Am.OnDark, fontSize = if (deskLayout) 12.sp else 8.sp,
-            lineHeight = if (deskLayout) 14.sp else 9.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    PackTile(width, Modifier.rightClick(hold).combinedClickable(onClick = onClick, onLongClick = hold), name) {
+        FolderPicture(catalog, picture)
+        AddedThumbnailBadge()
+        AddedCreatorMenu(listOf(slug), slug in catalog.shownAddedCreators, menu) { menu = false }
     }
 }
 
@@ -1062,10 +1072,8 @@ internal fun AddedEffectBadge(modifier: Modifier = Modifier) {
 
 @Composable
 private fun AddEffectTile(width: Float, onClick: () -> Unit) {
-    Column(Modifier.width(width.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor().clickable(onClick = onClick).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)).background(RecommendedBg), Alignment.Center) {
-            Text(stringResource(R.string.added_effect_card), Modifier.padding(5.dp), color = Am.OnDark, fontSize = if (deskLayout) 13.sp else 12.sp, textAlign = TextAlign.Center)
-        }
+    PackTile(width, Modifier.clickable(onClick = onClick)) {
+        Text(stringResource(R.string.added_effect_card), Modifier.padding(5.dp), color = Am.OnDark, fontSize = if (deskLayout) 13.sp else 12.sp, textAlign = TextAlign.Center)
     }
 }
 
