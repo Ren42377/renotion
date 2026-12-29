@@ -2,7 +2,7 @@ package app.absentmotion
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
@@ -65,5 +65,5 @@ internal fun RenotionTheme(editor: Boolean, content: @Composable () -> Unit) {
         )
     }
     val motion = remember { MotionScheme.expressive() }
-    MaterialTheme(colorScheme = colors, shapes = RenotionShapes, motionScheme = motion, content = content)
+    MaterialExpressiveTheme(colorScheme = colors, shapes = RenotionShapes, motionScheme = motion, content = content)
 }
