@@ -18,6 +18,42 @@ import app.absentmotion.export.ExportAudio
 import app.absentmotion.model.Scene
 import kotlin.math.max
 
+// At most one rebuild waits on the executor. Playback may also prepare the last
+// request synchronously, so only the first result for that request can publish.
+internal class AudioSceneUpdates {
+    class Request(val scene: Scene)
+    private var pending: Request? = null
+    private var queued = false
+    @Volatile var latest: Scene? = null
+        private set
+
+    @Synchronized fun offer(scene: Scene): Boolean {
+        latest = scene
+        pending = Request(scene)
+        if (queued) return false
+        queued = true
+        return true
+    }
+
+    @Synchronized fun take(worker: Boolean): Request? {
+        if (worker) queued = false
+        return pending
+    }
+
+    @Synchronized fun publish(request: Request, install: () -> Unit): Boolean {
+        if (request !== pending) return false
+        pending = null
+        install()
+        return true
+    }
+
+    @Synchronized fun clear() {
+        pending = null
+        queued = false
+        latest = null
+    }
+}
+
 class AudioEngine(context: Context) {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -72,13 +108,9 @@ class AudioEngine(context: Context) {
         }
     }
 
-    @Volatile private var lastScene: Scene? = null
     private val rebuild = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "am-audio-scene").apply { isDaemon = true } }
-    private val rebuildLock = Any()
-    private var pendingScene: Scene? = null
-    private var builtScene: Scene? = null
-    private var sceneGeneration = 0L
-    private val blipsReady: () -> Unit = { main.post { lastScene?.let(::setScene) } }
+    private val updates = AudioSceneUpdates()
+    private val blipsReady: () -> Unit = { main.post { updates.latest?.let(::setScene) } }
     private val mixFor: (Scene, Int) -> app.absentmotion.export.AudioMix? = { scene, rate -> OfflineMix.of(this.context, scene, Resampler.ULTRA, rate) }
 
     init {
@@ -89,34 +121,18 @@ class AudioEngine(context: Context) {
     }
 
     fun setScene(scene: Scene) {
-        if (closed) return
-        lastScene = scene
-        synchronized(rebuildLock) {
-            pendingScene = scene
-            sceneGeneration++
+        if (closed || !updates.offer(scene)) return
+        try {
+            rebuild.execute { prepareClips(worker = true) }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            if (!closed) throw e
         }
-        if (!rebuild.isShutdown) runCatching { rebuild.execute { drainScene() } }
     }
 
-    private fun drainScene() {
-        while (!closed) {
-            val (scene, generation) = synchronized(rebuildLock) {
-                val next = pendingScene ?: return
-                pendingScene = null
-                next to sceneGeneration
-            }
-            val prepared = AudioClip.of(scene, wait = false)
-            if (closed) return
-            val publish = synchronized(rebuildLock) {
-                if (generation != sceneGeneration) false
-                else {
-                    clips = prepared
-                    builtScene = scene
-                    true
-                }
-            }
-            if (publish) installSounds(prepared)
-        }
+    private fun prepareClips(worker: Boolean) {
+        val request = updates.take(worker) ?: return
+        val prepared = AudioClip.of(request.scene, wait = false)
+        if (!closed && updates.publish(request) { clips = prepared }) installSounds(prepared)
     }
 
     private fun installSounds(next: List<AudioClip>) {
@@ -126,26 +142,8 @@ class AudioEngine(context: Context) {
         }
     }
 
-    private fun ensureLatestClips() {
-        val scene = synchronized(rebuildLock) {
-            pendingScene ?: lastScene?.takeIf { it.node !== builtScene?.node }
-        } ?: return
-        val generation = synchronized(rebuildLock) { sceneGeneration }
-        val prepared = AudioClip.of(scene, wait = false)
-        val publish = synchronized(rebuildLock) {
-            if (generation != sceneGeneration) false
-            else {
-                pendingScene = null
-                clips = prepared
-                builtScene = scene
-                true
-            }
-        }
-        if (publish) installSounds(prepared)
-    }
-
     fun play(startMs: Double, speed: Double = 1.0): Boolean {
-        ensureLatestClips()
+        prepareClips(worker = false)
         val previous = session
         previous?.halt()
         if (closed || !clips.audibleAfter(startMs, sounds::get)) { session = null; listen(false); return false }
@@ -188,9 +186,8 @@ class AudioEngine(context: Context) {
         closed = true
         if (ExportAudio.mixFor === mixFor) ExportAudio.mixFor = null
         rebuild.shutdownNow()
-        synchronized(rebuildLock) { pendingScene = null }
+        updates.clear()
         TextBlips.listeners -= blipsReady
-        lastScene = null
         clips = emptyList()
         release()
     }
