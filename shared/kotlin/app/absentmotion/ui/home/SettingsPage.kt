@@ -191,8 +191,8 @@ private fun Header(title: String, scroll: ScrollState, onBack: () -> Unit) {
 private fun Modifier.pressable(onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(dampingRatio = 0.7f, stiffness = 900f), label = "press")
-    return this.graphicsLayer { scaleX = scale; scaleY = scale }.clickable(source, androidx.compose.foundation.LocalIndication.current, onClick = onClick)
+    val scale = animateFloatAsState(if (pressed) 0.97f else 1f, app.absentmotion.ui.theme.Motion.press(pressed), label = "press")
+    return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clickable(source, androidx.compose.foundation.LocalIndication.current, onClick = onClick)
 }
 
 @Composable
