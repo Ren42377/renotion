@@ -22,7 +22,7 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ninja-build
+          sudo apt-get install -y --no-install-recommends ninja-build acl
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
             "cmake;3.31.6" "ndk;30.0.16248370" "emulator" "system-images;android-35;google_apis;x86_64"
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -71,7 +71,15 @@ jobs:
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           adb install "$RUNNER_TEMP/emulator.apk"
-          adb shell "run-as $pkg mkdir -p files"
+          adb shell "run-as $pkg mkdir -p files shared_prefs"
+          app_version="$(sed -n 's/^versionName=//p' version.properties)"
+          adb shell -T "run-as $pkg sh -c 'cat > shared_prefs/settings.xml'" <<XML
+          <map>
+            <int name="onboarding" value="2" />
+            <int name="tutorialAsk" value="2" />
+            <string name="whatsNewSeen">$app_version</string>
+          </map>
+          XML
           adb shell -T "run-as $pkg sh -c 'cat > files/smoke.xml'" <<'XML'
           <scene title="Renotion Motion Smoke" width="1080" height="1080" fps="30" totalTime="5000" bgcolor="#ff252033">
             <shape id="1" startTime="0" endTime="5000" fillType="color" s=".rect">
@@ -80,26 +88,51 @@ jobs:
             </shape>
           </scene>
           XML
+          capture_screen() {
+            local name="$1" expected="$2"
+            for attempt in 1 2 3 4; do
+              adb shell uiautomator dump /sdcard/renotion-window.xml > /dev/null || true
+              adb exec-out cat /sdcard/renotion-window.xml > "$report/$name.xml" || true
+              if grep -Fq "$expected" "$report/$name.xml"; then
+                adb exec-out screencap -p > "$report/$name.png"
+                return 0
+              fi
+              sleep 2
+            done
+            adb exec-out screencap -p > "$report/$name.png"
+            echo "::error::Expected '$expected' on $name"
+            return 1
+          }
+
           for mode in no yes; do
             adb shell cmd uimode night "$mode"
             adb shell am force-stop "$pkg"
-            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true               | tee "$report/start-home-$mode.txt"
+            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true \
+              | tee "$report/start-home-$mode.txt"
             grep -q 'Status: ok' "$report/start-home-$mode.txt"
-            sleep 8
-            adb exec-out screencap -p > "$report/home-$mode.png"
+            capture_screen "home-$mode" 'content-desc="New project"'
             adb shell am force-stop "$pkg"
-            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true               --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-editor-$mode.txt"
+            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true \
+              --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-editor-$mode.txt"
             grep -q 'Status: ok' "$report/start-editor-$mode.txt"
-            sleep 10
+            capture_screen "editor-before-$mode" 'Renotion Motion Smoke'
             adb shell dumpsys gfxinfo "$pkg" reset > /dev/null
             for x in 260 530 820 490; do
               adb shell input swipe "$x" 1670 480 1670 330
             done
-            adb exec-out screencap -p > "$report/editor-$mode.png"
             adb shell dumpsys gfxinfo "$pkg" framestats > "$report/frames-$mode.txt"
-            grep -q 'Total frames rendered' "$report/frames-$mode.txt"
+            capture_screen "editor-$mode" 'Renotion Motion Smoke'
+            grep -Eq 'Total frames rendered: [1-9][0-9]*' "$report/frames-$mode.txt"
             adb shell pidof "$pkg" > /dev/null
           done
+
+          adb shell wm size 1920x1080
+          adb shell wm density 160
+          adb shell am force-stop "$pkg"
+          adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true --ez desklayout true \
+            --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-desktop-layout.txt"
+          grep -q 'Status: ok' "$report/start-desktop-layout.txt"
+          capture_screen desktop-layout 'Renotion Motion Smoke'
 
       - name: Upload screenshots and measurements
         if: always()
