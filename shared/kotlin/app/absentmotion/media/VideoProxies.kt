@@ -51,7 +51,7 @@ import app.absentmotion.ai.AudioCopy
 import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.platform.makeProxyOnDesktop
 import app.absentmotion.model.Scene
-import app.absentmotion.model.layerTracks
+import app.absentmotion.model.videoTracks
 import app.absentmotion.model.playsBackward
 
 internal object ProxyRules {
@@ -470,10 +470,10 @@ internal fun mediaVersion(context: Context, uri: String): String? = if (Platform
 } else fileVersion(context.contentResolver, Uri.parse(uri))
 
 internal fun Scene.backwardVideoUris(): Set<String> =
-    layerTracks().mapNotNullTo(LinkedHashSet()) { track -> track.layer.takeIf { it.playsBackward }?.mediaFill?.takeIf { it.video && !isMissing(it.uri) }?.uri }
+    videoTracks().mapNotNullTo(LinkedHashSet()) { track -> track.videoUri?.takeIf { track.layer.playsBackward } }
 
 internal fun Scene.videoUris(): Set<String> =
-    layerTracks().mapNotNullTo(LinkedHashSet()) { track -> track.layer.mediaFill?.takeIf { it.video && !isMissing(it.uri) }?.uri }
+    videoTracks().mapNotNullTo(LinkedHashSet()) { it.videoUri }
 
 private fun reuseEarlier(context: Context, earlier: File, done: File, source: SourceInfo, shortSide: Int, always: Boolean): Boolean {
     if (source.rotation != 0 || !earlier.isFile) return false

@@ -91,6 +91,7 @@ internal fun Layer.nestedHostTime(inner: Double, hostFps: Int): Double =
     if (nested == null) inner else NestedClock(this, hostFps).hostTime(inner)
 
 internal class LayerTrack(val layer: Layer, val scene: Scene, val parents: List<Pair<Layer, Int>>) {
+    val videoUri = if (layer.node["fillVideo"] == null) null else layer.mediaFill?.takeIf { it.video }?.uri
     private val clocks = parents.map { (parent, fps) -> NestedClock(parent, fps) }
     private val levels = parents.map { it.first } + layer
     private val starts = DoubleArray(levels.size) { levels[it].startTime.toDouble() }
@@ -125,6 +126,13 @@ internal class LayerTrack(val layer: Layer, val scene: Scene, val parents: List<
 internal fun Scene.layerTracks(): List<LayerTrack> {
     val cache = node.sceneCache()
     return cache.tracks ?: buildLayerTracks().also { cache.tracks = it }
+}
+
+internal fun Scene.videoTracks(): List<LayerTrack> {
+    val cache = node.sceneCache()
+    return cache.videoTracks ?: layerTracks().filter {
+        it.videoUri != null && !isMissing(it.videoUri)
+    }.also { cache.videoTracks = it }
 }
 
 private fun Scene.buildLayerTracks(): List<LayerTrack> = buildList {

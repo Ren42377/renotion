@@ -32,6 +32,7 @@ import app.absentmotion.i18n.AppText
 import app.absentmotion.i18n.txt
 import app.absentmotion.export.Smoothing
 import app.absentmotion.media.VideoLibrary
+import app.absentmotion.media.PreviewStatus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import app.absentmotion.effects.AddedEffect
@@ -768,8 +769,8 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             applyPending()
             val v = view ?: return
             val sceneChanged = scene?.node !== renderedScene
-            val exact = mediaScene?.let { videos?.previewReady(it, v.timeMs, playing) } != false
-            if (!sceneChanged && !exact && mediaScene?.let { videos?.previewShown(it, v.timeMs, playing) } == false) return pauseWatch()
+            val status = mediaScene?.let { videos?.previewStatus(it, v.timeMs, playing) } ?: PreviewStatus.Ready
+            if (!sceneChanged && status == PreviewStatus.Waiting) return pauseWatch()
             if (target != 0L) {
                 val native = engine()
                 if (watchPaused) {
@@ -797,7 +798,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                     if (RenderStats.recording) RenderStats.add(lastRenderMs, v.timeMs)
                     renders++
                     if (presentedTo.value !== surface) presentedTo.value = surface
-                    if (exact) renderedView.value = RenderedView(shownSerial, v.timeMs)
+                    if (status == PreviewStatus.Ready) renderedView.value = RenderedView(shownSerial, v.timeMs)
                 }
             }
         } catch (e: Exception) {
@@ -817,7 +818,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             return withContext(dispatcher) {
                 if (closed || capturing || playing || target == 0L || mediaScene != document || !accept()) return@withContext null
                 applyPending()
-                if (videos?.previewReady(document, timeMs, false) == false) return@withContext null
+                if (videos != null && videos.previewStatus(document, timeMs, false) != PreviewStatus.Ready) return@withContext null
                 capturing = true
                 try {
                     prepareTextTime(timeMs)

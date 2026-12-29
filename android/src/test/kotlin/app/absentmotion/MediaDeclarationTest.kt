@@ -13,6 +13,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class MediaDeclarationTest {
+    @Test fun cachedMediaKeepsFirstMatchAndBookmarksFollowNewSceneNodes() {
+        val entries = (0..9).joinToString("") { """<media uri="clip$it" filename="$it"/>""" }
+        val scene = Scene.parse("""<scene fps="30">$entries<media uri="clip1" filename="later"/>
+            <bookmark t="90"/><bookmark t="10"/><bookmark t="bad"/></scene>""")
+        assertEquals("1", scene.media("clip1")?.filename)
+        assertEquals("9", scene.media("clip9")?.filename)
+        assertEquals(null, scene.media("unknown"))
+        assertEquals(listOf(10, 90), scene.bookmarks)
+        assertEquals(emptyList<Int>(), scene.withoutBookmarks().bookmarks)
+        assertEquals(listOf(10, 90), scene.bookmarks)
+    }
+
     @Test fun aVideosFrameRateIsStoredAsFramesPerSecond() {
         assertEquals("30.00", fpsText(30f))
         assertEquals("29.97", fpsText(29.97f))

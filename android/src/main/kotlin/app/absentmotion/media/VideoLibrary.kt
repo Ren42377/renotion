@@ -126,7 +126,12 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     private data class Request(
         val scene: Scene, val timeMs: Int, val playing: Boolean,
         val smoothing: Smoothing = Smoothing(), val fps: Int = 0, val warm: Boolean = false,
-    ) { val born = System.nanoTime() }
+    ) {
+        val born = System.nanoTime()
+        // The render thread needs current samples even while the IO worker looks ahead.
+        val current by lazy(LazyThreadSafetyMode.PUBLICATION) { scene.activeVideoSamples(timeMs) }
+        val visible by lazy(LazyThreadSafetyMode.PUBLICATION) { scene.videoSamples(timeMs, playing, warm, current) }
+    }
 
     init {
         scope.launch {
@@ -139,7 +144,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
                     request.scene.videoUris().forEach { VideoProxies.request(context, it) }
                 }
                 reconcile(request)
-                for (layer in visible(request)) sessions[layer.layer.id]?.request(request, layer)
+                for (layer in request.visible) sessions[layer.layer.id]?.request(request, layer)
             }
         }
     }
@@ -154,10 +159,6 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         latest = next
         if (!paused) requests.trySend(next)
     }
-
-    @Volatile private var shown: Pair<Request, List<VideoSample>>? = null
-
-    private fun visible(request: Request) = shown?.takeIf { it.first === request }?.second ?: request.scene.videoSamples(request.timeMs, request.playing, request.warm).also { shown = request to it }
 
     private fun parkSpareDecoder(source: String?, version: String?, generation: Int, decoder: VideoDecoder?) {
         if (decoder == null) return
@@ -188,14 +189,15 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     }
 
     private suspend fun reconcile(request: Request, pool: Boolean = request.playing) {
-        val wanted = visible(request).associateBy { it.layer.id }
+        if (request.visible.isEmpty() && sessions.isEmpty()) return
+        val wanted = request.visible.associateBy { it.layer.id }
         for ((id, session) in sessions.toMap()) {
-            if (wanted[id]?.layer?.mediaFill?.uri != session.uri) {
+            if (wanted[id]?.track?.videoUri != session.uri) {
                 sessions.remove(id)
                 session.close(pool = pool)
             }
         }
-        for ((id, layer) in wanted) sessions.getOrPut(id) { Session(id, layer.layer.mediaFill!!.uri) }
+        for ((id, layer) in wanted) sessions.getOrPut(id) { Session(id, checkNotNull(layer.track.videoUri)) }
     }
 
     suspend fun <T> withExact(
@@ -205,7 +207,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         try {
             val request = Request(scene, timeMs, false, smoothing, fps)
             reconcile(request, pool = true)
-            val wanted = visible(request)
+            val wanted = request.visible
             wanted.forEach { installed.remove(it.layer.id) }
             if (wanted.isNotEmpty()) withContext(Dispatchers.IO) {
                 wanted.map { layer -> async { sessions.getValue(layer.layer.id).exact(request, layer) } }.awaitAll()
@@ -217,19 +219,12 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
         }
     }
 
-    fun previewReady(scene: Scene, timeMs: Int, playing: Boolean): Boolean =
-        scene.videoSamples(timeMs, playing, warm = false).all { sample ->
-            val uri = sample.layer.mediaFill?.uri
-            uri == null || scene.isMissing(uri) || sessions[sample.layer.id]?.failed == true ||
-                installed[sample.layer.id]?.matches(scene, timeMs, playing) == true
-        }
-
-    fun previewShown(scene: Scene, timeMs: Int, playing: Boolean): Boolean =
-        scene.videoSamples(timeMs, playing, warm = false).all { sample ->
-            val uri = sample.layer.mediaFill?.uri
-            uri == null || scene.isMissing(uri) || sessions[sample.layer.id]?.failed == true ||
-                installed[sample.layer.id]?.uri == uri
-        }
+    internal fun previewStatus(scene: Scene, timeMs: Int, playing: Boolean): PreviewStatus {
+        val request = latest
+        val current = if (request != null && request.scene.node === scene.node && request.timeMs == timeMs)
+            request.current else scene.activeVideoSamples(timeMs)
+        return current.previewStatus(scene, timeMs, playing, { sessions[it]?.failed == true }, installed::get)
+    }
 
     fun refresh() { latest?.let { requests.trySend(it) } }
 
@@ -238,7 +233,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
     fun trim(): Job = scope.launch {
         lock.withLock {
             if (holds.held) return@withLock
-            val now = latest?.let { request -> request.scene.videoSamples(request.timeMs, request.playing, warm = false).map { it.layer.id }.toSet() }.orEmpty()
+            val now = latest?.current?.mapTo(HashSet()) { it.layer.id }.orEmpty()
             for ((id, session) in sessions.toMap()) if (id !in now) { sessions.remove(id); session.close() }
             clearSpareDecoders()
         }
@@ -423,7 +418,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
 
         private fun obsolete(request: Request, exact: Boolean): Boolean = !exact && latest.let { now ->
             paused || stopped || ((!request.playing || now?.playing != true) && now !== request) ||
-                now.scene != request.scene || visible(now).none { it.layer.id == id }
+                now.scene != request.scene || now.visible.none { it.layer.id == id }
         }
 
         private suspend fun trail(source: VideoDecoder, request: Request, sample: VideoSample, exact: Boolean) {
@@ -461,7 +456,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             }
             if (!exact && System.nanoTime() < retryAt) return null
             fun obsolete(): Boolean = obsolete(request, exact)
-            fun abandoned(): Boolean = !exact && latest.let { now -> now == null || paused || stopped || visible(now).none { it.layer.id == id } }
+            fun abandoned(): Boolean = !exact && latest.let { now -> now == null || paused || stopped || now.visible.none { it.layer.id == id } }
             if (obsolete()) return null
             if (!exact && proxyRevision != VideoProxies.revision.value) {
                 proxyRevision = VideoProxies.revision.value

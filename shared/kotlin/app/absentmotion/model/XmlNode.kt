@@ -20,7 +20,10 @@ data class XmlNode(
         @Volatile var layers: List<Layer>? = null
         @Volatile var ids: Map<Long, XmlNode>? = null
         @Volatile var tracks: List<LayerTrack>? = null
+        @Volatile var videoTracks: List<LayerTrack>? = null
         @Volatile var media: List<MediaDeclaration>? = null
+        @Volatile var mediaByUri: Map<String, MediaDeclaration>? = null
+        @Volatile var bookmarks: List<Int>? = null
     }
 
     @Volatile private var sceneCache: SceneCache? = null
