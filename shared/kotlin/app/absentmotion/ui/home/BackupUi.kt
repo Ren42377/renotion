@@ -190,12 +190,13 @@ internal fun BackupRows(settings: AppSettings, onRestored: () -> Unit) {
     )
 }
 
-internal fun isWeeklyBackupName(name: String?) = name != null && name.startsWith(WEEKLY_PREFIX) && name.endsWith("." + Backup.EXTENSION)
+internal fun isWeeklyBackupName(name: String?) = name != null &&
+    (name.startsWith(WEEKLY_PREFIX) || name.startsWith("AbsentMotion-weekly-")) && name.endsWith("." + Backup.EXTENSION)
 
 private fun displayName(context: Context, uri: Uri): String? =
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
 
-private const val WEEKLY_PREFIX = "AbsentMotion-weekly-"
+private const val WEEKLY_PREFIX = "Renotion-weekly-"
 
 private fun stamp() = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))
 

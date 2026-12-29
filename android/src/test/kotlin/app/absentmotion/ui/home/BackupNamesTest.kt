@@ -6,6 +6,7 @@ import org.junit.Test
 
 class BackupNamesTest {
     @Test fun onlyTheAppsOwnWeeklyBackupsMayBeReplaced() {
+        assertTrue(isWeeklyBackupName("Renotion-weekly-2026-10-22-1030.absbackup"))
         assertTrue(isWeeklyBackupName("AbsentMotion-weekly-2026-10-22-1030.absbackup"))
         assertTrue(isWeeklyBackupName("AbsentMotion-weekly-2026-10-22-1030 (1).absbackup"))
         assertFalse(isWeeklyBackupName("AbsentMotion-weekly-2026-10-22-1030.absbackup copy.zip"))

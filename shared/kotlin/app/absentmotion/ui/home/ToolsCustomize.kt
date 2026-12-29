@@ -520,7 +520,7 @@ internal fun QuickEditor(settings: AppSettings, chosen: List<String> = settings.
                     QuickLine(width, false) { Inert(quickLabel("app")) { QuickItem("app", settings, {}, {}) } }
                     var last: String? = "app"
                     shown.forEach { id ->
-                        if (quickGap(last, id)) Spacer(Modifier.height(CardGap))
+                        if (quickGap(last)) Spacer(Modifier.height(CardGap))
                         last = id
                         key(id) {
                             Row(Modifier.animateToolPlace(board, id, scope), verticalAlignment = Alignment.CenterVertically) {

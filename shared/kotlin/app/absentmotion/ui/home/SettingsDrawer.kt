@@ -131,7 +131,7 @@ fun SettingsDrawer(settings: AppSettings, drawer: androidx.compose.material3.Dra
                 DrawerTitle()
                 var last: String? = null
                 for (id in settings.quickSettings) {
-                    if (quickGap(last, id)) Spacer(Modifier.height(CardGap))
+                    if (quickGap(last)) Spacer(Modifier.height(CardGap))
                     last = id
                     androidx.compose.runtime.key(id) { QuickItem(id, settings, onAdvanced) { open = it } }
                 }
@@ -151,7 +151,7 @@ fun SettingsDrawer(settings: AppSettings, drawer: androidx.compose.material3.Dra
 
 internal val DrawerWidth = 280.dp
 
-internal fun quickGap(last: String?, id: String): Boolean = last != null
+internal fun quickGap(last: String?): Boolean = last != null
 
 @Composable
 internal fun DrawerTitle() = Text(

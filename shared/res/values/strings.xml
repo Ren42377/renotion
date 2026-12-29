@@ -3331,7 +3331,7 @@
     <string name="ctool_bad_zip">This file isn\'t a tool.</string>
     <string name="ctool_by">by %1$s</string>
     <string name="ctool_can_do">What it can do</string>
-    <string name="ctool_changed">This tool\'s files changed since it was added. Add it again from Community.</string>
+    <string name="ctool_changed">This tool\'s files changed since it was added. Add it again from a signed tool file.</string>
     <string name="ctool_connects_to">Connects to</string>
     <string name="ctool_duplicate">The tool has the same file twice: %1$s</string>
     <string name="ctool_extra_file">Tools can only hold tool.json, main.js, logo.svg, WebAssembly files, a readme and a licence. Found: %1$s</string>
