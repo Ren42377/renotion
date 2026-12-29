@@ -21,7 +21,6 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.fontNames
 import app.absentmotion.ui.editor.addPicked
 import app.absentmotion.ui.editor.importSvgFile
-import app.absentmotion.ui.home.Updates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -157,11 +156,7 @@ internal object TestHooks {
         DebugFrameInterpolation.warps = intent.getIntExtra("interpWarps", 1)
         DebugFrameInterpolation.alpha = intent.getFloatExtra("interpAlpha", 0.15f)
         DebugFrameInterpolation.fuse = intent.getIntExtra("interpFuse", 4)
-        intent.getStringExtra("fakeversion")?.let { Updates.installedOverride = it }
-        intent.getStringExtra("updatefixture")?.let { Updates.source = UpdateFixture(it) }
-        intent.getStringExtra("communityfixture")?.let { app.absentmotion.library.CommunityFeed.source = CommunityFixture(it) }
         intent.getStringExtra("addons")?.let { app.absentmotion.ai.AddonRelease.base = it }
-        if (intent.getBooleanExtra("updatecheck", false)) Updates.check(activity, activity.settings, manual = true)
         intent.getFloatExtra("tutorialfont", 0f).takeIf { it > 0f }?.let { app.absentmotion.ui.tutorial.Tutorial.fontScale = it }
         if (intent.getBooleanExtra("thumbdecode", false)) scope.launch(Dispatchers.IO) {
             val catalog = engine.effects.first { it.definitions.isNotEmpty() }
