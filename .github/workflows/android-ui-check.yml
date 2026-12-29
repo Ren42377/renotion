@@ -77,6 +77,7 @@ jobs:
           <map>
             <int name="onboarding" value="2" />
             <int name="tutorialAsk" value="2" />
+            <string name="theme">system</string>
             <string name="whatsNewSeen">$app_version</string>
           </map>
           XML
