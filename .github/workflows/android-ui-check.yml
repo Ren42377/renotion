@@ -31,10 +31,10 @@ jobs:
 
       - name: Cache x86-64 Skia
         id: skia
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: skia-x64-ndk30-${{ hashFiles('tools/build_*.sh', 'tools/skia*.*', 'tools/skia-patches/*') }}
-          path: |
+          path: &skia_paths |
             third_party/skia/include
             third_party/skia/src
             third_party/skia/modules
@@ -44,6 +44,13 @@ jobs:
 
       - if: steps.skia.outputs.cache-hit != 'true'
         run: tools/build_skia.sh x64
+
+      - name: Save x86-64 Skia
+        if: steps.skia.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: ${{ steps.skia.outputs.cache-primary-key }}
+          path: *skia_paths
 
       - name: Build the emulator-only APK
         run: |
