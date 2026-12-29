@@ -28,68 +28,11 @@ class CommunityTest {
         fun withAsset(value: String) = item(",\"asset\":" + org.json.JSONObject.quote(value))
         val release = withAsset("effect-fun-pack.abmfx")
         assertEquals("effect-fun-pack.abmfx", release.asset)
-        assertEquals("https://github.com/Comett1225/AbsentMotion-Community/releases/download/items/effect-fun-pack.abmfx", communityDownloadUrl(release))
         assertNotNull(withAsset("x".repeat(120)).asset)
         val invalid = listOf("", "../asset", "a b", "a%2Fb", "..", "x".repeat(121)).map(::withAsset)
         for (raw in invalid + listOf(item(""), item(",\"asset\":42"), item(",\"asset\":null"))) {
             assertNull(raw.asset)
-            assertEquals(COMMUNITY_RAW + raw.file, communityDownloadUrl(raw))
         }
-    }
-
-    @Test fun releaseDownloadsTrustOnlyTheUpdatersAssetHostsAfterRedirect() {
-        for (host in listOf("objects.githubusercontent.com", "release-assets.githubusercontent.com")) {
-            val target = URI("https://$host/asset?ticket=123")
-            assertTrue(CommunityReleaseSource.allows(target, first = false))
-            assertFalse(CommunityReleaseSource.allows(target, first = true))
-        }
-        assertFalse(CommunityReleaseSource.allows(URI("https://raw.githubusercontent.com/asset"), first = false))
-        assertFalse(CommunityReleaseSource.allows(URI("http://release-assets.githubusercontent.com/asset"), first = false))
-    }
-
-    @Test fun releaseCountsReadOnlyValidAssetNamesAndNonnegativeIntegers() {
-        val counts = parseCommunityDownloadCounts("""
-            {"assets":[
-              {"name":"effect-fun-pack.abmfx","download_count":1234},
-              {"name":"preset-zero.xml","download_count":0},
-              {"name":"bundle-large.absproj","download_count":2147483648},
-              {"name":"bundle-missing.absproj"},
-              {"name":"preset-negative.xml","download_count":-1},
-              {"name":"preset-decimal.xml","download_count":1.5},
-              {"name":"preset-string.xml","download_count":"50"},
-              {"name":"../item","download_count":1}
-            ]}
-        """.trimIndent())
-        assertEquals(mapOf("effect-fun-pack.abmfx" to 1234L, "preset-zero.xml" to 0L, "bundle-large.absproj" to 2147483648L), counts)
-    }
-
-    @Test fun releaseCountsCacheLastsAnHourInMemoryAndOnDisk() {
-        var now = 1000L
-        val file = File(tmp.root, "community/counts.json")
-        val cache = CommunityCountsCache(file) { now }
-        val fresh = mapOf("bundle-clip.absproj" to 5L)
-        assertEquals(fresh, cache.counts { fresh })
-        now += COMMUNITY_COUNTS_TTL_MS - 1
-        assertEquals(fresh, cache.counts { throw AssertionError("memory cache missed") })
-        assertEquals(fresh, CommunityCountsCache(file) { now }.counts { throw AssertionError("disk cache missed") })
-        now += 1
-        assertTrue(cache.counts { throw java.io.IOException() }.isEmpty())
-        assertTrue(CommunityCountsCache(file) { now }.counts { throw AssertionError("failure was not cached") }.isEmpty())
-        now += COMMUNITY_COUNTS_TTL_MS
-        val updated = mapOf("bundle-clip.absproj" to 8L)
-        assertEquals(updated, cache.counts { updated })
-    }
-
-    @Test fun aCountsFetchStoppedByLeavingTheTabIsNotCached() {
-        val file = File(tmp.root, "community/counts.json")
-        val cache = CommunityCountsCache(file) { 1000L }
-        assertTrue(cache.counts { throw java.io.InterruptedIOException("thread interrupted") }.isEmpty())
-        assertFalse(file.exists())
-        val fresh = mapOf("bundle-clip.absproj" to 5L)
-        assertEquals(fresh, cache.counts { fresh })
-        assertEquals(fresh, CommunityCountsCache(file) { 1000L }.counts { throw AssertionError("disk cache missed") })
-        assertTrue(CommunityCountsCache(File(tmp.root, "other.json")) { 1000L }.counts { throw java.net.SocketTimeoutException() }.isEmpty())
-        assertTrue(File(tmp.root, "other.json").exists())
     }
 
     @Test fun parseCommunityIndexReadsValidItemsAndIgnoresUnknownKind() {
@@ -276,50 +219,6 @@ class CommunityTest {
         assertTrue("24 pictures of 100 ms took $ms ms", ms < 1200)
     }
 
-    @Test fun cancelledPackPicturesReportNoProgressAfterwards() {
-        val slow = java.util.concurrent.CountDownLatch(1)
-        val asked = java.util.concurrent.CountDownLatch(1)
-        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/") { exchange ->
-            if (exchange.requestURI.path.endsWith("slow.webp")) { asked.countDown(); slow.await() }
-            exchange.sendResponseHeaders(404, -1)
-            exchange.close()
-        }
-        val threads = java.util.concurrent.Executors.newCachedThreadPool()
-        server.executor = threads
-        server.start()
-        val base = "http://127.0.0.1:${server.address.port}/"
-        val old = CommunityFeed.source
-        CommunityFeed.source = object : app.absentmotion.ui.home.UpdateSource {
-            override val releases = base
-            override val https = false
-            override fun asset(tag: String, name: String) = base + name
-            override fun allows(url: URI, first: Boolean) = url.host == "127.0.0.1" && url.port == server.address.port
-        }
-        try {
-            val contents = listOf("fast", "slow").map { org.json.JSONObject().put("id", "maker.$it").put("name", it).put("version", 1).put("thumbnail", "effects/pack/$it.webp") }
-            val item = parseCommunityIndex(org.json.JSONObject().put("format", "absentmotion-community").put("version", 2).put("items", org.json.JSONArray(listOf(
-                org.json.JSONObject().put("kind", "effect").put("name", "pack").put("file", "effects/pack/pack.abmfx").put("bytes", 20).put("sha256", shaA)
-                    .put("contents", org.json.JSONArray(contents))))).toString(), 60).items.single()
-            val calls = java.util.concurrent.atomic.AtomicInteger()
-            val worker = Thread { runCatching { CommunityClient(tmp.newFolder()).effectPictures(item) { calls.incrementAndGet() } } }
-            worker.start()
-            assertTrue(asked.await(5, java.util.concurrent.TimeUnit.SECONDS))
-            worker.interrupt()
-            worker.join(5000)
-            assertFalse(worker.isAlive)
-            val before = calls.get()
-            slow.countDown()
-            Thread.sleep(500)
-            assertEquals(before, calls.get())
-        } finally {
-            slow.countDown()
-            CommunityFeed.source = old
-            server.stop(0)
-            threads.shutdownNow()
-        }
-    }
-
     @Test fun effectThumbnailsMustSitInTheItemFolderWithTheRightKindAndSize() {
         fun entry(thumbnail: Any, hero: Any) = org.json.JSONObject().put("id", "alice.glow").put("name", "Glow").put("version", 1)
             .put("thumbnail", thumbnail).put("hero", hero).toString()
@@ -497,22 +396,6 @@ class CommunityTest {
         assertFalse(safeCommunityPath("https://x", "bundles/"))
         assertFalse(safeCommunityPath("bundles/a/", "bundles/"))
         assertFalse(safeCommunityPath("bundles2/a/a.absproj", "bundles"))
-    }
-
-    @Test fun communitySourceAllowsOnlyExactRawRepoOverHttps() {
-        fun allows(url: String) = CommunitySource.allows(URI.create(url), true)
-        val index = "${COMMUNITY_RAW}index.json"
-        assertTrue(allows(COMMUNITY_RAW))
-        assertTrue(allows(index))
-        assertTrue(allows(COMMUNITY_RAW.uppercase().replace("HTTPS://", "https://") + "bundles/a/a.absproj"))
-        assertFalse(allows("https://raw.githubusercontent.com/someone/other/main/index.json"))
-        assertFalse(allows(index.replace("raw.githubusercontent.com", "github.com")))
-        assertFalse(allows(index.replace("https://", "http://")))
-        assertFalse(allows(index.replace(".com/", ".com:444/")))
-        assertFalse(allows(index.replace("https://", "https://user@")))
-        assertFalse(allows("${COMMUNITY_RAW}bundles/../other"))
-        assertFalse(allows("${COMMUNITY_RAW}bundles/%2e%2e/other"))
-        assertFalse(allows("$index#frag"))
     }
 
     @Test fun aRepeatedKindAndNameIsListedOnce() {

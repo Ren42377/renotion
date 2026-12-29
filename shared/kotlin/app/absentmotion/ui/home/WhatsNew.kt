@@ -471,14 +471,13 @@ internal fun ChangelogIcon(dot: Boolean) {
 
 @Composable
 fun WhatsNewDialog(notes: WhatsNew, onClose: () -> Unit) {
-    val links = rememberReportLinks()
     val wide = adaptiveWindowIsWide()
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         app.absentmotion.ui.editor.panels.NativeOverlayLayer {
             if (wide) AdaptiveWindow(1000.dp, 720.dp, onDismiss = onClose) {
-                WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
+                WhatsNewCard(notes, stringResource(R.string.action_continue), { null }, onClose)
             } else Box(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 24.dp), Alignment.Center) {
-                WhatsNewCard(notes, stringResource(R.string.action_continue), links::named, onClose)
+                WhatsNewCard(notes, stringResource(R.string.action_continue), { null }, onClose)
             }
         }
     }

@@ -102,8 +102,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.produceState
-import app.absentmotion.ui.home.Outdated
-import app.absentmotion.ui.home.OutdatedHint
 import app.absentmotion.export.GifSample
 import app.absentmotion.export.frameCount
 import app.absentmotion.export.gifFrameCount
@@ -256,7 +254,6 @@ import app.absentmotion.export.withContainer
 import app.absentmotion.platform.rememberStorageAccess
 import app.absentmotion.model.Scene
 import app.absentmotion.ui.editor.ChromeIcons
-import app.absentmotion.ui.home.ReportDialog
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Motion
 import app.absentmotion.ui.theme.Presence
@@ -283,7 +280,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.aspectRatio
 import app.absentmotion.export.problem
-import app.absentmotion.export.communityBytes
 import app.absentmotion.effects.AddedEffectStore
 import app.absentmotion.effects.addedEffectUses
 import app.absentmotion.ui.home.SwitchRow
@@ -319,7 +315,7 @@ internal object SavedTemplates { var revision by androidx.compose.runtime.mutabl
 private class Failure(@StringRes val title: Int, val text: UiText, val action: UiText? = null, val proceed: (() -> Unit)? = null, val hint: Boolean = false)
 
 @Composable
-internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSettings: app.absentmotion.library.AppSettings, fromProjectList: Boolean, outdated: Outdated? = null, preset: PresetShare? = null, group: Boolean = false, onClose: () -> Unit) {
+internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSettings: app.absentmotion.library.AppSettings, fromProjectList: Boolean, preset: PresetShare? = null, group: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val bundles = remember(appSettings.bundlesFolder) { app.absentmotion.platform.bundleStore(context, appSettings.bundlesFolder) }
@@ -350,7 +346,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     DisposableEffect(settings) { onDispose { persist() } }
     var page by remember { mutableStateOf<ExportKind?>(null) }
     var beforeFrame by remember { mutableStateOf(ExportKind.Video) }
-    var community by remember { mutableStateOf(preset?.let { app.absentmotion.export.CommunityDetails(scene.title.trim().take(80), creator = appSettings.communityCreator, preset = true) }) }
+    val community = preset?.let { app.absentmotion.export.CommunityDetails(scene.title.trim().take(80), preset = true, confirmed = true, guidelinesConfirmed = true) }
     var includeAddedEffects by remember { mutableStateOf(true) }
     var lastPage by remember { mutableStateOf(ExportKind.Gif) }
     var audioPage by remember { mutableStateOf(false) }
@@ -409,8 +405,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     }
     val sequenceMs = sequenceSample?.frameMs
     var sizeFailed by remember { mutableStateOf(false) }
-    val measuredCommunity = community?.copy(title = "", description = "", creator = "", tags = emptyList(), confirmed = false, guidelinesConfirmed = false)
-    val measuredBytes by produceState<Long?>(null, kind, scene, settings.getValue(kind), frame, hasAudio, includeAddedEffects, measuredCommunity, phase is Phase.Idle) {
+    val measuredBytes by produceState<Long?>(null, kind, scene, settings.getValue(kind), frame, hasAudio, includeAddedEffects, community, phase is Phase.Idle) {
         value = null
         sizeFailed = false
         if (kind in MeasuredKinds && phase is Phase.Idle) {
@@ -842,7 +837,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     if (DESK) DeskExport(
         scene, frame, fromProjectList, engine, if (framing) listOf(ExportKind.FrameAs) else kinds, kind, { if (it == ExportKind.FrameAs) { beforeFrame = kind; page = it }; kind = it }, hasAudio, settings, check, hasEncoder, bitrateFits, explain, { help = true }, exportName,
         warning, support is Support.SlowSoftwareOnly, better?.let { suggestionLabel(video, it) }, ::useBetter, { acknowledged = warning },
-        free, estimate, timeMs, calculating, storage, blocked, asTemplate, { asTemplate = it }, { templateInfo = true }, { BundleFields(scene, engine, appSettings, community, preset, includeAddedEffects = includeAddedEffects, onIncludeAddedEffects = { includeAddedEffects = it }) { community = it } },
+        free, estimate, timeMs, calculating, storage, blocked, asTemplate, { asTemplate = it }, { templateInfo = true }, { BundleFields(scene, engine, appSettings, preset, includeAddedEffects = includeAddedEffects, onIncludeAddedEffects = { includeAddedEffects = it }) },
         phase, heat.level, note, { (phase as? Phase.Running)?.job?.cancel() }, { phase = Phase.Idle }, { (phase as? Phase.Done)?.let { share(context, it) } }, ::start,
         if (framing) closeFrame else onClose, stringResource(if (preset != null) R.string.preset_share else if (framing) R.string.export_kind_frame_as else if (group) R.string.export_group else R.string.export_title),
         preset?.let { { modifier -> PresetStill(scene, engine, modifier) } }, group,
@@ -851,7 +846,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
             .widthIn(max = if (twoPane) 980.dp else 520.dp).heightIn(max = 760.dp).pointerInput(Unit) { detectTapGestures { } }.enterFade(12.dp).clip(RoundedCornerShape(18.dp)).background(Am.SheetBg)
         else Modifier.fillMaxSize().background(Am.SheetBg).pointerInput(Unit) {}.imePadding().enterFade(12.dp),
     ) {
-        if (preset != null) BundlePage(scene, engine, appSettings, community, { community = it }, info, bar, preset, onClose, includeAddedEffects) { includeAddedEffects = it }
+        if (preset != null) BundlePage(scene, engine, appSettings, info, bar, preset, onClose, includeAddedEffects) { includeAddedEffects = it }
         else Column(Modifier.align(Alignment.TopCenter).widthIn(max = if (twoPane) Dp.Infinity else SheetMaxWidth).fillMaxSize()) {
             TitleBar(stringResource(if (group) R.string.export_group else R.string.export_title), ExportIcons.Close, stringResource(R.string.cancel)) { (phase as? Phase.Running)?.job?.cancel(); onClose() }
             if (!twoPane) info()
@@ -861,7 +856,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
                     val silent = k == ExportKind.Audio && !hasAudio
                     OptionCard(
                         selected = kind == k, enabled = !silent, icon = k.icon(), title = stringResource(k.title()),
-                        note = if (silent) stringResource(R.string.export_no_sound_short) else if (k == ExportKind.Package && community != null) stringResource(R.string.bundle_community) else optionNote(k, scene, s)?.text(),
+                        note = if (silent) stringResource(R.string.export_no_sound_short) else optionNote(k, scene, s)?.text(),
                         right = when (k) { ExportKind.Video, ExportKind.Audio, ExportKind.Package, ExportKind.FrameAs, ExportKind.Sequence, ExportKind.Gif -> ExportIcons.ChevronRight; else -> null },
                         onSelect = { if (silent) explain(NoSound) else { kind = k } },
                         onRight = { if (silent) explain(NoSound) else { kind = k; page = k } },
@@ -907,7 +902,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         }
         Presence(page == ExportKind.Package) {
             app.absentmotion.ui.editor.panels.NativeOverlayLayer {
-                BundlePage(scene, engine, appSettings, community, { community = it }, info, bar, null, { page = null }, includeAddedEffects) { includeAddedEffects = it }
+                BundlePage(scene, engine, appSettings, info, bar, null, { page = null }, includeAddedEffects) { includeAddedEffects = it }
             }
         }
         Presence(page == ExportKind.Audio) {
@@ -955,17 +950,13 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
             containerColor = Am.Card,
         )
     }
-    var reporting by remember { mutableStateOf(false) }
     failure?.let { f ->
-        if (reporting) ReportDialog(stringResource(f.title) + "\n" + f.text.text()) { reporting = false }
         AppDialog(
             onDismissRequest = { failure = null },
             title = { Text(stringResource(f.title), color = Navy) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(f.text.text(), color = Navy)
-                    if (f.hint) OutdatedHint(outdated, Modifier.padding(top = 8.dp))
-                    if (f.hint) DialogPill(stringResource(R.string.report_button), Modifier.padding(top = 12.dp), primary = false) { reporting = true }
                 }
             },
             confirmButton = { DialogPill(f.action?.text() ?: stringResource(R.string.ok)) { failure = null; f.proceed?.invoke() } },
@@ -1952,18 +1943,16 @@ private fun DeskStill(scene: Scene, time: Int, engine: EngineThread, modifier: M
     }
 }
 
-private val SuggestedTags = listOf("Edit", "Text", "Transition", "Intro", "Effects", "3D", "Shake", "Glow", "Template", "Preset")
-
 @Composable
 internal fun BundlePage(
-    scene: Scene, engine: EngineThread, settings: app.absentmotion.library.AppSettings, community: app.absentmotion.export.CommunityDetails?, onChange: (app.absentmotion.export.CommunityDetails?) -> Unit,
+    scene: Scene, engine: EngineThread, settings: app.absentmotion.library.AppSettings,
     info: @Composable () -> Unit, bar: @Composable () -> Unit, preset: PresetShare?, onBack: () -> Unit,
     includeAddedEffects: Boolean = true, onIncludeAddedEffects: (Boolean) -> Unit = {},
 ) {
     PageFrame(stringResource(if (preset != null) R.string.preset_share else R.string.project_bundle), onBack) {
         info()
         ScrollArea(Modifier.weight(1f).fillMaxWidth(), Am.SheetBg, PaddingValues(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 20.dp), GroupGap) {
-            BundleFields(scene, engine, settings, community, preset, true, includeAddedEffects, onIncludeAddedEffects, onChange)
+            BundleFields(scene, engine, settings, preset, true, includeAddedEffects, onIncludeAddedEffects)
         }
         bar()
     }
@@ -1971,23 +1960,12 @@ internal fun BundlePage(
 
 @Composable
 private fun BundleFields(
-    scene: Scene, engine: EngineThread, settings: app.absentmotion.library.AppSettings, community: app.absentmotion.export.CommunityDetails?,
+    scene: Scene, engine: EngineThread, settings: app.absentmotion.library.AppSettings,
     preset: PresetShare?, preview: Boolean = false, includeAddedEffects: Boolean, onIncludeAddedEffects: (Boolean) -> Unit,
-    onChange: (app.absentmotion.export.CommunityDetails?) -> Unit,
 ) {
-    var shown by remember { mutableStateOf(community) }
-    if (community != null) shown = community
-    Column(Modifier.fillMaxWidth()) {
-        if (preset == null) Field(stringResource(R.string.project_bundle)) {
-            Segments(listOf(Choice(false), Choice(true)), community != null, { stringResource(if (it) R.string.bundle_community else R.string.project_bundle) }, {}) { wanted ->
-                if (!wanted) onChange(null)
-                else if (community == null) onChange(app.absentmotion.export.CommunityDetails(scene.title.trim().take(80), creator = settings.communityCreator, thumbMs = scene.totalTime / 2))
-            }
-            Hint(stringResource(if (community == null) R.string.one_absproj_package_with_the_project else R.string.bundle_community_note))
-        }
-        Reveal(community != null, top = if (preset == null) FieldsGap else 0.dp, spacing = FieldsGap) {
-            shown?.let { CommunityFields(scene, engine, settings, it, preset, preview, includeAddedEffects, onChange) }
-        }
+    if (preset != null) PlaceholderField(scene, engine, preset, preview)
+    else Field(stringResource(R.string.project_bundle)) {
+        Hint(stringResource(R.string.one_absproj_package_with_the_project))
     }
     SaveInField(settings)
     val effectCount = remember(scene) { scene.addedEffectUses().size }
@@ -2021,74 +1999,6 @@ private fun SaveInField(settings: app.absentmotion.library.AppSettings) {
     }
 }
 
-@Composable
-private fun CommunityFields(scene: Scene, engine: EngineThread, settings: app.absentmotion.library.AppSettings, community: app.absentmotion.export.CommunityDetails, preset: PresetShare?, preview: Boolean, includeAddedEffects: Boolean, onChange: (app.absentmotion.export.CommunityDetails?) -> Unit) {
-    if (preset != null) PlaceholderField(scene, engine, preset, preview)
-    else Field(stringResource(R.string.community_thumbnail)) {
-        val ratio = scene.width.coerceAtLeast(1).toFloat() / scene.height.coerceAtLeast(1)
-        Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(0.5f, 2f)).clip(RoundedCornerShape(8.dp)).background(Am.Card)) {
-            DeskStill(scene, community.thumbMs, engine, Modifier.fillMaxSize())
-            SquareChooser(scene.width, scene.height, community.square(scene.width, scene.height), 12.dp, Modifier.fillMaxSize(),
-                if (DESK) { square -> onChange(community.withSquare(square, scene.width, scene.height)) } else null)
-        }
-        var picking by remember { mutableStateOf(false) }
-        Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(4.dp)).background(Navy).clickable { picking = true }, contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.community_choose_thumbnail), color = Am.OnNavy, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, style = Mixed)
-        }
-        if (picking) ThumbnailPicker(scene, engine, community, { onChange(it); picking = false }) { picking = false }
-    }
-    TextBox(R.string.community_title, community.title, 80) { onChange(community.copy(title = it)) }
-    TextBox(R.string.community_description, community.description, 500, lines = 3) { onChange(community.copy(description = it)) }
-    Chips(stringResource(R.string.community_tags), "${community.tags.size}/8") {
-        for (tag in (SuggestedTags + community.tags).distinct()) Chip(tag, tag in community.tags, enabled = tag in community.tags || community.tags.size < 8) {
-            onChange(community.copy(tags = if (tag in community.tags) community.tags - tag else (community.tags + tag).take(8)))
-        }
-    }
-    var custom by remember { mutableStateOf("") }
-    TextBox(R.string.community_tag_hint, custom, 24, done = {
-        val tag = custom.trim()
-        if (tag.isEmpty() || tag in community.tags) custom = ""
-        else if (community.tags.size < 8) {
-            onChange(community.copy(tags = community.tags + tag))
-            custom = ""
-        }
-    }) { custom = it }
-    TextBox(R.string.community_creator, community.creator, 60) { settings.communityCreator = it; onChange(community.copy(creator = it)) }
-    val context = LocalContext.current
-    val bytes = remember(scene, includeAddedEffects) {
-        scene.communityBytes(app.absentmotion.library.MediaAccess.forApp(context)) +
-            if (includeAddedEffects) AddedEffectStore(context.filesDir).bundleBytes(scene) else 0L
-    }
-    Field(stringResource(R.string.community_size), "${app.absentmotion.export.communitySizeText(bytes)} / 20 MB") {
-        if (bytes > app.absentmotion.export.CommunityLimitBytes) Text(stringResource(R.string.community_too_big, app.absentmotion.export.communitySizeText(bytes)), color = Am.HomeAccent, fontSize = 13.sp, lineHeight = 18.sp)
-    }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onChange(community.copy(confirmed = !community.confirmed)) }.padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.material3.Checkbox(community.confirmed, { onChange(community.copy(confirmed = it)) },
-            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Navy, uncheckedColor = Navy, checkmarkColor = Am.OnNavy))
-        Text(stringResource(R.string.community_confirm), color = Navy, fontSize = if (DESK) 13.sp else 15.sp)
-    }
-    var guidelinesOpen by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        androidx.compose.material3.Checkbox(community.guidelinesConfirmed, { onChange(community.copy(guidelinesConfirmed = it)) },
-            colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = Navy, uncheckedColor = Navy, checkmarkColor = Am.OnNavy))
-        val link = stringResource(R.string.community_guidelines_link)
-        val sentence = stringResource(R.string.community_follows_guidelines, link)
-        val start = sentence.indexOf(link)
-        val label = androidx.compose.ui.text.buildAnnotatedString {
-            append(sentence)
-            if (start >= 0) addLink(androidx.compose.ui.text.LinkAnnotation.Clickable("guidelines",
-                androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = Am.HomeAccent, textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))) { guidelinesOpen = true }, start, start + link.length)
-        }
-        Text(label, Modifier.weight(1f).padding(vertical = 8.dp), color = Navy, fontSize = if (DESK) 13.sp else 15.sp)
-    }
-    if (guidelinesOpen) app.absentmotion.ui.home.CommunityGuidelines { guidelinesOpen = false }
-
-}
-
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TextBox(@StringRes label: Int, value: String, limit: Int, lines: Int = 1, done: (() -> Unit)? = null, onChange: (String) -> Unit) {
     val title = stringResource(label)

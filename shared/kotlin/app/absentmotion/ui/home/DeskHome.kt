@@ -124,7 +124,7 @@ private val GridPad = 24.dp
 
 internal fun deskKey(letter: String): String = app.absentmotion.desk.ShortcutPlatform.commandKey + letter
 
-internal enum class DeskSection { Projects, Assets, Presets, Community, Templates, Tools }
+internal enum class DeskSection { Projects, Assets, Presets, Templates, Tools }
 
 @Composable
 internal fun DeskHome(
@@ -215,7 +215,6 @@ internal fun DeskHome(
                         DeskSection.Templates -> DeskTemplates(version + changes, query, onTemplate, onTemplateProject, engine)
                         DeskSection.Presets -> TemplatesTab(version + changes, onTemplate, onTemplateProject, Modifier.fillMaxSize(), query, engine, presetsOnly = true)
                         DeskSection.Tools -> ToolsTab(Modifier, store, settings, customizingTools, { customizingTools = it }, onImportLink = onImportLink) { id -> version++; onOpen(id) }
-                        DeskSection.Community -> CommunityTab(Modifier.fillMaxSize(), engine, settings::importTheme) { onImportFiles(listOf(Uri.fromFile(it))) }
                         else -> Column(Modifier.fillMaxSize()) {
                             if (app.absentmotion.platform.PlatformFeatures.desktop || settings.xmlUpload) HomeImportRow(
                                 assets, importToSection, Modifier.padding(start = GridPad, end = GridPad, top = 8.dp).then(WideCard), onImportLink,
@@ -267,7 +266,6 @@ private fun DeskHeader(
             DeskTab(stringResource(R.string.home_tab_projects), section == DeskSection.Projects, tight) { onSection(DeskSection.Projects) }
             DeskTab(stringResource(R.string.home_tab_assets), section == DeskSection.Assets, tight) { onSection(DeskSection.Assets) }
             DeskTab(stringResource(R.string.presets), section == DeskSection.Presets, tight) { onSection(DeskSection.Presets) }
-            DeskTab(stringResource(R.string.home_tab_community), section == DeskSection.Community, tight) { onSection(DeskSection.Community) }
             DeskTab(stringResource(R.string.home_tab_templates), section == DeskSection.Templates, tight) { onSection(DeskSection.Templates) }
             DeskTab(stringResource(R.string.home_tab_tools), section == DeskSection.Tools, tight) { onSection(DeskSection.Tools) }
             Spacer(Modifier.weight(1f))

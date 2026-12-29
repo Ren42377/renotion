@@ -37,9 +37,9 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = if (testCopy) "app.absentmotion.test" else if (testerBuild) "app.absentmotion.tester" else "app.absentmotion"
+        applicationId = if (testCopy) "com.ren42377.renotion.test" else if (testerBuild) "com.ren42377.renotion.tester" else "com.ren42377.renotion"
         if (testCopy) versionNameSuffix = "-test"
-        manifestPlaceholders["appLabel"] = if (testCopy) "AbsentMotion Test" else if (testerBuild) "AbsentMotion Tester" else "AbsentMotion"
+        manifestPlaceholders["appLabel"] = if (testCopy) "Renotion Test" else if (testerBuild) "Renotion Tester" else "Renotion"
         minSdk = 33
         targetSdk = 37
         versionCode = appVersion.getProperty("versionCode").toInt()

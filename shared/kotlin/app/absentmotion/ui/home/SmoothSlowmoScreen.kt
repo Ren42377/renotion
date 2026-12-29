@@ -550,10 +550,7 @@ private fun EditorSlowmoBar(
                     BigButton(stringResource(R.string.smooth_slowmo_apply), Modifier.weight(1f).fillMaxHeight(), HomeIcons.Slowmo, enabled = !applying, onClick = onApply)
                 }
                 is ToolStep.Failed -> {
-                    var reporting by remember { mutableStateOf(false) }
-                    if (reporting) ReportDialog(stringResource(R.string.tools_failed, step.message)) { reporting = false }
                     BigButton(startLabel, Modifier.weight(1f), HomeIcons.Slowmo, enabled = canStart, onClick = onStart)
-                    BigButton(stringResource(R.string.report_button), Modifier.weight(1f), primary = false) { reporting = true }
                 }
                 ToolStep.Ready -> BigButton(startLabel, Modifier.weight(1f), HomeIcons.Slowmo, enabled = canStart, onClick = onStart)
             }

@@ -46,6 +46,8 @@ import androidx.compose.ui.window.Dialog
 import app.absentmotion.R
 import app.absentmotion.i18n.text
 import app.absentmotion.library.CrashEntry
+import app.absentmotion.library.redactHome
+import app.absentmotion.library.redactPaths
 import app.absentmotion.library.CrashLogs
 import app.absentmotion.platform.DialogStatusBarIcons
 import app.absentmotion.platform.LocalContext
@@ -140,19 +142,13 @@ private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
             Text(time, color = Am.HomeMid, fontSize = 13.sp)
             Text(sentence, Modifier.padding(top = 2.dp), color = Am.Navy, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
-            var reporting by remember { mutableStateOf(false) }
-            if (reporting) CrashReportDialog(log) { reporting = false }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(Am.Navy).clickable {
-                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("AbsentMotion", scrubReport("$time\n$sentence\n\n$detail")))
+                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Renotion", scrubReport("$time\n$sentence\n\n$detail")))
                     }.padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(stringResource(R.string.crash_copy), color = Am.OnNavy, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
-                Box(
-                    Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(Am.Accent).clickable { reporting = true }.padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(stringResource(R.string.report_button), color = Am.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
             }
             Spacer(Modifier.height(14.dp))
             SelectionContainer {
@@ -161,3 +157,8 @@ private fun CrashDetails(log: CrashEntry, onBack: () -> Unit) {
         }
     }
 }
+
+private val MailAddress = Regex("""[\w.+-]+@[\w-]+(?:\.[\w-]+)+""")
+
+internal fun scrubReport(text: String, home: String? = System.getProperty("user.home")): String =
+    MailAddress.replace(redactPaths(redactHome(text, home)), "[email]")

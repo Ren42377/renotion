@@ -10,16 +10,6 @@ import zipfile
 
 from sdk import sdk_root
 
-UPDATE_SOURCE = Path(__file__).resolve().parent.parent / "shared/kotlin/app/absentmotion/ui/home/UpdateSource.kt"
-
-
-def release_signer(source=UPDATE_SOURCE):
-    found = re.findall(r'^internal const val RELEASE_SIGNER = "([0-9a-f]{64})"$', source.read_text(), re.M)
-    if len(found) != 1:
-        raise ValueError(f"{source.name}: expected exactly one RELEASE_SIGNER")
-    return found[0]
-
-
 def run(*args):
     result = subprocess.run([str(arg) for arg in args], capture_output=True, text=True)
     if result.returncode:
@@ -143,7 +133,7 @@ def check(path, build_tools, unsigned, max_api, signer=None):
     badging = run(build_tools / "aapt2", "dump", "badging", path)
     package = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.M)
     minimum = re.search(r"^(?:sdkVersion|minSdkVersion):'(\d+)'", badging, re.M)
-    if not package or not minimum or package[1] != "app.absentmotion":
+    if not package or not minimum or package[1] != "com.ren42377.renotion":
         raise ValueError("missing or unexpected package/version/minimum Android metadata")
     api = int(minimum[1])
     if api not in (26, 33) or api > max_api:
@@ -178,7 +168,7 @@ def main():
     parser.add_argument("apks", type=Path, nargs="+", help="APKs, or with --libraries .so files and folders of them")
     parser.add_argument("--unsigned", action="store_true")
     parser.add_argument("--max-api", type=int, default=37)
-    parser.add_argument("--signer", help="expected signing certificate SHA-256 (default: RELEASE_SIGNER in UpdateSource.kt)")
+    parser.add_argument("--signer", help="expected signing certificate SHA-256")
     parser.add_argument("--any-signer", action="store_true", help="accept any single signing certificate, for test keys")
     parser.add_argument("--libraries", action="store_true", help="only check that native libraries are aligned for their memory pages: 16 KB on arm64 and x86_64, 4 KB on 32-bit ARM")
     args = parser.parse_args()
@@ -195,7 +185,9 @@ def main():
     build_tools = root / "build-tools/37.0.0"
     identities = []
     try:
-        signer = None if args.unsigned or args.any_signer else (args.signer or release_signer()).lower()
+        if not (args.unsigned or args.any_signer or args.signer):
+            raise ValueError("supply --signer to verify a signed APK")
+        signer = args.signer.lower() if args.signer else None
         for path in args.apks:
             try:
                 identities.append(check(path, build_tools, args.unsigned, args.max_api, signer))

@@ -61,9 +61,6 @@ import app.absentmotion.R
 import app.absentmotion.Tier
 import app.absentmotion.ui.HoldName
 
-internal const val HOME_PAGE ="https://github.com/Comett1225/AbsentMotion"
-internal val UPDATE_HOME = if (app.absentmotion.BuildConfig.TESTER) "$HOME_PAGE-Testing" else HOME_PAGE
-internal const val WEBSITE = "https://absentmotion.com/"
 
 internal const val LICENCES_ASSET = "licenses.txt"
 
@@ -98,7 +95,7 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
             val room = maxWidth
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.widthIn(max = room * 0.66f)) {
-                    Text("AbsentMotion", color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("Renotion", color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     if (version.isNotEmpty()) Text(stringResource(if (Tier.compatible) R.string.about_version_compatible else R.string.about_version, version.keptLeftToRight()),
                         Modifier.padding(top = 2.dp), color = Am.HomeMid, fontSize = 14.sp)
                     if (notes != null) Box(
@@ -125,7 +122,6 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
                 Body(it)
             }
             Spacer(Modifier.height(20.dp))
-            DiscordButton()
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(RowShape).background(Am.Card).clickable(onClick = onLicences).padding(start = 15.dp, end = 7.dp),
@@ -135,9 +131,7 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
                 Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.HomeMid)
             }
             Spacer(Modifier.height(24.dp))
-            Link(stringResource(R.string.project_home_page), HOME_PAGE)
             Spacer(Modifier.height(16.dp))
-            Link(stringResource(R.string.about_website), WEBSITE)
             Spacer(Modifier.height(24.dp))
         }
         }
@@ -145,32 +139,6 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
 }
 
 private val RowShape = RoundedCornerShape(7.dp)
-
-private val DiscordBlue = androidx.compose.ui.graphics.Color(0xFF5865F2)
-
-@Composable
-internal fun DiscordButton(modifier: Modifier = Modifier) {
-    val links = LocalUriHandler.current
-    val found = rememberReportLinks()
-    Row(
-        modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(DiscordBlue)
-            .clickable(role = androidx.compose.ui.semantics.Role.Button) { runCatching { links.openUri(found.discord) } }.padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-    ) {
-        Icon(HomeIcons.Discord, null, Modifier.size(26.dp), tint = androidx.compose.ui.graphics.Color.White)
-        Spacer(Modifier.size(10.dp))
-        Text(stringResource(R.string.join_discord), color = androidx.compose.ui.graphics.Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun Link(label: String, url: String) {
-    val links = LocalUriHandler.current
-    Column(Modifier.fillMaxWidth().clip(RowShape).clickable { runCatching { links.openUri(url) } }.padding(vertical = 4.dp)) {
-        Text(label, color = Am.HomeMid, fontSize = 12.sp)
-        Text(url, Modifier.padding(top = 2.dp), color = Am.Accent, fontSize = 14.sp, textDecoration = TextDecoration.Underline)
-    }
-}
 
 @Composable
 private fun Body(text: String) = Text(text, color = Am.HomeInk, fontSize = 14.sp, lineHeight = 20.sp)

@@ -114,9 +114,7 @@ fun UnsupportedPhone(problem: String, onClose: () -> Unit) {
     val links = LocalUriHandler.current
     val version = appVersion()
     val facts by produceState<PhoneFacts?>(null) { value = withContext(Dispatchers.IO) { phoneFacts(context) } }
-    var reporting by remember { mutableStateOf(false) }
     val shownFacts = facts
-    if (reporting && shownFacts != null) ReportDialog(engineProblemDetails(version, shownFacts, problem)) { reporting = false }
     BackHandler(onBack = onClose)
     Box(Modifier.fillMaxSize().background(Am.HomeBg).pointerInput(Unit) {}, contentAlignment = Alignment.TopCenter) {
         Column(
@@ -138,13 +136,11 @@ fun UnsupportedPhone(problem: String, onClose: () -> Unit) {
             Fact(stringResource(R.string.unsupported_fact_vulkan), facts?.let { it.vulkan ?: stringResource(R.string.unsupported_fact_none) })
             Spacer(Modifier.height(26.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Action(stringResource(R.string.unsupported_requirements), filled = false) { runCatching { links.openUri(HOME_PAGE) } }
                 Action(stringResource(R.string.unsupported_copy), filled = false) {
                     val shown = facts ?: return@Action
                     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("AbsentMotion", engineProblemDetails(version, shown, problem)))
                     Toast.makeText(context, context.getString(R.string.unsupported_copied), Toast.LENGTH_SHORT).show()
                 }
-                Action(stringResource(R.string.report_button), filled = false) { if (facts != null) reporting = true }
                 Action(stringResource(R.string.action_close), filled = true, onClick = onClose)
             }
         }

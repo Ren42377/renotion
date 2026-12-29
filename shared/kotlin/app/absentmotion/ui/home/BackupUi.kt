@@ -115,7 +115,7 @@ internal fun BackupRows(settings: AppSettings, onRestored: () -> Unit) {
             val ai = context.getExternalFilesDir(null)?.resolve("ai")
             val needed = Backup.files(context.filesDir, includeMedia = true, ai).sumOf { it.second.length() }
             if (needed + (50L shl 20) > context.cacheDir.usableSpace) return@run listOf(txt(R.string.backup_no_space, formatBytes(needed)))
-            val name = "AbsentMotion-backup-${stamp()}.${Backup.EXTENSION}"
+            val name = "Renotion-backup-${stamp()}.${Backup.EXTENSION}"
             val temp = File.createTempFile("absentmotion-backup-", ".zip", context.cacheDir)
             try {
                 temp.outputStream().use { output ->
@@ -204,7 +204,7 @@ private fun backUp(context: Context, task: BackupTask): List<UiText> {
     val ai = context.getExternalFilesDir(null)?.resolve("ai")
     val needed = Backup.files(root, includeMedia = true, ai).sumOf { it.second.length() }
     if (needed + (50L shl 20) > freeSpace()) return listOf(txt(R.string.backup_no_space, formatBytes(needed)))
-    val name = "AbsentMotion-backup-${stamp()}.${Backup.EXTENSION}"
+    val name = "Renotion-backup-${stamp()}.${Backup.EXTENSION}"
     val uri = MediaStoreExport(context).save(null, name, "application/octet-stream") { out ->
         Backup.write(root, out, includeMedia = true, ai) { done, total -> task.report(done.toFloat() / total) }
     }

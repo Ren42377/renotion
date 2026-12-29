@@ -116,7 +116,7 @@ internal fun PresetTools(hasPresets: Boolean, onLoaded: () -> Unit) {
         scope.launch {
             val message = try {
                 withContext(Dispatchers.IO) {
-                    val name = "AbsentMotion-presets-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))}.${Backup.EXTENSION}"
+                    val name = "Renotion-presets-${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm"))}.${Backup.EXTENSION}"
                     MediaStoreExport(context).save(null, name, "application/octet-stream") { Backup.writePresets(context.filesDir, it) }
                     context.getString(R.string.presets_backed_up, name)
                 }

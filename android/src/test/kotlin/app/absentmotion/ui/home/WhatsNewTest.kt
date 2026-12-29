@@ -95,18 +95,16 @@ class WhatsNewTest {
     }
 
     @Test
-    fun shippedNotesParseAndUseKnownLinks() {
+    fun shippedNotesParse() {
         val folder = TestData.project.resolve("shared/assets/whats-new")
         val files = folder.listFiles { file -> file.name.endsWith(".md") }.orEmpty()
         assertTrue(files.isNotEmpty())
-        val link = Regex("""\[([^\]]+)]\(([^)\s]+)\)""")
         for (file in files) {
             assertNotNull(file.name, WhatsNewNotes.key(file.name.removeSuffix(".md")))
             val text = file.readText()
             val notes = WhatsNew.parse(text)
             assertTrue(file.name, notes.title.isNotBlank() && notes.sections.isNotEmpty())
             assertTrue(file.name, '`' !in text)
-            for (match in link.findAll(text)) assertNotNull(file.name + ": " + match.value, ReportLinks.BuiltIn.named(match.groupValues[2]))
         }
     }
 
