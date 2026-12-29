@@ -839,7 +839,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         warning, support is Support.SlowSoftwareOnly, better?.let { suggestionLabel(video, it) }, ::useBetter, { acknowledged = warning },
         free, estimate, timeMs, calculating, storage, blocked, asTemplate, { asTemplate = it }, { templateInfo = true }, { BundleFields(scene, engine, appSettings, preset, includeAddedEffects = includeAddedEffects, onIncludeAddedEffects = { includeAddedEffects = it }) },
         phase, heat.level, note, { (phase as? Phase.Running)?.job?.cancel() }, { phase = Phase.Idle }, { (phase as? Phase.Done)?.let { share(context, it) } }, ::start,
-        if (framing) closeFrame else onClose, stringResource(if (preset != null) R.string.preset_share else if (framing) R.string.export_kind_frame_as else if (group) R.string.export_group else R.string.export_title),
+        if (framing) closeFrame else onClose, stringResource(if (preset != null) R.string.export_title else if (framing) R.string.export_kind_frame_as else if (group) R.string.export_group else R.string.export_title),
         preset?.let { { modifier -> PresetStill(scene, engine, modifier) } }, group,
     ) else Box(
         if (card) Modifier.fillMaxSize().background(Scrim).scrimClose { if (phase !is Phase.Running && !saving) onClose() }.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime)).padding(24.dp).wrapContentSize()
@@ -1949,7 +1949,7 @@ internal fun BundlePage(
     info: @Composable () -> Unit, bar: @Composable () -> Unit, preset: PresetShare?, onBack: () -> Unit,
     includeAddedEffects: Boolean = true, onIncludeAddedEffects: (Boolean) -> Unit = {},
 ) {
-    PageFrame(stringResource(if (preset != null) R.string.preset_share else R.string.project_bundle), onBack) {
+    PageFrame(stringResource(if (preset != null) R.string.export_title else R.string.project_bundle), onBack) {
         info()
         ScrollArea(Modifier.weight(1f).fillMaxWidth(), Am.SheetBg, PaddingValues(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 20.dp), GroupGap) {
             BundleFields(scene, engine, settings, preset, true, includeAddedEffects, onIncludeAddedEffects)

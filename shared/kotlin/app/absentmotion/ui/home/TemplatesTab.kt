@@ -151,7 +151,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                                 menu == p.id, { menu = if (it) p.id else null },
                                 stringResource(R.string.rename) to HomeIcons.Pencil to { menu = null; renaming = p.id to p.title },
                                 stringResource(R.string.delete) to HomeIcons.Delete to { menu = null; confirm = R.string.template_delete_preset to { scope.launch { withContext(Dispatchers.IO) { presets.delete(p.id) }; rev++ } } },
-                                stringResource(R.string.preset_share) to HomeIcons.Export to { menu = null; app.absentmotion.ui.export.PresetSharing.preset = p },
+                                stringResource(R.string.export_title) to HomeIcons.Export to { menu = null; app.absentmotion.ui.export.PresetSharing.preset = p },
                             )
                         }
                     }

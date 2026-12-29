@@ -639,7 +639,7 @@ private fun DeskTemplates(version: Int, query: String, onTemplate: (String) -> U
                                 close(); confirm = R.string.template_delete_preset to { scope.launch { withContext(Dispatchers.IO) { presets.delete(p.id) }; rev++ } }
                             }, HomeIcons.Delete, danger = true)
                             DeskMenuDivider()
-                            DeskMenuItem(stringResource(R.string.preset_share), { close(); app.absentmotion.ui.export.PresetSharing.preset = p }, HomeIcons.Export)
+                            DeskMenuItem(stringResource(R.string.export_title), { close(); app.absentmotion.ui.export.PresetSharing.preset = p }, HomeIcons.Export)
                         }
                     }
                 }
