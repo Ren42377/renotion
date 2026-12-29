@@ -998,41 +998,6 @@ internal fun packSlug(pack: app.absentmotion.library.CommunityItem, definitions:
 }
 
 @Composable
-private fun OfficialPackTile(group: OfficialPackGroup, width: Float, slugs: List<String>, shown: Boolean, onAdd: () -> Unit, onOpen: () -> Unit) {
-    val context = LocalContext.current
-    var menu by remember(group.name) { mutableStateOf(false) }
-    val logo by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, group.name) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { context.assets.open("effect-packs/${group.name}.png").use { it.readBytes() } }.getOrNull()
-                ?.let { runCatching { app.absentmotion.platform.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }.getOrNull() }
-        }
-    }
-    val hold = { if (slugs.isNotEmpty()) menu = true }
-    Column(Modifier.width(width.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor().rightClick(hold).combinedClickable(onClick = onOpen, onLongClick = hold).padding(5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)).background(RecommendedBg), Alignment.Center) {
-            logo?.let { androidx.compose.foundation.Image(it, group.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                ?: Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(30.dp), tint = Am.OnDark)
-            if (slugs.isNotEmpty()) {
-                Row(Modifier.align(Alignment.BottomEnd).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val addLabel = stringResource(R.string.added_effect_add)
-                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)).background(RecommendedBg).clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = addLabel, onClick = onAdd)
-                        .semantics { contentDescription = addLabel }, Alignment.Center) {
-                        Icon(ChromeIcons.Plus, null, Modifier.size(16.dp), tint = Am.OnDark)
-                    }
-                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)).background(RecommendedBg), Alignment.Center) {
-                        Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(18.dp), tint = Am.OnDark)
-                    }
-                }
-                AddedCreatorMenu(slugs, shown, menu) { menu = false }
-            }
-        }
-        Text(group.title, Modifier.fillMaxWidth().padding(top = 4.dp), color = Am.OnDark, fontSize = if (deskLayout) 12.sp else 8.sp,
-            lineHeight = if (deskLayout) 14.sp else 9.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
 private fun FolderCategoryTile(catalog: EffectCatalog, name: String, count: Int, picture: String?, width: Float, onClick: () -> Unit) {
     Column(Modifier.width(width.dp).clip(RoundedCornerShape(6.dp)).hoverFill(6.dp, Am.Field).handCursor().clickable(onClick = onClick).padding(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1106,13 +1071,10 @@ private fun AddEffectTile(width: Float, onClick: () -> Unit) {
 
 @Composable
 private fun AddedEffectsEmpty() {
-    val links = androidx.compose.ui.platform.LocalUriHandler.current
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.added_effect_empty_title), color = Am.OnDark, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(stringResource(R.string.added_effect_empty_body), color = Am.OnDarkDim, fontSize = 14.sp)
         Text(stringResource(R.string.added_effect_safety), color = Am.OnDarkDim, fontSize = 14.sp)
-        Text(stringResource(R.string.added_effect_guide), Modifier.handCursor().clickable {
-        }.padding(vertical = 8.dp), color = Am.Accent, fontSize = 14.sp)
     }
 }
 

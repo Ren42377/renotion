@@ -66,7 +66,7 @@ internal fun engineProblemText(problem: String): Int = when {
 internal fun openGlAlsoFailed(problem: String): Boolean = problem.contains("; OpenGL: ")
 
 internal fun engineProblemDetails(version: String, facts: PhoneFacts, problem: String): String = listOf(
-    "AbsentMotion $version (${if (Tier.compatible) "Compatible" else "Latest"})",
+    "Renotion $version (${if (Tier.compatible) "Compatible" else "Latest"})",
     "Device: ${facts.device}",
     "Android: ${facts.android}",
     "Graphics chip: ${facts.gpu ?: "unknown"}",
@@ -138,7 +138,7 @@ fun UnsupportedPhone(problem: String, onClose: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Action(stringResource(R.string.unsupported_copy), filled = false) {
                     val shown = facts ?: return@Action
-                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("AbsentMotion", engineProblemDetails(version, shown, problem)))
+                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Renotion", engineProblemDetails(version, shown, problem)))
                     Toast.makeText(context, context.getString(R.string.unsupported_copied), Toast.LENGTH_SHORT).show()
                 }
                 Action(stringResource(R.string.action_close), filled = true, onClick = onClose)
