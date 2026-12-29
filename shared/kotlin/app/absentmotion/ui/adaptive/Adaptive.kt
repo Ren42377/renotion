@@ -115,7 +115,7 @@ fun AdaptiveSections(sections: List<@Composable ColumnScope.() -> Unit>, modifie
     }
 }
 
-private val LogoOrange = Color(0xFFFF5A36)
+private val LogoPrimary = Color(0xFF6750A4)
 
 private val LogoMark: ImageVector = ImageVector.Builder("RenotionLogo", 108.dp, 108.dp, 108f, 108f).apply {
     addPath(addPathNodes("M38,74 L38,34 L55,34 C64,34 70,39 70,47 C70,55 64,60 55,60 L38,60 M53,60 L71,74"),
@@ -124,7 +124,7 @@ private val LogoMark: ImageVector = ImageVector.Builder("RenotionLogo", 108.dp, 
 
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(LogoOrange)) {
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(LogoPrimary)) {
         Image(LogoMark, null, Modifier.fillMaxSize())
     }
 }
