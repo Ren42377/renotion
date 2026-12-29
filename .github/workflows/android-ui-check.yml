@@ -2,11 +2,61 @@ name: Android UI check
 
 on:
   workflow_dispatch:
+    inputs:
+      benchmark:
+        description: Measure playback, scrub, seek and drag on a 1080p project
+        type: boolean
+        default: false
+      audit:
+        description: Run lint and report duplicate Kotlin and C++ blocks
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  audit:
+    if: inputs.audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Prepare Android lint
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
+            "cmake;3.31.6" "ndk;30.0.16248370"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Inspect duplicate application code
+        run: |
+          curl -fsSL --retry 3 https://github.com/pmd/pmd/releases/download/pmd_releases/7.31.0/pmd-dist-7.31.0-bin.zip -o "$RUNNER_TEMP/pmd.zip"
+          echo "bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925  $RUNNER_TEMP/pmd.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pmd.zip" -d "$RUNNER_TEMP"
+          pmd="$RUNNER_TEMP/pmd-bin-7.31.0/bin/pmd"
+          for language in kotlin cpp; do
+            dirs=(shared/cpp)
+            if [[ "$language" == kotlin ]]; then dirs=(shared/kotlin android/src/main android/src/foss android/src/compat); fi
+            "$pmd" cpd --language "$language" --minimum-tokens 100 --no-fail-on-violation \
+              --format xml --dir "${dirs[@]}" > "$RUNNER_TEMP/duplicates-$language.xml"
+          done
+      - name: Check Android code and resources
+        if: always()
+        run: |
+          ./gradlew :app:lintFossDebug --no-daemon --build-cache --max-workers=2 \
+            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: android-audit
+          path: |
+            ${{ runner.temp }}/duplicates-*.xml
+            android/build/reports/lint-results-*
+          retention-days: 5
+
   emulator:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -22,8 +72,9 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ninja-build acl
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
+          sudo apt-get install -y --no-install-recommends ninja-build acl ffmpeg
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" \
             "cmake;3.31.6" "ndk;30.0.16248370" "emulator" "system-images;android-35;google_apis;x86_64"
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 
@@ -68,11 +119,21 @@ jobs:
           report="$RUNNER_TEMP/renotion-ui"
           mkdir -p "$report"
           trap 'adb logcat -d > "$report/logcat.txt" || true' EXIT
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
-            --name renotion-ui --package "system-images;android-35;google_apis;x86_64"
-          "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -no-window -gpu swiftshader_indirect \
+            --name renotion-ui --device pixel_6 --package "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx renotion-ui
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -no-window -gpu swiftshader \
             -no-audio -no-boot-anim -no-snapshot > "$report/emulator.log" 2>&1 &
-          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 5; done'
+          emulator_pid=$!
+          for attempt in {1..90}; do
+            if ! kill -0 "$emulator_pid"; then tail -80 "$report/emulator.log"; exit 1; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; then break; fi
+            sleep 4
+          done
+          adb shell getprop sys.boot_completed | tr -d "\r" | grep -Fx 1
           adb shell wm size 1080x2160
           adb shell wm density 420
           adb shell input keyevent KEYCODE_WAKEUP
@@ -86,6 +147,10 @@ jobs:
             <int name="tutorialAsk" value="2" />
             <string name="theme">system</string>
             <string name="whatsNewSeen">$app_version</string>
+            <string name="previewQuality">Full</string>
+            <boolean name="backgroundPreview" value="false" />
+            <boolean name="previewCopies" value="false" />
+            <boolean name="useProxies" value="false" />
           </map>
           XML
           adb shell -T "run-as $pkg sh -c 'cat > files/smoke.xml'" <<'XML'
@@ -111,6 +176,10 @@ jobs:
             echo "::error::Expected '$expected' on $name"
             return 1
           }
+
+          if [[ "${{ inputs.benchmark }}" == true ]]; then
+            python3 tools/android_benchmark.py "$report" "$pkg"
+          fi
 
           for mode in no yes; do
             adb shell cmd uimode night "$mode"
