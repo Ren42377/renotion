@@ -930,27 +930,32 @@ internal fun duration(ms: Int): String {
     return String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
 }
 
-internal class Thumb(val stamp: Long, val image: ImageBitmap)
+internal class Thumb(val stamp: Long, val limit: Int, val image: ImageBitmap)
 
 @Composable
-private fun Thumbnail(info: ProjectInfo, version: Int, cache: MutableMap<String, Thumb>, modifier: Modifier) {
-    val bitmap by produceState<ImageBitmap?>(cache[info.id]?.image, info.id, info.modified, info.thumbnail, version) {
+internal fun rememberProjectThumb(info: ProjectInfo, version: Int, cache: MutableMap<String, Thumb>, limit: Int = 512): ImageBitmap? {
+    return produceState<ImageBitmap?>(cache[info.id]?.image, info, version, limit) {
         val file = info.thumbnail
         if (file == null) {
+            cache.remove(info.id)
             value = null
             return@produceState
         }
-        val stamp = withContext(Dispatchers.IO) { file.lastModified() }
-        cache[info.id]?.takeIf { it.stamp == stamp }?.let { value = it.image; return@produceState }
-        val decoded = withContext(Dispatchers.IO) { decodeThumbnail(file) }
-        if (decoded != null) {
-            cache[info.id] = Thumb(stamp, decoded)
-            value = decoded
-        } else {
-            cache.remove(info.id)
-            value = null
+        val cached = cache[info.id]
+        val next = withContext(Dispatchers.IO) {
+            val stamp = file.lastModified()
+            cached?.takeIf { it.stamp == stamp && it.limit == limit }
+                ?: decodeThumbnail(file, limit)?.let { Thumb(stamp, limit, it) }
         }
-    }
+        if (next == null) cache.remove(info.id) else cache[info.id] = next
+        value = next?.image
+    }.value
+}
+
+@Composable
+private fun Thumbnail(info: ProjectInfo, version: Int, cache: MutableMap<String, Thumb>, modifier: Modifier) {
+    val limit = with(LocalDensity.current) { 80.dp.roundToPx() }.coerceAtLeast(1)
+    val bitmap = rememberProjectThumb(info, version, cache, limit)
     Box(modifier.size(80.dp).clip(RoundedCornerShape(8.dp)).background(Am.HomePanel)) {
         bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         if (!info.damaged) Text(

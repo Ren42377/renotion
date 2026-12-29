@@ -452,20 +452,6 @@ private fun ProjectsPane(
 internal fun factLine(info: ProjectInfo): String = facts(info).flatten().joinToString("  ·  ") { it.second }
 
 @Composable
-private fun rememberProjectThumb(info: ProjectInfo, version: Int, cache: MutableMap<String, Thumb>): ImageBitmap? {
-    val bitmap by produceState<ImageBitmap?>(cache[info.id]?.image, info.id, info.modified, info.thumbnail, version) {
-        val file = info.thumbnail
-        if (file == null) { value = null; return@produceState }
-        val stamp = withContext(Dispatchers.IO) { file.lastModified() }
-        cache[info.id]?.takeIf { it.stamp == stamp }?.let { value = it.image; return@produceState }
-        val decoded = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }
-        if (decoded != null) { cache[info.id] = Thumb(stamp, decoded); value = decoded }
-        else { cache.remove(info.id); value = null }
-    }
-    return bitmap
-}
-
-@Composable
 internal fun DeskCard(
     title: String, facts: String?, thumbnail: ImageBitmap?, badge: String?, note: String?,
     selected: Boolean, onSelect: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier,
