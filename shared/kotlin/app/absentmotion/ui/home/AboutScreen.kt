@@ -122,7 +122,6 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
                 Body(it)
             }
             Spacer(Modifier.height(20.dp))
-            Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(RowShape).background(Am.Card).clickable(onClick = onLicences).padding(start = 15.dp, end = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -130,8 +129,6 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
                 Text(stringResource(R.string.open_source_licences), Modifier.weight(1f), color = Am.HomeInk, fontSize = 14.sp)
                 Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.HomeMid)
             }
-            Spacer(Modifier.height(24.dp))
-            Spacer(Modifier.height(16.dp))
             Spacer(Modifier.height(24.dp))
         }
         }
