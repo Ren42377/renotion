@@ -644,6 +644,9 @@ class AppSettings(private val context: Context) {
 enum class PreviewQuality(val divisor: Int, @StringRes val label: Int) {
     Auto(1, R.string.settings_preview_auto), Full(1, R.string.settings_preview_full), Half(2, R.string.settings_preview_half), Quarter(4, R.string.settings_preview_quarter);
 
+    internal fun liveDivisor(adaptive: Int, settled: Boolean) =
+        if (this == Auto && !settled) adaptive else divisor
+
     companion object {
         fun of(stored: String?, draft: Boolean): PreviewQuality = chosen(stored, draft) ?: Full
         fun chosen(stored: String?, draft: Boolean): PreviewQuality? = entries.firstOrNull { it.name == stored } ?: if (draft) Half else null

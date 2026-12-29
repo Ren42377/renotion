@@ -62,6 +62,8 @@ data class XmlNode(
             name == "shape" && this["outlineShape"] != null -> EDIT_FLAG_OUTLINE
             name == "facepath" -> EDIT_FLAG_FACE
             name == "stabpath" -> EDIT_FLAG_STAB
+            name == "effect" && this["hidden"] != "true" &&
+                (this["id"] == "absent.motionblur" || this["id"] == "absent.shutterblur") -> EDIT_FLAG_MOTION_BLUR
             else -> 0
         }
         for (child in children) flags = flags or child.editFlags()
@@ -245,3 +247,4 @@ internal const val EDIT_FLAG_GROUPS = 1
 internal const val EDIT_FLAG_OUTLINE = 2
 internal const val EDIT_FLAG_FACE = 4
 internal const val EDIT_FLAG_STAB = 8
+internal const val EDIT_FLAG_MOTION_BLUR = 16

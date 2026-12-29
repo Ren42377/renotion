@@ -118,6 +118,7 @@ import app.absentmotion.ui.editor.panels.SnapScene
 import app.absentmotion.ui.editor.panels.pivotFrame
 import app.absentmotion.ui.editor.panels.previewSnapAxes
 import app.absentmotion.library.PreviewQuality
+import app.absentmotion.model.EDIT_FLAG_MOTION_BLUR
 import app.absentmotion.ui.editor.panels.snapScene
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import app.absentmotion.ui.theme.Am
@@ -159,34 +160,19 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val viewPan = if (fixedView) Offset.Zero else state.canvasPan
     val (scale, dx, dy) = previewFrame(size.width.toFloat(), size.height.toFloat(), with(LocalDensity.current) { reserveEnd.toPx() }, scene.width.toFloat(), scene.height.toFloat(), viewZoom, viewPan)
     var gesture by remember { mutableIntStateOf(IDLE) }
-    var playDivisor by remember { mutableIntStateOf(1) }
-    LaunchedEffect(state.playing) {
-        playDivisor = 1
-        var slow = 0
-        var seen = state.engine.renders
-        while (state.playing) {
-            kotlinx.coroutines.delay(250)
-            val now = state.engine.renders
-            if (now == seen) continue
-            seen = now
-            val budget = (2000.0 / state.scene.fps.coerceAtLeast(1)).coerceAtMost(66.7)
-            val last = state.engine.lastRenderMs
-            slow = if (last > budget) slow + 1 else 0
-            if (slow >= 4 && playDivisor < PreviewQuality.Quarter.divisor) { playDivisor *= 2; slow = 0 }
-        }
-    }
-    val auto = state.settings.previewQuality == PreviewQuality.Auto
-    var autoDivisor by remember { mutableIntStateOf(1) }
-    var autoSettled by remember { mutableStateOf(true) }
-    LaunchedEffect(auto) {
-        if (!auto) return@LaunchedEffect
+    val previewQuality = state.settings.previewQuality
+    val auto = previewQuality == PreviewQuality.Auto
+    var autoDivisor by remember(state, auto) { mutableIntStateOf(1) }
+    var autoSettled by remember(state, auto) { mutableStateOf(true) }
+    LaunchedEffect(state, auto, autoSettled) {
+        if (!auto || autoSettled) return@LaunchedEffect
         var slow = 0
         var quick = 0
         var seen = state.engine.renders
         while (true) {
             kotlinx.coroutines.delay(200)
             val now = state.engine.renders
-            if (now == seen || autoSettled) continue
+            if (now == seen) continue
             seen = now
             val budget = (1000.0 / state.scene.fps.coerceAtLeast(1)).coerceAtMost(33.4) * (if (state.playing) 1.5 else 2.5)
             val last = state.engine.lastRenderMs
@@ -195,21 +181,19 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
             if (quick >= 6 && autoDivisor > 1) { autoDivisor /= 2; quick = 0 }
         }
     }
-    LaunchedEffect(auto) {
+    LaunchedEffect(state, auto) {
         if (!auto) return@LaunchedEffect
-        snapshotFlow { Triple(state.timeMs, state.playing, gesture) }.collectLatest { (_, playing, moving) ->
+        snapshotFlow { if (state.playing || gesture != IDLE) null else state.timeMs }.collectLatest { stoppedAt ->
             autoSettled = false
-            if (!playing && moving == IDLE) { kotlinx.coroutines.delay(300); autoSettled = true }
+            if (stoppedAt != null) { delay(300); autoSettled = true }
         }
     }
-    val divisor = when {
-        auto -> if (autoSettled) 1 else autoDivisor
-        state.settings.quickerWhileMoving && (state.playing || gesture != IDLE) -> PreviewQuality.Quarter.divisor
-        state.playing -> maxOf(state.settings.previewQuality.divisor, playDivisor)
-        else -> state.settings.previewQuality.divisor
-    }
+    val divisor = if (state.settings.quickerWhileMoving && (state.playing || gesture != IDLE))
+        PreviewQuality.Quarter.divisor else previewQuality.liveDivisor(autoDivisor, autoSettled)
     val quality = 1f / divisor
-    val selection = if (MultiSelect.ids.isNotEmpty()) MultiSelect.ids.toList() else listOfNotNull(state.selectedId)
+    val selection = if (state.soloMode == 0) emptyList() else remember(MultiSelect.ids, state.selectedId) {
+        if (MultiSelect.ids.isNotEmpty()) MultiSelect.ids.toList() else listOfNotNull(state.selectedId)
+    }
     val refPx = if (LocalWide.current) LocalDensity.current.density * PhoneWidth.value / 1080f else 0f
 
     var tapGeneration by remember { mutableIntStateOf(0) }
@@ -223,12 +207,13 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
         else -> 8
     }
     val shownId = state.selectedId?.takeIf { handles != HIDDEN && !editingText } ?: 0
-    var blurSettled by remember { mutableStateOf(false) }
-    val blurred = remember(state.scene) { state.scene.node.hasEffect(setOf("absent.motionblur", "absent.shutterblur")) }
-    LaunchedEffect(state.scene, blurred) {
-        snapshotFlow { state.timeMs to state.playing }.collectLatest { (_, playing) ->
+    val settleBlur = !state.settings.fullMotionBlur && (scene.node.editFlags() and EDIT_FLAG_MOTION_BLUR) != 0
+    var blurSettled by remember(settleBlur) { mutableStateOf(false) }
+    LaunchedEffect(scene, settleBlur) {
+        if (!settleBlur) return@LaunchedEffect
+        snapshotFlow { if (state.playing) null else state.timeMs }.collectLatest { stoppedAt ->
             blurSettled = false
-            if (!playing && blurred) { kotlinx.coroutines.delay(300); blurSettled = true }
+            if (stoppedAt != null) { delay(300); blurSettled = true }
         }
     }
     val baseView = if (size.width > 0) PreviewView(
@@ -271,10 +256,11 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
             world = null
         }
         if (cropping && shownChange == null && !realCropping) return@LaunchedEffect
-        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
+        val selected = state.selectedId ?: return@LaunchedEffect
+        snapshotFlow { if (state.playing) null else state.timeMs }.collectLatest { timeMs ->
             if (timeMs == null) return@collectLatest
-            quad = state.selectedId?.let { state.engine.layerQuad(it, timeMs) }
-            val matrices = state.selectedId?.let { state.engine.layerMatrix(it, timeMs) }
+            val (corners, matrices) = state.engine.layerGeometry(selected, timeMs)
+            quad = corners
             plane = matrices?.copyOfRange(9, 18)
             world = matrices?.copyOfRange(0, 9)
         }
@@ -285,9 +271,10 @@ fun Preview(state: EditorState, modifier: Modifier = Modifier, reserveEnd: Dp = 
     val multiIds = MultiSelect.ids
     LaunchedEffect(multiIds, scene, mediaRevision) {
         if (multiIds.isEmpty()) { multiBox = null; return@LaunchedEffect }
-        snapshotFlow { state.timeMs.takeUnless { state.playing } }.collectLatest { timeMs ->
+        val ids = multiIds.toLongArray()
+        snapshotFlow { if (state.playing) null else state.timeMs }.collectLatest { timeMs ->
             if (timeMs == null) return@collectLatest
-            val boxes = multiIds.mapNotNull { state.engine.layerBounds(it, timeMs) }
+            val boxes = state.engine.layerBounds(ids, timeMs).filterNotNull()
             multiBox = if (boxes.isEmpty()) null else floatArrayOf(boxes.minOf { it[0] }, boxes.minOf { it[1] }, boxes.maxOf { it[2] }, boxes.maxOf { it[3] })
         }
     }
@@ -987,6 +974,3 @@ private fun LayerPointsOverlay(points: LayerPoints, world: FloatArray, scale: Fl
         }
     }
 }
-
-private fun app.absentmotion.model.XmlNode.hasEffect(ids: Set<String>): Boolean =
-    (name == "effect" && this["id"] in ids && this["hidden"] != "true") || children.any { it.hasEffect(ids) }

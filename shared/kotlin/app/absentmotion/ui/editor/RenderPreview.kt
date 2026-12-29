@@ -284,11 +284,13 @@ private fun AutomaticPreview(state: EditorState) {
             thermal.start()
             try {
                 snapshotFlow {
+                    if (state.playing || state.exportOpen) return@snapshotFlow null
                     PreparationRequest(PreviewCache.keyOf(state), state.frame,
-                        !state.playing && !state.exportOpen && state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero &&
+                        state.soloMode == 0 && !state.pixelMode && !state.gridMode && state.canvasZoom == 1f && state.canvasPan == Offset.Zero &&
                             state.drawing == null && state.panel != EditorPanel.EditText &&
                             (state.cameraMode || state.scene.layers.none { it.kind == "camera" }), PreviewCache.fit, PreviewCache.checkerCell)
                 }.collectLatest { request ->
+                    if (request == null) return@collectLatest
                     delay(100)
                     PreviewCache.follow(request.key)
                     if (!request.eligible) return@collectLatest

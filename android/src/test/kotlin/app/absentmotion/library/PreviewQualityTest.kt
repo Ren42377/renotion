@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PreviewQualityTest {
+    @Test fun onlyAutoDropsResolutionAndRestoresFullWhenIdle() {
+        for (level in listOf(1, 2, 4)) {
+            for (choice in listOf(PreviewQuality.Full, PreviewQuality.Half, PreviewQuality.Quarter)) {
+                assertEquals(choice.divisor, choice.liveDivisor(level, settled = false))
+                assertEquals(choice.divisor, choice.liveDivisor(level, settled = true))
+            }
+            assertEquals(level, PreviewQuality.Auto.liveDivisor(level, settled = false))
+            assertEquals(1, PreviewQuality.Auto.liveDivisor(level, settled = true))
+        }
+    }
+
     @Test fun theOldDraftSwitchBecomesHalf() {
         assertEquals(PreviewQuality.Half, PreviewQuality.of(null, draft = true))
         assertEquals(PreviewQuality.Full, PreviewQuality.of(null, draft = false))

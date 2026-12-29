@@ -838,12 +838,18 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
-    suspend fun layerQuad(layerId: Long, timeMs: Int): FloatArray? = captureLock.withLock {
+    private suspend inline fun <T> readFrame(timeMs: Int, crossinline read: (NativeEngine, Double) -> T): T = captureLock.withLock {
         withContext(dispatcher) {
             applyPending()
             prepareTextTime(timeMs)
-            engine().layerQuad(layerId, timeMs.toDouble())
+            read(engine(), timeMs.toDouble())
         }
+    }
+
+    suspend fun layerQuad(layerId: Long, timeMs: Int) = readFrame(timeMs) { native, ms -> native.layerQuad(layerId, ms) }
+
+    internal suspend fun layerGeometry(layerId: Long, timeMs: Int) = readFrame(timeMs) { native, ms ->
+        native.layerQuad(layerId, ms) to native.layerMatrix(layerId, ms)
     }
 
     suspend fun propertyNumbers(layerId: Long, effect: Int, name: String, timeMs: Int): FloatArray? = captureLock.withLock {
@@ -853,53 +859,19 @@ class EngineThread(private val background: Int, context: Context? = null, privat
         }
     }
 
-    suspend fun layerMatrix(layerId: Long, timeMs: Int): FloatArray? = captureLock.withLock {
-        withContext(dispatcher) {
-            applyPending()
-            prepareTextTime(timeMs)
-            engine().layerMatrix(layerId, timeMs.toDouble())
-        }
+    suspend fun layerMatrix(layerId: Long, timeMs: Int) = readFrame(timeMs) { native, ms -> native.layerMatrix(layerId, ms) }
+
+    suspend fun layerBounds(layerId: Long, timeMs: Int) = readFrame(timeMs) { native, ms -> native.layerBounds(layerId, ms) }
+
+    suspend fun layerBounds(ids: LongArray, timeMs: Int) = readFrame(timeMs) { native, ms ->
+        ids.map { native.layerBounds(it, ms) }
     }
 
-    suspend fun layerBounds(layerId: Long, timeMs: Int): FloatArray? = captureLock.withLock {
-        withContext(dispatcher) {
-            applyPending()
-            prepareTextTime(timeMs)
-            engine().layerBounds(layerId, timeMs.toDouble())
-        }
-    }
+    suspend fun modelJoints(layerId: Long, timeMs: Int) = readFrame(timeMs) { native, ms -> native.modelJoints(layerId, ms) }
 
-    suspend fun layerBounds(ids: LongArray, timeMs: Int): List<FloatArray?> = captureLock.withLock {
-        withContext(dispatcher) {
-            applyPending()
-            prepareTextTime(timeMs)
-            ids.map { engine().layerBounds(it, timeMs.toDouble()) }
-        }
-    }
+    suspend fun layerOutline(layerId: Long, timeMs: Int) = readFrame(timeMs) { native, ms -> native.layerOutline(layerId, ms) }
 
-    suspend fun modelJoints(layerId: Long, timeMs: Int): FloatArray? = captureLock.withLock {
-        withContext(dispatcher) {
-            applyPending()
-            prepareTextTime(timeMs)
-            engine().modelJoints(layerId, timeMs.toDouble())
-        }
-    }
-
-    suspend fun layerOutline(layerId: Long, timeMs: Int): String? = captureLock.withLock {
-        withContext(dispatcher) {
-            applyPending()
-            prepareTextTime(timeMs)
-            engine().layerOutline(layerId, timeMs.toDouble())
-        }
-    }
-
-    suspend fun hitTest(x: Float, y: Float, timeMs: Int): Long = captureLock.withLock {
-        withContext(dispatcher) {
-            applyPending()
-            prepareTextTime(timeMs)
-            engine().hitTest(x, y, timeMs.toDouble())
-        }
-    }
+    suspend fun hitTest(x: Float, y: Float, timeMs: Int) = readFrame(timeMs) { native, ms -> native.hitTest(x, y, ms) }
 
     internal suspend fun previewForTest(width: Int, height: Int): ByteArray? = withContext(dispatcher) {
         applyPending()

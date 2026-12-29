@@ -2,6 +2,7 @@ package app.absentmotion
 
 import app.absentmotion.model.EDIT_FLAG_FACE
 import app.absentmotion.model.EDIT_FLAG_GROUPS
+import app.absentmotion.model.EDIT_FLAG_MOTION_BLUR
 import app.absentmotion.model.EDIT_FLAG_OUTLINE
 import app.absentmotion.model.EDIT_FLAG_STAB
 import app.absentmotion.model.XmlNode
@@ -9,6 +10,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class EditFlagsTest {
+    @Test fun onlyVisibleMotionBlurEffectsNeedTheSettledFrame() {
+        for (id in listOf("absent.motionblur", "absent.shutterblur")) {
+            val effect = XmlNode("effect", mapOf("id" to id))
+            val layer = XmlNode("shape", children = listOf(effect))
+            assertEquals(EDIT_FLAG_MOTION_BLUR, layer.editFlags())
+            assertEquals(0, layer.withChild("effect", effect.with("hidden", "true")).editFlags())
+        }
+    }
+
     @Test fun aPlainSceneHasNoFlags() {
         val scene = XmlNode.parse("""<scene><shape id="1"/><text id="2"/></scene>""")
         assertEquals(0, scene.editFlags())
