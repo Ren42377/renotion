@@ -525,18 +525,26 @@ internal fun FoldedChoices(title: String, chosen: String, choices: @Composable C
 
 @Composable
 internal fun BigButton(label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, primary: Boolean = true, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(
-        modifier.heightIn(min = 52.dp).alpha(if (enabled) 1f else 0.45f).clip(RoundedCornerShape(14.dp)).background(if (primary) Am.Accent else Am.HomeLine)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    val fill = if (primary) Am.Accent else Am.HomeLine
+    val ink = if (primary) Am.OnAccent else Am.Navy
+    androidx.compose.material3.Button(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 52.dp),
+        enabled = enabled,
+        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+            containerColor = fill,
+            contentColor = ink,
+            disabledContainerColor = fill.copy(alpha = 0.16f),
+            disabledContentColor = ink.copy(alpha = 0.45f),
+        ),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
     ) {
-        val tint = if (primary) Am.OnAccent else Am.Navy
         if (icon != null) {
-            Icon(icon, null, Modifier.size(20.dp), tint = tint)
+            Icon(icon, null, Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, color = tint, fontSize = 17.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelLarge, maxLines = 2,
+            overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

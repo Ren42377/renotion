@@ -1,7 +1,6 @@
 package app.absentmotion.ui
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -17,9 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,7 +48,6 @@ import app.absentmotion.R
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Motion
 import app.absentmotion.ui.theme.Scrims
-import app.absentmotion.ui.theme.WindowFadeMs
 
 val LocalDialogButtonFill = compositionLocalOf { false }
 
@@ -72,16 +70,16 @@ fun AppDialog(
     Dialog(onDismissRequest, DialogProperties(dismissOnBackPress = properties.dismissOnBackPress, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         app.absentmotion.ui.editor.panels.NativeOverlayLayer {
         val shown = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { shown.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut)) }
+        LaunchedEffect(Unit) { shown.animateTo(1f, Motion.press(pressed = false)) }
         BoxWithConstraints(
             Modifier.fillMaxSize().pointerInput(outside) { detectTapGestures(onLongPress = {}) { if (outside && Scrims.closes) dismiss() } }.padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val shape = RoundedCornerShape(26.dp)
+            val shape = MaterialTheme.shapes.extraLarge
             Column(
                 modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight)
-                    .graphicsLayer { alpha = shown.value; val s = 0.94f + 0.06f * shown.value; scaleX = s; scaleY = s }
-                    .shadow(18.dp, shape).clip(shape).background(containerColor)
+                    .graphicsLayer { alpha = shown.value.coerceIn(0f, 1f); val s = 0.9f + 0.1f * shown.value; scaleX = s; scaleY = s }
+                    .shadow(6.dp, shape).clip(shape).background(containerColor)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(start = 22.dp, end = 22.dp, top = if (title != null || onClose != null) 18.dp else 22.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
