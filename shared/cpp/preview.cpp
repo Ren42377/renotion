@@ -6,16 +6,38 @@
 #include "include/core/SkPathBuilder.h"
 #include <algorithm>
 #include <cmath>
+#include <utility>
 namespace am {
-static bool PreviewQuad(const Scene& scene, int64_t id, double time, float xy[8], const LayerEffects* effects) {
-    const SceneScope scope(scene);
-    const Layer* layer=scene.layer(id);
-    if(!layer || !layer->activeAt(time))return false;
-    SkPoint q[4];
-    if(!SelectionQuad(scene,*layer,time,q,effects))return false;
-    for(int i=0;i<4;i++){xy[2*i]=q[i].fX;xy[2*i+1]=q[i].fY;}
-    return true;
-}
+
+// The render thread owns the scene. Temporarily override only the affected
+// fields during the draw, restoring the original layers before hit handles.
+class ScopedSolo {
+public:
+    ScopedSolo(Scene& scene, const PreviewOptions& view) {
+        if (!view.solo || view.ids.empty()) return;
+        for (Layer& layer : scene.layers) {
+            if (layer.kind == "camera" || layer.kind == "light") continue;
+            const bool picked = std::binary_search(view.ids.begin(), view.ids.end(), layer.id);
+            if (view.solo == 1 && !picked && !layer.hidden) {
+                hidden.push_back(&layer);
+                layer.hidden = true;
+            } else if (view.solo == 2 && picked) {
+                opacity.emplace_back(&layer, std::move(layer.opacity));
+                layer.opacity = Anim{{0.5f}};
+            }
+        }
+    }
+    ScopedSolo(const ScopedSolo&) = delete;
+    ScopedSolo& operator=(const ScopedSolo&) = delete;
+    ~ScopedSolo() {
+        for (auto* layer : hidden) layer->hidden = false;
+        for (auto& [layer, saved] : opacity) layer->opacity = std::move(saved);
+    }
+private:
+    std::vector<Layer*> hidden;
+    std::vector<std::pair<Layer*, Anim>> opacity;
+};
+
 static void DrawSelection(SkCanvas* canvas, const SkPoint q[4], int handles, float px) {
     const SkPath outline = SkPath::Polygon({q, 4}, true);
     const SkPoint centre = (q[0] + q[2]) * 0.5f;
@@ -179,97 +201,87 @@ static void DrawSnapGuides(SkCanvas* canvas, const SkISize& size, const std::vec
     }
 }
 
-void RenderPreview(SkCanvas* canvas, int width, int height, const Scene& scene, double timeMs,
+void RenderPreview(SkCanvas* canvas, int width, int height, Scene& scene, double timeMs,
     float scale, float dx, float dy, uint32_t background, int64_t selectedId, int handles,
     const PreviewOptions& view, bool camera, const MediaPictures& pictures, const LayerEffects& effects) {
     SetCameraView(camera);
-    Scene soloed;
-    const Scene* shown = &scene;
-    if (view.solo != 0 && !view.ids.empty()) {
-        soloed = scene;
-        for (Layer& l : soloed.layers) {
-            if (l.kind == "camera" || l.kind == "light") continue;
-            const bool picked = std::find(view.ids.begin(), view.ids.end(), l.id) != view.ids.end();
-            if (view.solo == 1 && !picked) l.hidden = true;
-            if (view.solo == 2 && picked) l.opacity = Anim{{0.5f}};
-        }
-        shown = &soloed;
-    }
-
-        canvas->clear(background);
-        const float px = view.refPx > 0 ? view.refPx : width / 1080.0f;
-        const bool world = !camera && ActiveCamera(scene.layers, timeMs) != nullptr;
-        auto drawScene = [&](SkCanvas* target, const LayerEffects* fx) {
-            if (world) DrawWorld(target, *shown, timeMs, pictures, fx);
-            else DrawScene(target, *shown, timeMs, pictures, fx);
-        };
-        const int divisor = std::max(view.pixelDivisor, 1);
-        const int bufferW = (int)lroundf(width / scale / divisor), bufferH = (int)lroundf(height / scale / divisor);
-        const bool pixelArt = view.pixels && bufferW > 0 && bufferH > 0 && (bufferW < width || bufferH < height);
-        if ((scene.bgColor >> 24) != 0xff) {
-            const SkRect area = world ? SkRect::MakeIWH(width, height) : SkRect::MakeXYWH(dx, dy, scene.width * scale, scene.height * scale);
-            SkRect covered = area;
-            if (pixelArt && !world) {
-                const float kx = (float)bufferW / width, ky = (float)bufferH / height;
-                const float bx = roundf(dx * kx), by = roundf(dy * ky);
-                covered = SkRect::MakeLTRB(bx / kx, by / ky, (bx + floorf(scene.width * scale * kx)) / kx, (by + floorf(scene.height * scale * ky)) / ky);
-            }
-            const float cell = 25.0f * px;
-            SkPaint dark;
-            dark.setColor(SkColorSetRGB(0xcc, 0xcc, 0xcc));
-            canvas->save();
-            canvas->clipRect(SkRect::Make(covered.roundIn()), false);
-            canvas->drawColor(SkColorSetRGB(0xe5, 0xe5, 0xe5));
-            const SkRect seen = canvas->getLocalClipBounds();
-            const int firstRow = std::max(0, (int)floorf((area.bottom() - seen.bottom()) / cell));
-            const int firstCol = std::max(0, (int)floorf((seen.left() - area.left()) / cell));
-            for (int row = firstRow; row * cell < area.bottom() - seen.top(); row++) {
-                for (int col = firstCol + ((firstCol + row + 1) & 1); col * cell < seen.right() - area.left(); col += 2) {
-                    canvas->drawRect(SkRect::MakeXYWH(area.left() + col * cell, area.bottom() - (row + 1) * cell, cell, cell), dark);
-                }
-            }
-            canvas->restore();
-        }
-        const LayerEffects& fx = effects;
-        sk_sp<SkSurface> buffer;
-        if (pixelArt) {
-            buffer = canvas->makeSurface(canvas->imageInfo().makeWH(bufferW, bufferH));
-        }
-        if (buffer) {
+    canvas->clear(background);
+    const float px = view.refPx > 0 ? view.refPx : width / 1080.0f;
+    const bool world = !camera && ActiveCamera(scene.layers, timeMs) != nullptr;
+    auto drawScene = [&](SkCanvas* target, const LayerEffects* fx) {
+        const ScopedSolo solo(scene, view);
+        if (world) DrawWorld(target, scene, timeMs, pictures, fx);
+        else DrawScene(target, scene, timeMs, pictures, fx);
+    };
+    const int divisor = std::max(view.pixelDivisor, 1);
+    const int bufferW = (int)lroundf(width / scale / divisor), bufferH = (int)lroundf(height / scale / divisor);
+    const bool pixelArt = view.pixels && bufferW > 0 && bufferH > 0 && (bufferW < width || bufferH < height);
+    if ((scene.bgColor >> 24) != 0xff) {
+        const SkRect area = world ? SkRect::MakeIWH(width, height) : SkRect::MakeXYWH(dx, dy, scene.width * scale, scene.height * scale);
+        SkRect covered = area;
+        if (pixelArt && !world) {
             const float kx = (float)bufferW / width, ky = (float)bufferH / height;
-            SkCanvas* small = buffer->getCanvas();
-            small->clear(SK_ColorTRANSPARENT);
-            small->translate(roundf(dx * kx), roundf(dy * ky));
-            small->scale(scale * kx, scale * ky);
-            drawScene(small, &fx);
-            canvas->drawImageRect(buffer->makeImageSnapshot(), SkRect::MakeWH((float)width, (float)height),
-                                  SkSamplingOptions(SkFilterMode::kNearest));
-        } else {
-            canvas->save();
-            canvas->translate(dx, dy);
-            canvas->scale(scale, scale);
-            drawScene(canvas, &fx);
-            canvas->restore();
+            const float bx = roundf(dx * kx), by = roundf(dy * ky);
+            covered = SkRect::MakeLTRB(bx / kx, by / ky, (bx + floorf(scene.width * scale * kx)) / kx, (by + floorf(scene.height * scale * ky)) / ky);
         }
-        if (view.gridSpacing > 0) DrawGrid(canvas, canvas->getBaseLayerSize(), scene, scale, dx, dy, view.gridSpacing);
-        DrawCameraFrames(canvas, scene, timeMs, camera, selectedId, SkMatrix::Translate(dx, dy).preScale(scale, scale), px);
-        float xy[8];
-        const Layer* selected = selectedId != 0 ? scene.layer(selectedId) : nullptr;
-        if (selected && selected->kind == "camera") selected = nullptr;
-        if (selected && handles == -2) {
-            if (selected->activeAt(timeMs)) {
-                DrawMotionPath(canvas, scene, *selected, timeMs, scene.fps, SkMatrix::Translate(dx, dy).preScale(scale, scale), px);
+        const float cell = 25.0f * px;
+        SkPaint dark;
+        dark.setColor(SkColorSetRGB(0xcc, 0xcc, 0xcc));
+        canvas->save();
+        canvas->clipRect(SkRect::Make(covered.roundIn()), false);
+        canvas->drawColor(SkColorSetRGB(0xe5, 0xe5, 0xe5));
+        const SkRect seen = canvas->getLocalClipBounds();
+        const int firstRow = std::max(0, (int)floorf((area.bottom() - seen.bottom()) / cell));
+        const int firstCol = std::max(0, (int)floorf((seen.left() - area.left()) / cell));
+        for (int row = firstRow; row * cell < area.bottom() - seen.top(); row++) {
+            for (int col = firstCol + ((firstCol + row + 1) & 1); col * cell < seen.right() - area.left(); col += 2) {
+                canvas->drawRect(SkRect::MakeXYWH(area.left() + col * cell, area.bottom() - (row + 1) * cell, cell, cell), dark);
             }
-        } else if (selected && handles >= kPointEdit) {
-            if (selected->activeAt(timeMs)) {
-                const SkMatrix toTarget = SkMatrix::Translate(dx, dy).preScale(scale, scale).preConcat(WorldMatrix(scene, *selected, timeMs));
-                DrawPointEdit(canvas, *selected, toTarget, px, handles, selected->localTime(timeMs));
-            }
-        } else if (selected && PreviewQuad(scene, selectedId, timeMs, xy, &effects)) {
-            SkPoint q[4];
-            for (int i = 0; i < 4; i++) q[i] = {xy[2 * i] * scale + dx, xy[2 * i + 1] * scale + dy};
+        }
+        canvas->restore();
+    }
+    const LayerEffects& fx = effects;
+    sk_sp<SkSurface> buffer;
+    if (pixelArt) {
+        buffer = canvas->makeSurface(canvas->imageInfo().makeWH(bufferW, bufferH));
+    }
+    if (buffer) {
+        const float kx = (float)bufferW / width, ky = (float)bufferH / height;
+        SkCanvas* small = buffer->getCanvas();
+        small->clear(SK_ColorTRANSPARENT);
+        small->translate(roundf(dx * kx), roundf(dy * ky));
+        small->scale(scale * kx, scale * ky);
+        drawScene(small, &fx);
+        canvas->drawImageRect(buffer->makeImageSnapshot(), SkRect::MakeWH((float)width, (float)height),
+                              SkSamplingOptions(SkFilterMode::kNearest));
+    } else {
+        canvas->save();
+        canvas->translate(dx, dy);
+        canvas->scale(scale, scale);
+        drawScene(canvas, &fx);
+        canvas->restore();
+    }
+    if (view.gridSpacing > 0) DrawGrid(canvas, canvas->getBaseLayerSize(), scene, scale, dx, dy, view.gridSpacing);
+    DrawCameraFrames(canvas, scene, timeMs, camera, selectedId, SkMatrix::Translate(dx, dy).preScale(scale, scale), px);
+    const Layer* selected = selectedId != 0 ? scene.layer(selectedId) : nullptr;
+    if (selected && selected->kind == "camera") selected = nullptr;
+    if (selected && handles == -2) {
+        if (selected->activeAt(timeMs)) {
+            DrawMotionPath(canvas, scene, *selected, timeMs, scene.fps, SkMatrix::Translate(dx, dy).preScale(scale, scale), px);
+        }
+    } else if (selected && handles >= kPointEdit) {
+        if (selected->activeAt(timeMs)) {
+            const SkMatrix toTarget = SkMatrix::Translate(dx, dy).preScale(scale, scale).preConcat(WorldMatrix(scene, *selected, timeMs));
+            DrawPointEdit(canvas, *selected, toTarget, px, handles, selected->localTime(timeMs));
+        }
+    } else if (selected && selected->activeAt(timeMs)) {
+        const SceneScope scope(scene);
+        SkPoint q[4];
+        if (SelectionQuad(scene, *selected, timeMs, q, &effects)) {
+            for (auto& point : q) point = {point.fX * scale + dx, point.fY * scale + dy};
             DrawSelection(canvas, q, handles, px);
         }
-        DrawSnapGuides(canvas, canvas->getBaseLayerSize(), view.guides, scale, dx, dy, px);
+    }
+    DrawSnapGuides(canvas, canvas->getBaseLayerSize(), view.guides, scale, dx, dy, px);
 }
 }

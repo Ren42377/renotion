@@ -11,7 +11,11 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
     private var handle = nativeCreate(backend.ordinal)
     val failed: Boolean get() = nativeFailed(handle)
 
-    val info: String get() = nativeInfo(handle)
+    val info: String by lazy { nativeInfo(handle) }
+    private val capabilities by lazy { org.json.JSONObject(info) }
+    private val previewBuffers = PreviewBuffers()
+    private var cameraView = true
+    private var accurateBlur = false
 
     fun attach(surface: Surface, forEncoder: Boolean): Long =
         nativeAttach(handle, surface, forEncoder).also { check(it != 0L) { "attach failed" } }
@@ -70,13 +74,21 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
         view: PreviewView,
     ): Int = nativeRenderScene(
         handle, target, timeMs, scale, dx, dy, background, selectedId, handles,
-        view.pixels, view.divisor, view.gridSpacing, view.solo, view.soloIds.takeIf { it.isNotEmpty() }?.toLongArray(),
-        view.guides.flatMap { listOf(if (it.vertical) 1f else 0f, it.at, if (it.wide) 1f else 0f) }.toFloatArray(), view.refPx,
+        view.pixels, view.divisor, view.gridSpacing, view.solo, previewBuffers.soloIds(view),
+        previewBuffers.guides(view.guides), view.refPx,
     )
 
-    fun setCameraView(on: Boolean) = nativeSetCameraView(handle, on)
+    fun setCameraView(on: Boolean) {
+        if (on == cameraView) return
+        nativeSetCameraView(handle, on)
+        cameraView = on
+    }
 
-    fun setAccurateBlur(on: Boolean) = nativeSetAccurateBlur(handle, on)
+    fun setAccurateBlur(on: Boolean) {
+        if (on == accurateBlur) return
+        nativeSetAccurateBlur(handle, on)
+        accurateBlur = on
+    }
 
     fun renderFrame(target: Long, timeMs: Double, background: Int, presentTimeNs: Long): Int =
         nativeRenderFrame(handle, target, timeMs, background, presentTimeNs)
@@ -87,11 +99,12 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
 
     fun trim() {
         sceneParts.clear()
+        previewBuffers.clear()
         nativeTrim(handle)
     }
 
-    val displayTiming: Boolean get() = org.json.JSONObject(info).optBoolean("displayTiming")
-    val openGl: Boolean get() = org.json.JSONObject(info).optString("backend") == "gl"
+    val displayTiming: Boolean get() = capabilities.optBoolean("displayTiming")
+    val openGl: Boolean get() = capabilities.optString("backend") == "gl"
 
     fun layerQuad(layerId: Long, timeMs: Double): FloatArray? = nativeLayerQuad(handle, layerId, timeMs)
 
@@ -197,7 +210,7 @@ class NativeEngine(internal val backend: Backend) : AutoCloseable {
         @JvmStatic private external fun nativeRenderScene(
             engine: Long, target: Long, timeMs: Double, scale: Float, dx: Float, dy: Float, background: Int,
             selectedId: Long, handles: Int, pixels: Boolean, pixelDivisor: Int, gridSpacing: Float, solo: Int, soloIds: LongArray?,
-            guides: FloatArray, refPx: Float,
+            guides: FloatArray?, refPx: Float,
         ): Int
         @JvmStatic private external fun nativeSetCameraView(engine: Long, on: Boolean)
         @JvmStatic private external fun nativeSetAccurateBlur(engine: Long, on: Boolean)

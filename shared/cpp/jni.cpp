@@ -259,9 +259,17 @@ JNIEXPORT jint JNICALL JNI_FN(nativeRenderScene)(JNIEnv* env, jclass, jlong engi
         env->GetLongArrayRegion(soloIds, 0, (jsize)ids.size(), ids.data());
         view.ids.assign(ids.begin(), ids.end());
     }
-    std::vector<jfloat> g((size_t)env->GetArrayLength(guides));
-    env->GetFloatArrayRegion(guides, 0, (jsize)g.size(), g.data());
-    for (size_t i = 0; i + 2 < g.size(); i += 3) view.guides.push_back({g[i] != 0, g[i + 1], g[i + 2] != 0});
+    if (guides) {
+        const jsize count = env->GetArrayLength(guides) / 3;
+        view.guides.reserve(count);
+        constexpr jsize batch = 8;
+        jfloat g[batch * 3];
+        for (jsize offset = 0; offset < count; offset += batch) {
+            const jsize length = 3 * std::min(batch, count - offset);
+            env->GetFloatArrayRegion(guides, 3 * offset, length, g);
+            for (jsize i = 0; i < length; i += 3) view.guides.push_back({g[i] != 0, g[i + 1], g[i + 2] != 0});
+        }
+    }
     return engineOf(engine)->renderScene(targetOf(target), timeMs, scale, dx, dy, (uint32_t)background,
                                          selectedId, handles, view);
 }

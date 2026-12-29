@@ -24,7 +24,7 @@ struct PreviewOptions {
     int pixelDivisor = 1;
     float gridSpacing = 0;
     int solo = 0;
-    std::vector<int64_t> ids;
+    std::vector<int64_t> ids;  // Sorted by the Android preview before crossing JNI.
     std::vector<SnapGuide> guides;
     float refPx = 0;
 };
