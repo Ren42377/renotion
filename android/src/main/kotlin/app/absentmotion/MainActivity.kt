@@ -300,10 +300,12 @@ class MainActivity : ComponentActivity() {
         importShared()
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) receiveAlightLink(intent)
         setContent {
-            app.absentmotion.ui.theme.ThemeFadeHost { app.absentmotion.ui.theme.UiFontHost(settings) {
+            app.absentmotion.ui.theme.ThemeFadeHost {
             app.absentmotion.ui.theme.FollowSystemTheme(settings)
             val open = editor
-            val light = if ((open == null || open.toolOpen != 0) && editingTemplate == null) Am.homeIsLight else Am.editorIsLight
+            val editorTheme = (open != null && open.toolOpen == 0) || editingTemplate != null
+            RenotionTheme(editorTheme) { app.absentmotion.ui.theme.UiFontHost(settings) {
+            val light = if (editorTheme) Am.editorIsLight else Am.homeIsLight
             val homeBg = Am.HomeBg
             LaunchedEffect(homeBg) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(homeBg.toArgb())) }
             LaunchedEffect(light) { SystemBars.screen(this@MainActivity, light) }
@@ -467,7 +469,7 @@ class MainActivity : ComponentActivity() {
                     onOpen = ::open, onCloseEditor = ::closeEditor, onChanged = { projectsChanged++ },
                 )
             }
-        } }
+        } } }
         }
         Log.i("AMStart", "onCreate took ${SystemClock.elapsedRealtime() - started} ms")
         androidx.core.view.OneShotPreDrawListener.add(window.decorView) { Log.i("AMStart", "first frame after ${SystemClock.elapsedRealtime() - started} ms") }

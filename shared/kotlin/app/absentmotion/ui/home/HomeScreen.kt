@@ -38,6 +38,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -812,7 +814,7 @@ private fun ProjectCard(
             )
             Spacer(Modifier.height(8.dp))
             if (info.damaged) Text(stringResource(R.string.damaged_restore_a_version), color = Am.Accent, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
-            else facts(info).forEachIndexed { i, row ->
+            else remember(info.width, info.height, info.sizeBytes, info.fps) { facts(info) }.forEachIndexed { i, row ->
                 if (i > 0) Spacer(Modifier.height(4.dp))
                 Row { row.forEach { (icon, text) -> Fact(icon, text) } }
             }
@@ -1044,7 +1046,7 @@ private fun BottomBar(onNew: () -> Unit, page: Int, onPage: (Int) -> Unit, modif
     Box(modifier.fillMaxWidth().height(BarHeight + PlusOverhang + navInset)) {
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(BarHeight + navInset).shadow(8.dp).background(Am.Card))
         Row(
-            Modifier.align(Alignment.BottomCenter).then(if (wide) Modifier.widthIn(max = 600.dp) else Modifier).fillMaxWidth().height(BarHeight + navInset)
+            Modifier.align(Alignment.BottomCenter).then(if (wide) Modifier.widthIn(max = 600.dp) else Modifier).fillMaxWidth().height(BarHeight + navInset).selectableGroup()
                 .pointerInput(rtl, gap, tools) {
                     awaitEachGesture {
                         val initial = androidx.compose.ui.input.pointer.PointerEventPass.Initial
@@ -1080,21 +1082,21 @@ private fun BottomBar(onNew: () -> Unit, page: Int, onPage: (Int) -> Unit, modif
                 }.padding(top = 12.dp),
         ) {
             Box(Modifier.weight(if (tools) 2f else 1f), contentAlignment = Alignment.TopCenter) {
-                BarItem(stringResource(R.string.home_tab_projects), if (page == 0) HomeIcons.ProjectsTab else HomeIcons.ProjectsTabOff, held && page == 0) { onPage(0) }
+                BarItem(stringResource(R.string.home_tab_projects), if (page == 0) HomeIcons.ProjectsTab else HomeIcons.ProjectsTabOff, page == 0, held) { onPage(0) }
             }
             Spacer(Modifier.width(56.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                BarItem(stringResource(R.string.home_tab_templates), if (page == 1) HomeIcons.TemplatesTabOn else HomeIcons.TemplatesTab, held && page == 1) { onPage(1) }
+                BarItem(stringResource(R.string.home_tab_templates), if (page == 1) HomeIcons.TemplatesTabOn else HomeIcons.TemplatesTab, page == 1, held) { onPage(1) }
             }
             if (tools) Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                BarItem(stringResource(R.string.home_tab_tools), if (page == 2) HomeIcons.ToolsTabOn else HomeIcons.ToolsTab, held && page == 2) { onPage(2) }
+                BarItem(stringResource(R.string.home_tab_tools), if (page == 2) HomeIcons.ToolsTabOn else HomeIcons.ToolsTab, page == 2, held) { onPage(2) }
             }
         }
         val press = remember { MutableInteractionSource() }
         Box(
             Modifier.align(Alignment.TopCenter).size(56.dp).pressScale(press)
-                .shadow(14.dp, CircleShape, ambientColor = Am.Accent, spotColor = Am.Accent)
-                .background(Am.Accent, CircleShape).clickable(interactionSource = press, indication = null, onClick = onNew),
+                .shadow(4.dp, androidx.compose.material3.MaterialTheme.shapes.large)
+                .background(Am.Accent, androidx.compose.material3.MaterialTheme.shapes.large).clickable(interactionSource = press, indication = null, onClick = onNew),
             contentAlignment = Alignment.Center,
         ) {
             Icon(HomeIcons.Plus, stringResource(R.string.home_new_project), Modifier.size(24.dp), tint = Am.OnAccent)
@@ -1104,24 +1106,33 @@ private fun BottomBar(onNew: () -> Unit, page: Int, onPage: (Int) -> Unit, modif
 }
 
 @Composable
-private fun BarItem(label: String, icon: ImageVector, lit: Boolean, onClick: () -> Unit) {
+private fun BarItem(label: String, icon: ImageVector, selected: Boolean, tracking: Boolean, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val glow by androidx.compose.animation.core.animateFloatAsState(if (pressed || lit) 1f else 0f, androidx.compose.animation.core.tween(140), label = "bar")
-    val ink = Am.Navy
+    val indicator = androidx.compose.animation.core.animateFloatAsState(
+        if (selected) 1f else 0f, Motion.press(selected), label = "navigation indicator",
+    )
+    val scale = androidx.compose.animation.core.animateFloatAsState(
+        if (pressed || selected && tracking) 0.9f else 1f, Motion.press(pressed), label = "navigation press",
+    )
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     Column(
         Modifier.widthIn(min = 78.dp).heightIn(min = 48.dp).drawBehind {
-            if (glow > 0f) {
-                val w = 64.dp.toPx()
+            val progress = indicator.value.coerceIn(0f, 1f)
+            if (progress > 0f) {
+                val w = (40f + 24f * progress).dp.toPx()
                 val h = 32.dp.toPx()
-                drawRoundRect(ink, Offset((size.width - w) / 2f, 12.dp.toPx() - h / 2f), Size(w, h), CornerRadius(h / 2f), alpha = 0.1f * glow)
+                drawRoundRect(scheme.secondaryContainer, Offset((size.width - w) / 2f, 12.dp.toPx() - h / 2f),
+                    Size(w, h), CornerRadius(h / 2f), alpha = progress)
             }
-        }.clickable(interactionSource = source, indication = null, onClick = onClick),
+        }.selectable(selected, interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, Modifier.size(24.dp).graphicsLayer { val s = 1f - 0.1f * glow; scaleX = s; scaleY = s }, tint = Am.Navy)
+        Icon(icon, null, Modifier.size(24.dp).graphicsLayer { scaleX = scale.value; scaleY = scale.value },
+            tint = if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
-        Text(label, Modifier.padding(horizontal = 2.dp), color = Am.Navy, fontWeight = FontWeight.Medium, maxLines = 1, style = androidx.compose.ui.text.TextStyle(lineHeight = 16.sp, fontFamily = androidx.compose.material3.LocalTextStyle.current.fontFamily),
+        Text(label, Modifier.padding(horizontal = 2.dp), color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+            maxLines = 1, style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 12.sp))
     }
 }

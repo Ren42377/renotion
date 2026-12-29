@@ -82,6 +82,12 @@ object Motion {
     fun <T> enter() = tween<T>(EnterMs, easing = EaseOut)
     fun <T> exit() = tween<T>(ExitMs, easing = EaseIn)
     fun <T> fast() = tween<T>(FastMs, easing = EaseOut)
+
+    fun press(pressed: Boolean) = androidx.compose.animation.core.spring<Float>(
+        dampingRatio = if (pressed) 1f else 0.74f,
+        stiffness = if (pressed) 1000f else 560f,
+        visibilityThreshold = 0.001f,
+    )
 }
 
 @Composable
@@ -394,7 +400,7 @@ fun Modifier.pressShape(source: InteractionSource, shape: Shape): Modifier = cli
 @Composable
 fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.93f): Modifier {
     val down by source.collectIsPressedAsState()
-    val s = animateFloatAsState(if (down) pressed else 1f, Motion.fast(), label = "press")
+    val s = animateFloatAsState(if (down) pressed else 1f, Motion.press(down), label = "press")
     return graphicsLayer {
         scaleX = s.value
         scaleY = s.value

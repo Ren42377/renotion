@@ -1381,6 +1381,21 @@ private class TimelineView(val state: EditorState, density: Density, private val
         return others
     }
 
+    private var mobileStepsFps = 0
+    private var mobileStepsZoom = Float.NaN
+    private var mobileStep = 1
+
+    fun mobileTickStep(): Int {
+        val zoom = dpPerSecond
+        val currentFps = fps
+        if (mobileStepsFps != currentFps || mobileStepsZoom != zoom) {
+            mobileStep = TimelineMath.tickStep(currentFps, zoom)
+            mobileStepsFps = currentFps
+            mobileStepsZoom = zoom
+        }
+        return mobileStep
+    }
+
     private var stepsFps = 0
     private var stepsZoom = 0f
     private var stepsCache: DeskRuler.Steps? = null
@@ -2355,7 +2370,7 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
     val state = view.state
     val fps = view.fps
     val time = view.timeScale()
-    val step = TimelineMath.tickStep(fps, view.dpPerSecond)
+    val step = view.mobileTickStep()
     val desktop = deskLayout
     if (desktop) drawDeskRuler(view, time, measurer, styles)
     else {
@@ -2480,7 +2495,7 @@ private fun DrawScope.drawLifted(view: TimelineView, measurer: TextMeasurer, sty
     val layer = view.layerAt(row) ?: return
     val state = view.state
     val time = view.timeScale()
-    val stripe = TimelineMath.frameTimeMs(2 * TimelineMath.tickStep(view.fps, view.dpPerSecond), view.fps) * time.pxPerMs
+    val stripe = TimelineMath.frameTimeMs(2 * view.mobileTickStep(), view.fps) * time.pxPerMs
     val amount = view.liftAmount
     val rowH = view.rowH
     drawRect(Am.TimelineBg, alpha = LIFT_DIM * amount)
