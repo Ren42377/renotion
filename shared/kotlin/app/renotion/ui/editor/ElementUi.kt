@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,8 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import app.renotion.platform.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import app.renotion.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -110,7 +112,10 @@ internal fun ElementPicker(state: EditorState, modifier: Modifier) {
             list == null || shown == null -> Box(body)
             list.isEmpty() -> Box(body, Alignment.Center) { Text(stringResource(R.string.your_asset_collection_is_empty), color = Am.OnDarkDim, fontSize = 13.sp, textAlign = TextAlign.Center) }
             shown.isEmpty() -> NoMatches(query, R.string.search_no_assets_or_projects, body)
-            else -> LazyRow(body.padding(start = 8.5.dp), verticalAlignment = Alignment.CenterVertically) {
+            else -> LazyRow(
+                body, contentPadding = PaddingValues(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalAlignment = Alignment.CenterVertically,
+            ) {
                 items(shown, key = { it.id }) { info -> ElementCard(info) {
                     if (!state.addingMedia) scope.launch { state.addingMedia = true; try { state.addElement(store, info.id, link = info.isElement)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } } finally { state.addingMedia = false } }
                 } }
@@ -124,11 +129,18 @@ private fun ElementCard(info: ProjectInfo, onClick: () -> Unit) {
     val thumbnail by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, info.id, info.modified) {
         value = withContext(Dispatchers.IO) { info.thumbnail?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
     }
-    Box(Modifier.padding(horizontal = 2.5.dp).size(75.dp).clip(RoundedCornerShape(2.5.dp)).background(Am.PanelInset).clickable(onClick = onClick)) {
-        thumbnail?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier.size(84.dp).clip(MaterialTheme.shapes.medium).background(colors.surfaceContainerHigh)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        thumbnail?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } ?: run {
+            Icon(ChromeIcons.AssetProject, null, Modifier.align(Alignment.Center).size(24.dp), tint = colors.onSurfaceVariant)
+        }
         Text(
-            info.title, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.27f)).padding(horizontal = 3.dp),
-            color = Color.White, fontSize = deskSp(10f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.MiddleEllipsis,
+            info.title, Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(colors.surfaceContainerHighest).padding(horizontal = 6.dp, vertical = 4.dp),
+            color = colors.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }

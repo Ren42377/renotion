@@ -4,10 +4,6 @@ import app.renotion.media.MODEL_HIGH_DETAIL_BUDGET
 import app.renotion.ui.AppDialog
 import app.renotion.media.MODEL_TRIANGLE_BUDGET
 import app.renotion.media.triangles
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.captionBar
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import app.renotion.platform.readAtMost
 import app.renotion.export.formatBytes
 import androidx.annotation.StringRes
@@ -29,12 +25,10 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,7 +37,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import app.renotion.platform.Context
 import app.renotion.platform.LocalContext
@@ -89,7 +81,6 @@ import androidx.compose.ui.graphics.toArgb
 import app.renotion.ui.editor.panels.ThinSwitch
 import app.renotion.R
 import app.renotion.i18n.currentLanguage
-import app.renotion.ui.onboarding.LanguageDialog
 import androidx.compose.ui.res.stringResource
 
 internal val LocalSettingsBubble = androidx.compose.runtime.compositionLocalOf { false }
@@ -100,36 +91,6 @@ private val ListLineColor get() = Am.NavyLine
 private val ChosenRow get() = Am.NavyHi
 internal val CardGap = 10.dp
 private const val DESK = app.renotion.platform.PlatformFeatures.desktop
-
-@Composable
-fun SettingsDrawer(settings: AppSettings, drawer: androidx.compose.material3.DrawerState, onAdvanced: () -> Unit) {
-    var open by remember { mutableStateOf<String?>(null) }
-    ModalDrawerSheet(
-        drawer, Modifier.width(DrawerWidth), drawerShape = RectangleShape, drawerContainerColor = Am.HomeDrawer,
-        windowInsets = WindowInsets(0),
-    ) {
-        Column(Modifier.fillMaxSize().background(Am.Card).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar)).navigationBarsPadding()) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                DrawerTitle()
-                var last: String? = null
-                for (id in settings.quickSettings) {
-                    if (quickGap(last)) Spacer(Modifier.height(CardGap))
-                    last = id
-                    androidx.compose.runtime.key(id) { QuickItem(id, settings, onAdvanced) { open = it } }
-                }
-            }
-            DrawerCog(onAdvanced)
-        }
-    }
-    when (open) {
-        "language" -> LanguageDialog { open = null }
-        "help" -> HelpScreen { open = null }
-        "shortcuts" -> HelpScreen("keyboard-shortcuts.html") { open = null }
-        "about" -> AboutScreen(settings) { open = null }
-        "crash" -> CrashLogsScreen { open = null }
-        "whatsNew" -> CurrentWhatsNew(settings) { open = null }
-    }
-}
 
 internal val DrawerWidth = 280.dp
 
@@ -256,12 +217,6 @@ internal fun CustomizationBehaviorRows(settings: AppSettings) {
     if (!DESK && (app.renotion.ui.adaptive.DeskLayout.detected || !settings.computerLayout)) {
         Divider(16.dp)
         SwitchRow(stringResource(R.string.settings_computer_layout), settings.computerLayout, enabled = true) { settings.computerLayout = it }
-    }
-    if (!app.renotion.ui.adaptive.deskLayout) {
-        Divider(16.dp)
-        var quick by remember { mutableStateOf(false) }
-        ActionRow(stringResource(R.string.settings_quick_customize)) { quick = true }
-        if (quick) CustomizeQuickSheet(settings) { quick = false }
     }
     Divider(16.dp)
     var tools by remember { mutableStateOf(false) }

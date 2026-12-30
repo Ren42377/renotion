@@ -4,17 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +40,7 @@ fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Bo
     var clipboard by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
-        val inlineHistory = !transportOnly && maxWidth >= 312.dp
+        val inlineHistory = !transportOnly && maxWidth >= 328.dp
         val inlineTools = transportOnly || maxWidth >= 384.dp
         val colors = MaterialTheme.colorScheme
         FlexibleBottomAppBar(
@@ -51,26 +48,25 @@ fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Bo
             containerColor = colors.surfaceContainerHigh,
             expandedHeight = PlaybackBarHeight,
             contentPadding = PaddingValues(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             windowInsets = WindowInsets(0, 0, 0, 0),
         ) {
             if (inlineHistory) {
                 TransportButton(R.drawable.symbol_undo, R.string.play_undo, Modifier.tutorialTarget("undo"), state.canUndo) { state.undo() }
                 TransportButton(R.drawable.symbol_redo, R.string.play_redo, Modifier.tutorialTarget("redo"), state.canRedo) { state.redo() }
-                Spacer(Modifier.width(4.dp))
             }
             TransportButton(R.drawable.symbol_skip_previous, R.string.play_skip_back, Modifier.tutorialTarget("skip_back")) { state.skipBack() }
             PlaybackControl(state, Modifier.size(width = 60.dp, height = 48.dp).tutorialTarget("play"), prominent = true)
             TransportButton(R.drawable.symbol_skip_next, R.string.play_skip_forward, Modifier.tutorialTarget("skip_forward")) { state.skipForward() }
             if (inlineTools) {
-                IconButton(onClick = { clipboard = true }, modifier = Modifier.size(48.dp)) {
+                FilledTonalIconButton(onClick = { clipboard = true }, modifier = Modifier.size(48.dp)) {
                     val label = stringResource(R.string.play_copy_paste)
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                         Icon(ChromeIcons.CopyPaste, label, Modifier.size(24.dp))
                         HoldName(label)
                     }
                 }
-                if (!transportOnly) IconButton(onClick = { state.previewPanelOpen = !state.previewPanelOpen }, modifier = Modifier.size(48.dp)) {
+                if (!transportOnly) FilledTonalIconButton(onClick = { state.previewPanelOpen = !state.previewPanelOpen }, modifier = Modifier.size(48.dp)) {
                     val label = stringResource(R.string.play_preview_mode)
                     val icon = when {
                         state.previewPanelOpen -> ChromeIcons.PreviewModeOpen
@@ -84,7 +80,7 @@ fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Bo
                 }
             } else {
                 Box {
-                    IconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) {
+                    FilledTonalIconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) {
                         Icon(painterResource(R.drawable.symbol_more_vert), stringResource(R.string.home_more))
                     }
                     DropdownMenu(expanded = more, onDismissRequest = { more = false }) {

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -34,6 +35,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -74,10 +77,6 @@ import app.renotion.platform.BackHandler
 import app.renotion.ui.export.ExportIcons
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Presence
-import app.renotion.ui.theme.TilePress
-import app.renotion.ui.theme.pressScale
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -148,20 +147,31 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { preview.stop() }
 
     val tall = LocalSideLibrary.current
-    val cell = if (tall) Modifier.fillMaxWidth().height(84.dp) else Modifier.width(80.dp).fillMaxHeight()
+    val cell = if (tall) Modifier.fillMaxWidth().height(84.dp) else Modifier.width(88.dp).fillMaxHeight()
+    val thumbShape = MaterialTheme.shapes.medium
     Column(modifier) {
         SearchField(search, { search = it }, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().height(32.dp), hint = stringResource(R.string.audiotab_search_hint))
         val cells: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
-            item(key = "viewAll") { ActionTile(cell, stringResource(R.string.view_all), { MediaGridIcon(Modifier.size(20.dp)) }) { browsing = true } }
+            item(key = "viewAll") { AddActionTile(stringResource(R.string.view_all), ChromeIcons.TemplateTab, cell) { browsing = true } }
+            item(key = "files") { AddActionTile(stringResource(R.string.sounds_from_files), TextIcons.Import, cell, onClick = ::fromFiles) }
             item(key = "openverse") {
-                ActionTile(cell, "Openverse", { Icon(ChromeIcons.AudioTab, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); openverse = true }
+                AddActionTile("Openverse", app.renotion.ui.home.HomeIcons.Link, cell) { preview.stop(); openverse = true }
             }
-            item(key = "files") { ActionTile(cell, stringResource(R.string.sounds_from_files), { Icon(TextIcons.Import, null, Modifier.size(20.dp), tint = Am.OnDark) }, ::fromFiles) }
-            MusicLibrary.open?.let { open -> item(key = "music") { ActionTile(cell, stringResource(R.string.sounds_tab_songs), { Icon(ChromeIcons.AudioTab, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); open() } } }
-            if (app.renotion.platform.PlatformFeatures.linkFolders) item(key = "folder") { ActionTile(cell, app.renotion.platform.linkFolderLabel(), { Icon(app.renotion.ui.home.HomeIcons.Folder, null, Modifier.size(20.dp), tint = Am.OnDark) }) { app.renotion.platform.linkMediaFolder() } }
-            item(key = "record") { ActionTile(cell, stringResource(R.string.audio_record), { Icon(PanelIcons.Mic, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); state.recordOpen = true } }
+            MusicLibrary.open?.let { open ->
+                item(key = "music") {
+                    AddActionTile(stringResource(R.string.sounds_tab_songs), ChromeIcons.AudioTab, cell) { preview.stop(); open() }
+                }
+            }
+            if (app.renotion.platform.PlatformFeatures.linkFolders) item(key = "folder") {
+                AddActionTile(app.renotion.platform.linkFolderLabel(), app.renotion.ui.home.HomeIcons.Folder, cell) {
+                    app.renotion.platform.linkMediaFolder()
+                }
+            }
+            item(key = "record") {
+                AddActionTile(stringResource(R.string.audio_record), PanelIcons.Mic, cell) { preview.stop(); state.recordOpen = true }
+            }
             if (!allowed) item(key = "access", span = { GridItemSpan(maxLineSpan) }) {
-                AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()).padding(6.dp), blocked, ::ask)
+                AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()), blocked, ::ask)
             }
             if (shown.isEmpty() && query.isNotBlank()) item(key = "none", span = { GridItemSpan(maxLineSpan) }) {
                 NoMatches(query, R.string.search_no_sounds, if (tall) Modifier.fillMaxWidth().height(84.dp) else Modifier.width(200.dp).fillMaxHeight())
@@ -169,30 +179,36 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
             items(shown, key = { it.uri }) { file ->
                 val (top, bottom) = TilePalettes[file.title.hashCode().mod(TilePalettes.size)]
                 val playing = preview.uri == file.uri
-                Box(cell, Alignment.Center) {
+                Box(
+                    cell.clip(thumbShape).background(Brush.verticalGradient(listOf(Color(top), Color(bottom))))
+                        .then(if (playing) Modifier.border(2.dp, Am.Accent, thumbShape) else Modifier)
+                        .clickable { preview.toggle(file.uri) },
+                ) {
+                    WaveformArt(file.title.hashCode(), Modifier.align(Alignment.Center).fillMaxWidth().height(24.dp))
+                    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.66f)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                        Text(file.title, color = Color.White, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                        Text(duration(file.durationMs), color = Color.White, fontSize = 9.sp, lineHeight = 10.sp, maxLines = 1)
+                    }
                     Box(
-                        Modifier.size(75.dp).clip(RoundedCornerShape(2.dp))
-                            .background(Brush.verticalGradient(listOf(Color(top), Color(bottom))))
-                            .then(if (playing) Modifier.border(2.dp, Am.Accent, RoundedCornerShape(2.dp)) else Modifier)
-                            .clickable { preview.toggle(file.uri) },
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(28.dp).background(Color.Black.copy(alpha = 0.66f))
+                            .clickable(enabled = !state.addingMedia) { add(listOf(Uri.parse(file.uri))) },
+                        Alignment.Center,
                     ) {
-                        WaveformArt(file.title.hashCode(), Modifier.align(Alignment.Center).fillMaxWidth().height(30.dp))
-                        Text(file.title, Modifier.padding(start = 3.dp, top = 0.5.dp).fillMaxWidth(), color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                        Text(duration(file.durationMs), Modifier.padding(start = 3.dp, top = 15.dp).fillMaxWidth(), color = Color.White, fontSize = 9.sp, maxLines = 1)
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(26.dp).background(Color(0x32000000))
-                                .clickable(enabled = !state.addingMedia) { add(listOf(Uri.parse(file.uri))) },
-                            Alignment.Center,
-                        ) {
-                            Icon(ChromeIcons.Plus, stringResource(R.string.audiotab_add), Modifier.size(16.dp), tint = Color.White)
-                            HoldName(stringResource(R.string.audiotab_add))
-                        }
+                        val label = stringResource(R.string.audiotab_add)
+                        Icon(ChromeIcons.Plus, label, Modifier.size(16.dp), tint = Color.White)
+                        HoldName(label)
                     }
                 }
             }
         }
-        if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(80.dp), Modifier.fillMaxWidth().weight(1f).clipToBounds(), content = cells)
-        else LazyHorizontalGrid(AtLeastTwo(84.dp), Modifier.fillMaxWidth().weight(1f).clipToBounds(), content = cells)
+        val grid = Modifier.fillMaxWidth().weight(1f).clipToBounds()
+        if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            androidx.compose.foundation.lazy.grid.GridCells.Adaptive(84.dp), grid, contentPadding = AddTilePadding,
+            horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalArrangement = Arrangement.spacedBy(AddTileSpacing), content = cells,
+        ) else LazyHorizontalGrid(
+            AtLeastTwo(76.dp), grid, contentPadding = AddTilePadding,
+            horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalArrangement = Arrangement.spacedBy(AddTileSpacing), content = cells,
+        )
     }
     if (browsing) SoundLibrary(
         library.audio, view, allowed, blocked, preview, state.addingMedia,
@@ -202,26 +218,13 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
 }
 
 @Composable
-internal fun ActionTile(cell: Modifier, label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
-    Box(cell, Alignment.Center) {
-        val press = remember { MutableInteractionSource() }
-        Column(
-            Modifier.size(75.dp).pressScale(press, TilePress).clip(RoundedCornerShape(2.dp)).background(Am.Well).clickable(press, LocalIndication.current, onClick = onClick),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            icon()
-            Text(label, Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp), color = Am.OnDark, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 2,
-                textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
 internal fun AccessNotice(modifier: Modifier, blocked: Boolean, onAsk: () -> Unit, body: Int = R.string.sounds_permission_body, allow: Int = R.string.sounds_permission_allow) {
-    Column(modifier.clip(RoundedCornerShape(4.dp)).background(Am.Well).padding(8.dp), verticalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(body), color = Am.OnDark, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
-        Box(Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(16.dp)).background(Am.Accent).clickable(onClick = onAsk), Alignment.Center) {
-            Text(stringResource(if (blocked) R.string.camera_open_settings else allow), color = Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.clip(MaterialTheme.shapes.large).background(colors.secondaryContainer).padding(8.dp)) {
+        Text(stringResource(body), Modifier.weight(1f), color = colors.onSecondaryContainer,
+            style = MaterialTheme.typography.bodySmall, overflow = TextOverflow.Ellipsis)
+        Button(onClick = onAsk, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(stringResource(if (blocked) R.string.camera_open_settings else allow), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

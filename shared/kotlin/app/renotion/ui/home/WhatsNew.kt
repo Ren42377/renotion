@@ -84,7 +84,6 @@ import app.renotion.ui.adaptive.AdaptiveWindow
 import app.renotion.ui.adaptive.LocalAdaptiveSpace
 import app.renotion.ui.adaptive.adaptiveWindowIsWide
 import kotlinx.coroutines.launch
-import app.renotion.ui.HoldName
 
 data class WhatsNewGroup(val title: String, val items: List<String>)
 
@@ -461,18 +460,6 @@ fun CurrentWhatsNew(settings: AppSettings, onClose: () -> Unit) {
         WhatsNewNotes.seen(context, settings)
         onClose()
     }
-}
-
-@Composable
-internal fun ChangelogButton(settings: AppSettings, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    if (remember { WhatsNewNotes.currentName(context) } == null) return
-    var open by remember { mutableStateOf(false) }
-    Box(modifier.size(50.dp).clickable(role = Role.Button) { open = true }, Alignment.Center) {
-        ChangelogIcon(WhatsNewNotes.unseen(context, settings))
-        HoldName(stringResource(R.string.update_changelog))
-    }
-    if (open) CurrentWhatsNew(settings) { open = false }
 }
 
 @Composable

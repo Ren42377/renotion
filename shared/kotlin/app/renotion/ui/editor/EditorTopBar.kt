@@ -189,13 +189,16 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
             val nativeCell = (if (prominent) wideCell else cell).then(exportTarget).tutorialGuard()
             if (NativeGlass.button?.invoke(ChromeIcons.Share.name, exportLabel, prominent, color, nativeCell, export) != true) {
                 if (!app.renotion.platform.PlatformFeatures.desktop) {
-                    androidx.compose.material3.FilledIconButton(
+                    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+                    androidx.compose.material3.IconButton(
                         onClick = export,
-                        modifier = wideCell.then(exportTarget).tutorialGuard(),
-                        shape = androidx.compose.material3.MaterialTheme.shapes.medium,
+                        modifier = cell.then(exportTarget).tutorialGuard(),
                     ) {
-                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                            Icon(androidx.compose.ui.res.painterResource(R.drawable.symbol_download), exportLabel)
+                        Box(
+                            Modifier.size(width = 34.dp, height = 32.dp).background(colors.primary, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(androidx.compose.ui.res.painterResource(R.drawable.symbol_download), exportLabel, Modifier.size(20.dp), tint = colors.onPrimary)
                             HoldName(exportLabel)
                         }
                     }

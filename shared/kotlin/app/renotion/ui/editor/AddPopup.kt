@@ -16,6 +16,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +72,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -82,6 +84,7 @@ import app.renotion.editor.startFreehand
 import app.renotion.editor.startVectorDrawing
 import app.renotion.model.ShapeCatalog
 import app.renotion.ui.theme.Am
+import app.renotion.ui.theme.animatedColor
 import app.renotion.ui.editor.panels.buttonLabel
 import app.renotion.ui.theme.Motion
 import app.renotion.ui.theme.Swap
@@ -94,6 +97,35 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import app.renotion.R
 import app.renotion.ui.HoldName
+
+internal val AddTilePadding = PaddingValues(8.dp)
+internal val AddTileSpacing = 6.dp
+
+@Composable
+internal fun AddActionTile(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier,
+    enabled: Boolean = true,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val tint = animatedColor(if (active) colors.onSecondaryContainer else colors.onSurface)
+    val container = animatedColor(if (active) colors.secondaryContainer else colors.surfaceContainerHigh)
+    val press = remember { MutableInteractionSource() }
+    Column(
+        modifier.tutorialGuard().pressScale(press, TilePress).clip(MaterialTheme.shapes.medium)
+            .background(container).clickable(press, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
+            .alpha(if (enabled) 1f else DimAlpha).padding(horizontal = 4.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = tint)
+        Text(label, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 3,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    }
+}
 
 internal val AddPopupHeight = 244.dp
 
@@ -242,9 +274,9 @@ private fun TabButton(tab: Tab, active: Boolean, enabled: Boolean, modifier: Mod
             .then(tap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(6.5.dp))
-        Icon(tab.icon, null, Modifier.size(24.dp), tint = tint)
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(4.dp))
+        Icon(tab.icon, null, Modifier.size(22.dp), tint = tint)
+        Spacer(Modifier.height(3.dp))
         Text(
             stringResource(tab.label), Modifier.fillMaxWidth().padding(horizontal = 2.dp), color = tint,
             fontSize = 9.sp, lineHeight = 10.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
@@ -254,29 +286,30 @@ private fun TabButton(tab: Tab, active: Boolean, enabled: Boolean, modifier: Mod
 
 @Composable
 private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-    val rows = maxOf(3, ((maxHeight - 20.dp) / 61.dp).toInt())
-    val columns = maxOf(6, ((maxWidth - 9.6.dp) / 50.84.dp).toInt())
-    val cell = minOf(50.84.dp, (maxWidth - 9.6.dp) / columns)
+    val rows = ((maxHeight - 24.dp) / 52.dp).toInt().coerceAtLeast(1)
+    val columns = ((maxWidth - 12.dp + 4.dp) / 49.dp).toInt().coerceAtLeast(1)
+    val cell = ((maxWidth - 12.dp - 4.dp * (columns - 1)) / columns).coerceIn(1.dp, 52.dp)
     val pages = ShapeCatalog.all.chunked(rows * columns)
     val pager = rememberPagerState { pages.size }
     Box(Modifier.fillMaxSize()) {
         HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
-            Column(Modifier.padding(start = 9.6.dp, top = 8.9.dp)) {
-                for (row in pages[page].chunked(columns)) {
-                    Row {
+            Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp), Arrangement.spacedBy(4.dp)) {
+                for (row in pages.getOrElse(page) { emptyList() }.chunked(columns)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (def in row) {
                             val press = remember { MutableInteractionSource() }
                             val label = stringResource(def.title)
                             Box(
-                                Modifier.size(cell, 61.dp).tutorialGuard().pressScale(press, TilePress)
+                                Modifier.size(cell, 48.dp).tutorialGuard().pressScale(press, TilePress)
+                                    .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                     .buttonLabel(label).clickable(press, LocalIndication.current) {
                                     state.addShape(def)
                                     state.addOpen = false
                                 },
-                                contentAlignment = Alignment.TopCenter,
+                                contentAlignment = Alignment.Center,
                             ) {
-                                ShapeThumbnail(def, state.engine, Modifier.size(40.2.dp))
-                                HoldName(stringResource(def.title))
+                                ShapeThumbnail(def, state.engine, Modifier.size(38.dp))
+                                HoldName(label)
                             }
                         }
                     }
@@ -320,27 +353,19 @@ internal fun ProjectToolsGrid(state: EditorState, modifier: Modifier) {
     val tools = app.renotion.ui.home.projectTools(state.settings, importLink != null)
     val userTools = app.renotion.ui.home.rememberUserTools().filter { "editor" in it.manifest.where && it.usable }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    LazyVerticalGrid(GridCells.Adaptive(80.dp), modifier.clipToBounds().scrollShade(grid.canScrollBackward, grid.canScrollForward), grid) {
+    LazyVerticalGrid(
+        GridCells.Adaptive(80.dp), modifier.clipToBounds().scrollShade(grid.canScrollBackward, grid.canScrollForward), grid,
+        contentPadding = AddTilePadding, horizontalArrangement = Arrangement.spacedBy(AddTileSpacing),
+        verticalArrangement = Arrangement.spacedBy(AddTileSpacing),
+    ) {
         items(tools, key = { it }) { id ->
             val tool = app.renotion.ui.home.toolInfo(id)
-            val press = remember { MutableInteractionSource() }
-            Column(
-                Modifier.testTag("project-grid-tool-$id").fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openTool(id, importLink) },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(tool.icon, null, Modifier.size(28.dp), tint = Am.OnDark)
-                Text(stringResource(tool.title), Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
-            }
+            AddActionTile(stringResource(tool.title), tool.icon,
+                Modifier.testTag("project-grid-tool-$id").fillMaxWidth().height(84.dp)) { state.openTool(id, importLink) }
         }
         items(userTools, key = { app.renotion.ui.home.UserToolPrefix + it.key }) { tool ->
-            val press = remember { MutableInteractionSource() }
-            Column(
-                Modifier.fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { state.openUserTool(tool.key, tool.manifest.panel) },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(remember(tool.hash) { app.renotion.ui.home.toolLogo(tool) } ?: app.renotion.ui.home.HomeIcons.ToolsTab, null, Modifier.size(28.dp), tint = Am.OnDark)
-                Text(tool.manifest.name, Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
-            }
+            val icon = remember(tool.hash) { app.renotion.ui.home.toolLogo(tool) } ?: app.renotion.ui.home.HomeIcons.ToolsTab
+            AddActionTile(tool.manifest.name, icon, Modifier.fillMaxWidth().height(84.dp)) { state.openUserTool(tool.key, tool.manifest.panel) }
         }
     }
 }
@@ -359,23 +384,24 @@ private fun TemplatePage(state: EditorState, modifier: Modifier) {
     val saved by produceState(emptyList<SavedTemplate>()) { value = withContext(Dispatchers.IO) { TemplateStore(context).list() } }
     var all by remember { mutableStateOf(false) }
     fun open(t: SavedTemplate) { all = false; state.addOpen = false; EmbedRequest.templateId = t.id }
-    LazyVerticalGrid(GridCells.Adaptive(80.dp), modifier.clipToBounds()) {
+    LazyVerticalGrid(
+        GridCells.Adaptive(80.dp), modifier.clipToBounds(), contentPadding = AddTilePadding,
+        horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalArrangement = Arrangement.spacedBy(AddTileSpacing),
+    ) {
         item(key = "all") {
-            val press = remember { MutableInteractionSource() }
-            Column(Modifier.fillMaxWidth().height(96.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) { all = true },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                MediaGridIcon(Modifier.size(24.dp))
-                Text(stringResource(R.string.view_all), color = Am.OnDark, fontSize = 16.sp, maxLines = 1)
-            }
+            AddActionTile(stringResource(R.string.view_all), ChromeIcons.TemplateTab, Modifier.fillMaxWidth().height(84.dp)) { all = true }
         }
-        items(saved, key = { it.id }) { t -> TemplateCell(t, Modifier.fillMaxWidth().height(96.dp)) { open(t) } }
+        items(saved, key = { it.id }) { t -> TemplateCell(t, Modifier.fillMaxWidth().height(84.dp)) { open(t) } }
     }
     if (all) Dialog({ all = false }, DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Am.Panel).systemBarsPadding().padding(8.dp)) {
             if (saved.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 Text(stringResource(R.string.templates_nothing_here), color = Am.OnDark, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(stringResource(R.string.templates_nothing_here_hint), Modifier.padding(top = 8.dp), color = Am.OnDarkDim, fontSize = 15.sp, lineHeight = 20.sp, textAlign = TextAlign.Center)
-            } else LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f)) {
+            } else LazyVerticalGrid(
+                GridCells.Fixed(3), Modifier.weight(1f), contentPadding = AddTilePadding,
+                horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalArrangement = Arrangement.spacedBy(AddTileSpacing),
+            ) {
                 items(saved, key = { it.id }) { t -> TemplateCell(t, Modifier.fillMaxWidth().height(140.dp)) { open(t) } }
             }
             Box(Modifier.fillMaxWidth().height(48.dp).tutorialGuard().clickable { all = false }, Alignment.Center) { Text(stringResource(R.string.action_close), color = Am.Accent, fontSize = 18.sp) }
@@ -386,10 +412,12 @@ private fun TemplatePage(state: EditorState, modifier: Modifier) {
 @Composable
 private fun TemplateCell(template: SavedTemplate, modifier: Modifier, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
-    Box(modifier.tutorialGuard().padding(horizontal = 2.5.dp, vertical = 10.dp).pressScale(press, TilePress).background(Color.Black).clickable(press, LocalIndication.current, onClick = onClick)) {
+    Box(modifier.tutorialGuard().pressScale(press, TilePress).clip(MaterialTheme.shapes.medium)
+        .background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(press, LocalIndication.current, role = Role.Button, onClick = onClick),
+    ) {
         rememberFileBitmap(template.thumbnail, template.modified)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         Text(
-            template.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0x66000000)).padding(horizontal = 3.dp),
+            template.title, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 4.dp),
             color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }

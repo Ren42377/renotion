@@ -33,10 +33,14 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -72,11 +76,8 @@ import app.renotion.ui.theme.TilePress
 import app.renotion.ui.theme.pressScale
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import app.renotion.ui.theme.animatedBackground
-import app.renotion.ui.theme.animatedColor
 import app.renotion.ui.theme.presence
 import app.renotion.platform.BackHandler
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Icon
@@ -339,29 +340,32 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
     val shown = remember(media, album, query) { media.filter { (album == null || it.albumId == album) && matchesSearch(query, it.name, it.album) } }
     Box(modifier.clipToBounds()) {
         val tall = LocalSideLibrary.current
-        val cell = if (tall) Modifier.fillMaxWidth().height(96.dp) else Modifier.width(97.dp)
+        val cell = if (tall) Modifier.fillMaxWidth().height(88.dp) else Modifier.width(88.dp).fillMaxHeight()
+        val colors = MaterialTheme.colorScheme
+        val thumbShape = MaterialTheme.shapes.medium
         val cells: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
-            item(key = "openverse") {
-                ActionTile(cell, "Openverse", { MediaGridIcon(Modifier.size(22.dp)) }) { openverse = true }
+            item(key = "gallery") {
+                AddActionTile(viewAll, ChromeIcons.TemplateTab, cell) { MediaPicks.openVisual() }
             }
             item(key = "albums") {
-                Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    val press = remember { MutableInteractionSource() }
-                    Box(Modifier.fillMaxWidth().weight(1f).pressScale(press, TilePress).background(Am.Well).semantics { contentDescription = viewAll }.clickable(press, LocalIndication.current) {
-                        MediaPicks.openVisual()
-                    }, Alignment.Center) { MediaGridIcon(Modifier.size(24.dp)); HoldName(viewAll) }
-                    Box(Modifier.fillMaxWidth().weight(1f).background(Am.Well).clickable { albumsOpen = true }, Alignment.Center) {
-                        Text(media.firstOrNull { it.albumId == album }?.album ?: allLabel, color = Am.OnDark, fontSize = 16.sp, maxLines = 1)
-                        MediaAlbumArrow(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp))
-                        val cell = remember { CellDrop() }
-                        Presence(albumsOpen) {
-                            Popup(cell, onDismissRequest = { albumsOpen = false }, properties = PopupProperties(focusable = true)) {
-                                Column(Modifier.presence(scaleFrom = 0.85f, origin = cell.origin).width(220.dp).heightIn(max = 300.dp).background(Am.Field).verticalScroll(rememberScrollState())) {
+                Box(cell) {
+                    AddActionTile(media.firstOrNull { it.albumId == album }?.album ?: allLabel, ChromeIcons.ChevronDown,
+                        Modifier.fillMaxSize(), active = album != null || albumsOpen) { albumsOpen = true }
+                    val position = remember { CellDrop() }
+                    Presence(albumsOpen) {
+                        Popup(position, onDismissRequest = { albumsOpen = false }, properties = PopupProperties(focusable = true)) {
+                            Surface(
+                                Modifier.presence(scaleFrom = 0.94f, origin = position.origin),
+                                shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh, shadowElevation = 6.dp,
+                            ) {
+                                Column(Modifier.width(220.dp).heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                                     val albums = listOf(null to allLabel) + media.distinctBy { it.albumId }.map { it.albumId to it.album }
                                     albums.forEach { (id, name) ->
-                                        Box(Modifier.fillMaxWidth().height(44.dp).clickable { album = id; albumsOpen = false }.padding(horizontal = 16.dp), Alignment.CenterStart) {
-                                            Text(name, color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
-                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                            onClick = { album = id; albumsOpen = false },
+                                            modifier = Modifier.semantics { selected = id == album },
+                                        )
                                     }
                                 }
                             }
@@ -369,25 +373,28 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                     }
                 }
             }
-            item(key = "camera") {
-                Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (app.renotion.platform.PlatformFeatures.camera) MediaSquare(CameraIcons.Camera, stringResource(R.string.camera), false) { state.playing = false; state.cameraOpen = true }
-                    MediaSquare(TextIcons.Search, stringResource(R.string.search_hint), searching || search.isNotEmpty()) { searching = true }
-                }
+            if (app.renotion.platform.PlatformFeatures.camera) item(key = "camera") {
+                AddActionTile(stringResource(R.string.camera), CameraIcons.Camera, cell) { state.playing = false; state.cameraOpen = true }
+            }
+            item(key = "search") {
+                AddActionTile(stringResource(R.string.search_hint), TextIcons.Search, cell, active = searching || search.isNotEmpty()) { searching = true }
             }
             item(key = "files") {
-                Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    MediaSquare(TextIcons.Import, stringResource(R.string.sounds_from_files), false) { MediaPicks.openFiles() }
-                    if (app.renotion.platform.PlatformFeatures.linkFolders) MediaSquare(app.renotion.ui.home.HomeIcons.Folder, app.renotion.platform.linkFolderLabel(), false) { app.renotion.platform.linkMediaFolder() }
+                AddActionTile(stringResource(R.string.sounds_from_files), TextIcons.Import, cell) { MediaPicks.openFiles() }
+            }
+            if (app.renotion.platform.PlatformFeatures.linkFolders) item(key = "folder") {
+                AddActionTile(app.renotion.platform.linkFolderLabel(), app.renotion.ui.home.HomeIcons.Folder, cell) {
+                    app.renotion.platform.linkMediaFolder()
                 }
+            }
+            item(key = "openverse") {
+                AddActionTile("Openverse", app.renotion.ui.home.HomeIcons.Link, cell) { openverse = true }
             }
             item(key = "paste") {
-                Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    MediaSquare(ChromeIcons.Paste, stringResource(R.string.downloader_paste), false) { MediaPicks.paste(state.projectId) }
-                }
+                AddActionTile(stringResource(R.string.downloader_paste), ChromeIcons.Paste, cell) { MediaPicks.paste(state.projectId) }
             }
             if (!full) item(key = "access", span = { GridItemSpan(maxLineSpan) }) {
-                AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()).padding(6.dp), blocked, ::ask,
+                AccessNotice((if (tall) Modifier.fillMaxWidth().height(120.dp) else Modifier.width(168.dp).fillMaxHeight()), blocked, ::ask,
                     body = if (some) R.string.media_permission_partial else R.string.media_permission_body,
                     allow = if (some) R.string.media_permission_more else R.string.sounds_permission_allow)
             }
@@ -398,7 +405,7 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                 val bitmap by produceState<android.graphics.Bitmap?>(cachedMediaThumbnail(file.uri), file.uri, file.modified, library.mediaRevision) { value = mediaThumbnail(context, file.uri, file.video) }
                 val press = remember { MutableInteractionSource() }
                 val order = picks.indexOfFirst { it.uri == file.uri } + 1
-                Box((if (tall) Modifier.fillMaxWidth() else Modifier.fillMaxHeight()).aspectRatio(1f).pressScale(press, TilePress).background(Color.Black)
+                Box(cell.pressScale(press, TilePress).clip(thumbShape).background(colors.surfaceContainerHigh)
                     .semantics { contentDescription = file.name; if (order > 0) selected = true }
                     .combinedClickable(press, LocalIndication.current, enabled = !state.addingMedia, hapticFeedbackEnabled = state.settings.vibration,
                         onLongClick = { if (picks.none { it.uri == file.uri }) picks += file }) {
@@ -408,16 +415,17 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                         }
                     }) {
                     bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                    if (file.svg && bitmap == null) Text(file.name, Modifier.align(Alignment.Center).padding(6.dp), color = Am.OnDarkDim, fontSize = 11.sp, maxLines = 3,
+                    if (file.svg && bitmap == null) Text(file.name, Modifier.align(Alignment.Center).padding(6.dp), color = colors.onSurfaceVariant, fontSize = 11.sp, maxLines = 3,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     if (file.video) {
                         MediaPlayIcon(Modifier.align(Alignment.BottomStart).padding(5.dp).size(12.dp))
                         val seconds = file.durationMs / 1000
                         Text("${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}",
-                            Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color(0x66000000)), color = Color.White, fontSize = 10.sp)
+                            Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color.Black.copy(alpha = 0.7f), CircleShape)
+                                .padding(horizontal = 5.dp, vertical = 1.dp), color = Color.White, fontSize = 10.sp)
                     }
                     if (order > 0) {
-                        Box(Modifier.matchParentSize().border(2.dp, Am.Accent))
+                        Box(Modifier.matchParentSize().border(2.dp, colors.primary, thumbShape))
                         Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(22.dp).background(Am.Accent, CircleShape), Alignment.Center) {
                             Text("$order", color = Am.OnAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
@@ -425,8 +433,13 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                 }
             }
         }
-        if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(96.dp), Modifier.fillMaxSize(), grid, content = cells)
-        else LazyHorizontalGrid(AtLeastTwo(96.dp), Modifier.fillMaxSize(), grid, horizontalArrangement = Arrangement.spacedBy(0.dp), content = cells)
+        if (tall) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            androidx.compose.foundation.lazy.grid.GridCells.Adaptive(88.dp), Modifier.fillMaxSize(), grid, contentPadding = AddTilePadding,
+            horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalArrangement = Arrangement.spacedBy(AddTileSpacing), content = cells,
+        ) else LazyHorizontalGrid(
+            AtLeastTwo(88.dp), Modifier.fillMaxSize(), grid, contentPadding = AddTilePadding,
+            horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalArrangement = Arrangement.spacedBy(AddTileSpacing), content = cells,
+        )
         Presence(searching) {
             Box(Modifier.align(Alignment.TopCenter).presence(slide = -1f).fillMaxWidth().background(Am.Panel).padding(6.dp)) {
                 SearchField(search, { search = it }, Modifier.fillMaxWidth().height(36.dp), hint = stringResource(R.string.mediatab_search_hint), autoFocus = true,
@@ -476,20 +489,6 @@ internal class CellDrop : PopupPositionProvider {
             (if (rtl) anchorBounds.right - popupContentSize.width else anchorBounds.left).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
             if (up) (anchorBounds.bottom - popupContentSize.height).coerceAtLeast(0) else anchorBounds.top,
         )
-    }
-}
-
-@Composable
-private fun ColumnScope.MediaSquare(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    val tint = animatedColor(if (active) Am.Accent else Am.OnDark)
-    val press = remember { MutableInteractionSource() }
-    Column(
-        Modifier.fillMaxWidth().weight(1f).pressScale(press, TilePress).animatedBackground(if (active) Am.Accent.copy(alpha = 0.16f) else Am.Well)
-            .clickable(press, LocalIndication.current, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = tint)
-        Text(label, Modifier.padding(horizontal = 4.dp), color = tint, fontSize = 11.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

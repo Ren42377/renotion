@@ -21,7 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -81,12 +82,8 @@ import app.renotion.editor.setParent
 import app.renotion.editor.setParentOfChosen
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Swap
-import app.renotion.ui.theme.TilePress
 import app.renotion.ui.theme.Presence
 import app.renotion.ui.theme.presence
-import app.renotion.ui.theme.pressScale
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -124,19 +121,6 @@ import app.renotion.ui.HoldName
 import app.renotion.ui.home.DialogPill
 
 private val ItemShape = RoundedCornerShape(4.dp)
-
-@Composable
-private fun ObjectTile(label: String, icon: ImageVector, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit = {}) {
-    val press = remember { MutableInteractionSource() }
-    Box(modifier.pressScale(press, TilePress).alpha(if (enabled) 1f else DimAlpha).clip(ItemShape).background(Am.Button)
-        .clickable(press, LocalIndication.current, enabled = enabled, onClick = onClick)) {
-        Icon(icon, null, Modifier.align(Alignment.TopCenter).padding(top = 14.dp).size(24.dp), tint = Am.OnDark)
-        Text(
-            label, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(40.dp).padding(start = 3.dp, end = 3.dp, bottom = 4.dp).wrapContentHeight(Alignment.CenterVertically),
-            color = Am.OnDark, fontSize = deskSp(11f), lineHeight = 13.sp, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        )
-    }
-}
 
 internal class ObjectImport(val reading: Boolean, val svg: () -> Unit, val model: () -> Unit)
 
@@ -189,21 +173,20 @@ internal fun ObjectPage(state: EditorState, modifier: Modifier) {
 }
 
 @Composable
-private fun ObjectTiles(state: EditorState, reading: Boolean, pick: () -> Unit, importSvg: () -> Unit, importModel: () -> Unit, speak: () -> Unit) = BoxWithConstraints {
-    val tile = Modifier.size(minOf(70.dp, (maxWidth - 44.dp) / 4), 80.dp)
-    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ObjectTile(stringResource(R.string.camera), PanelIcons.Camera, tile, enabled = !state.inGroup) { state.addCamera() }
-            ObjectTile(stringResource(R.string.light_layer), PanelIcons.Brightness, tile) { state.addLight() }
-            ObjectTile(stringResource(R.string.structure_null), ChromeIcons.NullObject, tile) { state.addNull() }
-            ObjectTile(stringResource(R.string.structure_empty_group), SelectionIcons.Group, tile) { state.addEmptyGroup() }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ObjectTile(stringResource(R.string.structure_asset_project), ChromeIcons.AssetProject, tile, onClick = pick)
-            ObjectTile(stringResource(R.string.structure_import_svg), ChromeIcons.ImportSvg, tile, enabled = !reading, onClick = importSvg)
-            ObjectTile(stringResource(R.string.structure_3d_model), ChromeIcons.Model3d, tile, enabled = !reading, onClick = importModel)
-            ObjectTile(stringResource(R.string.text_to_speech), ChromeIcons.Captions, tile, onClick = speak)
-        }
+private fun ObjectTiles(state: EditorState, reading: Boolean, pick: () -> Unit, importSvg: () -> Unit, importModel: () -> Unit, speak: () -> Unit) {
+    val tile = Modifier.fillMaxWidth().height(80.dp)
+    LazyVerticalGrid(
+        GridCells.Adaptive(66.dp), Modifier.fillMaxSize(), contentPadding = AddTilePadding,
+        horizontalArrangement = Arrangement.spacedBy(AddTileSpacing), verticalArrangement = Arrangement.spacedBy(AddTileSpacing),
+    ) {
+        item { AddActionTile(stringResource(R.string.camera), PanelIcons.Camera, tile, enabled = !state.inGroup) { state.addCamera() } }
+        item { AddActionTile(stringResource(R.string.light_layer), PanelIcons.Brightness, tile) { state.addLight() } }
+        item { AddActionTile(stringResource(R.string.structure_null), ChromeIcons.NullObject, tile) { state.addNull() } }
+        item { AddActionTile(stringResource(R.string.structure_empty_group), SelectionIcons.Group, tile) { state.addEmptyGroup() } }
+        item { AddActionTile(stringResource(R.string.structure_asset_project), ChromeIcons.AssetProject, tile, onClick = pick) }
+        item { AddActionTile(stringResource(R.string.structure_import_svg), ChromeIcons.ImportSvg, tile, enabled = !reading, onClick = importSvg) }
+        item { AddActionTile(stringResource(R.string.structure_3d_model), ChromeIcons.Model3d, tile, enabled = !reading, onClick = importModel) }
+        item { AddActionTile(stringResource(R.string.text_to_speech), ChromeIcons.Captions, tile, onClick = speak) }
     }
 }
 
