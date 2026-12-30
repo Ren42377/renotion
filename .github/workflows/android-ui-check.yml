@@ -32,14 +32,23 @@ jobs:
         run: |
           set -euo pipefail
           report="$RUNNER_TEMP/renotion-ui"
-          mkdir -p "$report"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$report" "$ANDROID_AVD_HOME"
           if ! command -v adb > /dev/null; then
             echo "::error::ADB not found in the installed Android platform-tools"
             exit 127
           fi
           adb start-server
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
-            --name renotion-ui --package "system-images;android-35;google_apis;x86_64"
+            --name renotion-ui --path "$ANDROID_AVD_HOME/renotion-ui.avd" \
+            --package "system-images;android-35;google_apis;x86_64"
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq renotion-ui; then
+            echo "::error::AVD renotion-ui was not created in the runner's explicit AVD directory"
+            find "$ANDROID_USER_HOME" -maxdepth 3 -type f -name '*.ini' -print
+            exit 1
+          fi
           "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -port 5554 -no-window -gpu swiftshader \
             -no-audio -no-boot-anim -no-snapshot -memory 3072 -cores 2 -accel on > "$report/emulator.log" 2>&1 &
