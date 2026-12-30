@@ -4,7 +4,6 @@ import androidx.compose.animation.togetherWith
 
 import app.renotion.ui.theme.LaunchBounds
 import app.renotion.ui.theme.measureLaunch
-import app.renotion.ui.theme.expandFrom
 import app.renotion.ui.theme.pressScale
 
 import androidx.compose.animation.AnimatedVisibility

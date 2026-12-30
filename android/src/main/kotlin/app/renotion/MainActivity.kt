@@ -515,7 +515,7 @@ class MainActivity : ComponentActivity() {
     @androidx.compose.runtime.Composable
     private fun DeskSheetHost(sheet: DeskSheet, onClose: () -> Unit) {
         when (sheet) {
-            DeskSheet.Settings -> app.renotion.ui.home.SettingsPage(settings, onRestored = { projectsChanged++ }, onClose = onClose)
+            DeskSheet.Settings -> app.renotion.ui.home.SettingsPage(settings, onRestored = { projectsChanged++ }, active = true, bottomPadding = 0.dp, onClose = onClose)
             DeskSheet.Help -> app.renotion.ui.home.HelpScreen(onClose = onClose)
             DeskSheet.Shortcuts -> app.renotion.ui.home.HelpScreen("keyboard-shortcuts.html", onClose = onClose)
             DeskSheet.About -> app.renotion.ui.home.AboutScreen(settings, onClose)
