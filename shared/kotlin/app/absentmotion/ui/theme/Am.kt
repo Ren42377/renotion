@@ -325,7 +325,7 @@ data class Palette(
             HomeAccent = Color(0xFF6750A4),
             OnNavy = Color(0xFFFFFFFF),
             OnNavyAccent = Color(0xFFEADDFF),
-            NavyHi = Color(0xFF624F91),
+            NavyHi = Color(0xFF604C8F),
             NavyLine = Color(0xFF7B69A5),
             HomeInk = Color(0xFF1D1B20),
             HomeMid = Color(0xFF49454F),

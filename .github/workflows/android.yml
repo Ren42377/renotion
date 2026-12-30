@@ -60,14 +60,21 @@ jobs:
             /testdata/alight/
             /testdata/crash/
             /testdata/fonts/
+            /testdata/media/test-alpha.png
+            /testdata/media/test-audio.m4a
+            /testdata/media/test-image.jpg
+            /testdata/media/test-video.mp4
             /testdata/scenes/*.xml
             /testdata/tools/
             /testdata/wasm/*.wasm
+            /tools/alight_categories.json
             !*.md
 
       - name: Place fixtures at the unit test input path
         if: env.VARIANT == 'debug'
-        run: mv upstream-fixtures/testdata testdata
+        run: |
+          mv upstream-fixtures/testdata testdata
+          mv upstream-fixtures/tools/alight_categories.json tools/
 
       - name: Select JDK 21 and install the Android toolchain
         id: toolchain
