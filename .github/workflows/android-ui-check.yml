@@ -28,11 +28,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Compare native mask cleanup with reference pixel distances
+      - name: Check native mask distances and denoiser reconstruction
         run: |
           g++ -std=c++20 -O2 -Wall -Wextra -Werror -Ishared/cpp -fsanitize=address,undefined \
             android/src/test/cpp/matte_cleanup_test.cpp -o "$RUNNER_TEMP/matte-test"
           "$RUNNER_TEMP/matte-test"
+          gcc -O2 -DRNNOISE_BUILD -Ithird_party/rnnoise/include -Ithird_party/rnnoise/src \
+            -c third_party/rnnoise/src/kiss_fft.c -o "$RUNNER_TEMP/fft.o"
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Ishared/cpp -fsanitize=address,undefined \
+            android/src/test/cpp/denoise_fft_test.cpp "$RUNNER_TEMP/fft.o" -o "$RUNNER_TEMP/fft-test"
+          "$RUNNER_TEMP/fft-test"
 
       - name: Prepare Android lint
         run: |

@@ -7,22 +7,12 @@
 #include <string>
 #include <vector>
 
-extern "C" {
-struct kiss_fft_state;
-struct DfComplex {
-    float r;
-    float i;
-};
-kiss_fft_state* rnn_fft_alloc(int nfft, void* mem, std::size_t* lenmem, int arch);
-void rnn_fft_c(const kiss_fft_state* cfg, const DfComplex* fin, DfComplex* fout);
-void rnn_ifft_c(const kiss_fft_state* cfg, const DfComplex* fin, DfComplex* fout);
-void rnn_fft_free(const kiss_fft_state* cfg, int arch);
-}
+#include "../denoise_fft.h"
 
 namespace deepfilter {
 namespace {
 
-constexpr int kFft = 960;
+constexpr int kFft = kHop * 2;
 constexpr int kBins = kFft / 2 + 1;
 constexpr int kErb = 32;
 constexpr int kDf = 96;
@@ -30,7 +20,6 @@ constexpr int kOrder = 5;
 constexpr int kCh = 64;
 constexpr int kHidden = 256;
 constexpr float kAlpha = 0.99f;
-constexpr double kPi = 3.14159265358979323846;
 
 struct Tensor {
     std::vector<int> dims;
@@ -264,7 +253,6 @@ Gru MakeGru(Builder& b, const std::string& name, int layer) {
 
 struct Model {
     std::vector<int> band, width;
-    std::vector<float> window;
     Conv erb0, erb1, erb2, erb3, df0, df1;
     Conv conv3p, convt3, conv2p, convt2, conv1p, convt1, conv0p, conv0out, dfConvp;
     Linear fcEmb, encIn, encOut, decIn, decOut, dfIn, dfSkip, dfOut;
@@ -272,8 +260,7 @@ struct Model {
 };
 
 struct State {
-    kiss_fft_state* fft = nullptr;
-    std::vector<float> analysis = std::vector<float>(kHop), synthesis = std::vector<float>(kHop);
+    am::DenoiseFft<kHop> fft;
     std::vector<float> meanNorm = std::vector<float>(kErb), unitNorm = std::vector<float>(kDf);
     std::vector<float> erbHist = std::vector<float>(3 * kErb), specHist = std::vector<float>(3 * 2 * kDf);
     std::vector<float> c0Hist = std::vector<float>(5 * kCh * kDf);
@@ -286,10 +273,8 @@ struct State {
     std::vector<float> flat = std::vector<float>(kCh * 48), emb = std::vector<float>(512), embEnc = std::vector<float>(512);
     std::vector<float> x = std::vector<float>(kHidden), gi = std::vector<float>(3 * kHidden), gh = std::vector<float>(3 * kHidden);
     std::vector<float> mask = std::vector<float>(kErb), coef = std::vector<float>(kDf * kOrder * 2), conv = std::vector<float>(10 * kDf);
-    std::vector<DfComplex> in = std::vector<DfComplex>(kFft), out = std::vector<DfComplex>(kFft);
     long frames = 0;
 
-    ~State() { if (fft) rnn_fft_free(fft, 0); }
 };
 
 namespace {
@@ -362,11 +347,6 @@ std::unique_ptr<Denoiser> Denoiser::Load(const std::uint8_t* data, std::size_t s
         m->band.insert(m->band.end(), n, b);
     }
     if (int(m->band.size()) != kBins) return nullptr;
-    m->window.resize(kFft);
-    for (int i = 0; i < kFft; ++i) {
-        const double s = std::sin(0.5 * kPi * (i + 0.5) / (kFft / 2));
-        m->window[i] = float(std::sin(0.5 * kPi * s * s));
-    }
     m->erb0 = MakeConv(b, "enc.erb_conv0", 1, kCh, 3, 3, 1, 1, 32, false, false);
     m->erb1 = MakeConv(b, "enc.erb_conv1", kCh, kCh, 1, 3, kCh, 2, 32, false, true);
     m->erb2 = MakeConv(b, "enc.erb_conv2", kCh, kCh, 1, 3, kCh, 2, 16, false, true);
@@ -397,8 +377,7 @@ std::unique_ptr<Denoiser> Denoiser::Load(const std::uint8_t* data, std::size_t s
     m->df1g = MakeGru(b, "df_dec.df_gru.gru", 1);
     if (!b.ok) return nullptr;
     auto s = std::make_unique<State>();
-    s->fft = rnn_fft_alloc(kFft, nullptr, nullptr, 0);
-    if (!s->fft) return nullptr;
+    if (!s->fft.ready()) return nullptr;
     for (int i = 0; i < kErb; ++i) s->meanNorm[i] = -60.0f + (-30.0f) * i / (kErb - 1);
     for (int i = 0; i < kDf; ++i) s->unitNorm[i] = 0.001f + (0.0001f - 0.001f) * i / (kDf - 1);
     std::unique_ptr<Denoiser> d(new Denoiser());
@@ -412,15 +391,10 @@ Denoiser::~Denoiser() = default;
 void Denoiser::Process(const float* input, float* output) {
     const Model& m = *model_;
     State& s = *state_;
-    for (int i = 0; i < kHop; ++i) {
-        s.in[i] = {s.analysis[i] * m.window[i], 0.0f};
-        s.in[kHop + i] = {input[i] * m.window[kHop + i], 0.0f};
-    }
-    std::copy(input, input + kHop, s.analysis.begin());
-    rnn_fft_c(s.fft, s.in.data(), s.out.data());
+    const auto* spectrum = s.fft.forward(input);
     std::memmove(s.spec.data(), s.spec.data() + 2 * kBins, 4 * 2 * kBins * sizeof(float));
     float* x = s.spec.data() + 4 * 2 * kBins;
-    for (int f = 0; f < kBins; ++f) { x[2 * f] = s.out[f].r; x[2 * f + 1] = s.out[f].i; }
+    for (int f = 0; f < kBins; ++f) { x[2 * f] = spectrum[f].r; x[2 * f + 1] = spectrum[f].i; }
 
     const bool started = ++s.frames > 2;
     if (started) {
@@ -468,14 +442,9 @@ void Denoiser::Process(const float* input, float* output) {
             re = mid[2 * f] * g;
             im = mid[2 * f + 1] * g;
         }
-        s.in[f] = {re, f == 0 || f == kBins - 1 ? 0.0f : im};
-        if (f > 0 && f < kBins - 1) s.in[kFft - f] = {re, -im};
+        s.fft.setBin(f, re, im);
     }
-    rnn_ifft_c(s.fft, s.in.data(), s.out.data());
-    for (int i = 0; i < kHop; ++i) {
-        output[i] = s.out[i].r * m.window[i] + s.synthesis[i];
-        s.synthesis[i] = s.out[kHop + i].r * m.window[kHop + i];
-    }
+    s.fft.inverse(output);
 }
 
 }
