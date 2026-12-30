@@ -92,28 +92,6 @@ internal suspend fun runBench(activity: Activity, state: EditorState, seconds: I
             }
             steps
         }
-        if (activity.intent.getBooleanExtra("benchseeks", false)) {
-            // Wait for the requested timestamp, not just any completed render. Include
-            // the time spent awaiting composition and video decode in this measurement.
-            val delays = ArrayList<Double>()
-            var timeouts = 0
-            val frames = state.scene.lastFrame.coerceAtLeast(2)
-            repeat(24) { index ->
-                val target = (state.frame + if (index % 6 == 0) frames / 3 + 1 else 1) % frames
-                val before = state.engine.requested.value.first
-                val started = System.nanoTime()
-                state.frame = target
-                val expected = state.scene.frameStart(target)
-                val result = withTimeoutOrNull(2000) {
-                    state.engine.rendered.first { it.serial > before && it.timeMs == expected }
-                }
-                if (result == null) timeouts++
-                delays += (System.nanoTime() - started) / 1e6
-            }
-            Log.i("AMBench", JSONObject().put("phase", "seek").put("samples", delays.size)
-                .put("timeouts", timeouts).put("seekP50", delays.percentile(50))
-                .put("seekP95", delays.percentile(95)).toString())
-        }
         delay(1000)
         phase("drag") {
             val id = state.selectedId ?: state.scene.layers.lastOrNull { it.kind != "audio" }?.id ?: return@phase 0

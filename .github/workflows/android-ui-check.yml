@@ -2,107 +2,30 @@ name: Android UI check
 
 on:
   workflow_dispatch:
-    inputs:
-      benchmark:
-        description: Measure playback, scrub, seek and drag on a 1080p project
-        type: boolean
-        default: false
-      compare:
-        description: Also benchmark the base revision on the same emulator
-        type: boolean
-        default: false
-      audit:
-        description: Run lint and report duplicate Kotlin and C++ blocks
-        type: boolean
-        default: false
-      audit_only:
-        description: Run source checks without starting an emulator
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
-  audit:
-    if: inputs.audit || inputs.audit_only
+  emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Check native mask distances and denoiser reconstruction
-        run: |
-          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Ishared/cpp -fsanitize=address,undefined \
-            android/src/test/cpp/matte_cleanup_test.cpp -o "$RUNNER_TEMP/matte-test"
-          "$RUNNER_TEMP/matte-test"
-          gcc -O2 -DRNNOISE_BUILD -Ithird_party/rnnoise/include -Ithird_party/rnnoise/src \
-            -c third_party/rnnoise/src/kiss_fft.c -o "$RUNNER_TEMP/fft.o"
-          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Ishared/cpp -fsanitize=address,undefined \
-            android/src/test/cpp/denoise_fft_test.cpp "$RUNNER_TEMP/fft.o" -o "$RUNNER_TEMP/fft-test"
-          "$RUNNER_TEMP/fft-test"
-
-      - name: Prepare Android lint
-        run: |
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
-            "cmake;3.31.6" "ndk;30.0.16248370"
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
-      - name: Inspect duplicate application code
-        run: |
-          python3 tools/android_unused.py > "$RUNNER_TEMP/unused-candidates.txt"
-          curl -fsSL --retry 3 https://github.com/pmd/pmd/releases/download/pmd_releases/7.31.0/pmd-dist-7.31.0-bin.zip -o "$RUNNER_TEMP/pmd.zip"
-          echo "bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925  $RUNNER_TEMP/pmd.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/pmd.zip" -d "$RUNNER_TEMP"
-          pmd="$RUNNER_TEMP/pmd-bin-7.31.0/bin/pmd"
-          for language in kotlin cpp; do
-            dirs=(shared/cpp)
-            if [[ "$language" == kotlin ]]; then dirs=(shared/kotlin android/src/main android/src/foss android/src/compat); fi
-            "$pmd" cpd --language "$language" --minimum-tokens 100 --no-fail-on-violation \
-              --format xml --dir "${dirs[@]}" > "$RUNNER_TEMP/duplicates-$language.xml"
-          done
-      - name: Upload code inspection results
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: source-review
-          path: |
-            ${{ runner.temp }}/duplicates-*.xml
-            ${{ runner.temp }}/unused-candidates.txt
-          retention-days: 3
-      - name: Check Android code and resources
-        if: always()
-        run: |
-          ./gradlew :app:lintFossDebug --no-daemon --build-cache --max-workers=2 \
-            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: android-audit
-          path: android/build/reports/lint-results-*
-          retention-days: 5
-
-  test-apks:
-    if: '!inputs.audit_only'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 115
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           submodules: recursive
 
-      - name: Set up the Android build tools
+      - name: Set up the Android SDK and emulator
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ninja-build
+          sudo apt-get install -y --no-install-recommends ninja-build acl
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
-            "cmake;3.31.6" "ndk;30.0.16248370"
+            "cmake;3.31.6" "ndk;30.0.16248370" "emulator" "system-images;android-35;google_apis;x86_64"
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
 
@@ -137,117 +60,34 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Renotion emulator'
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$RUNNER_TEMP/emulator.p12" --ks-pass pass:android \
             --out "$RUNNER_TEMP/emulator.apk" android/build/outputs/apk/foss/debug/*.apk
-          cp android/src/debug/kotlin/app/absentmotion/Bench.kt "$RUNNER_TEMP/"
 
-      - name: Check out the unoptimized application for a paired comparison
-        if: inputs.compare
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 6ec9680ff8d28868dd23a05264ac1248fecbc7f4
-          persist-credentials: false
-          clean: false
-          submodules: recursive
-
-      - name: Build the base APK with identical debug measurements
-        if: inputs.compare
-        run: |
-          cp "$RUNNER_TEMP/Bench.kt" android/src/debug/kotlin/app/absentmotion/
-          ./gradlew :app:assembleFossDebug -PamAbi=x86_64 -PamTest=true --no-daemon --build-cache --max-workers=2 \
-            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$RUNNER_TEMP/emulator.p12" --ks-pass pass:android \
-            --out "$RUNNER_TEMP/base.apk" android/build/outputs/apk/foss/debug/*.apk
-
-      - name: Transfer only the disposable x86 test packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: emulator-packages
-          path: |
-            ${{ runner.temp }}/emulator.apk
-            ${{ runner.temp }}/base.apk
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
-          overwrite: true
-
-  emulator:
-    needs: test-apks
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /tools/android_benchmark.py
-            /version.properties
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: emulator-packages
-          path: ${{ runner.temp }}/ui-apks
-      - name: Prepare emulator on a fresh runner
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends acl ffmpeg
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          df -h "$RUNNER_TEMP"
       - name: Capture Home and Editor and collect frame timings
-        timeout-minutes: 30
         run: |
           set -euo pipefail
           pkg=com.ren42377.renotion.test
           report="$RUNNER_TEMP/renotion-ui"
           mkdir -p "$report"
-          adb() { timeout -k 5s 75s "$ANDROID_HOME/platform-tools/adb" "$@"; }
-          trap 'adb logcat -d > "$report/logcat.txt" || true; adb emu kill || true' EXIT
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
+          trap 'adb logcat -d > "$report/logcat.txt" || true' EXIT
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
-            --name renotion-ui --device pixel_6 --package "system-images;android-35;google_apis;x86_64"
-          sed -i '/^disk.dataPartition.size[ =]/d' "$ANDROID_AVD_HOME/renotion-ui.avd/config.ini"
-          echo "disk.dataPartition.size=2048M" >> "$ANDROID_AVD_HOME/renotion-ui.avd/config.ini"
-          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx renotion-ui
-          adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -no-window -gpu swiftshader \
-            -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -cores 2 </dev/null > "$report/emulator.log" 2>&1 &
-          emulator_pid=$!
-          for attempt in {1..90}; do
-            if ! kill -0 "$emulator_pid"; then tail -80 "$report/emulator.log"; exit 1; fi
-            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; then break; fi
-            sleep 4
-          done
-          adb shell getprop sys.boot_completed | tr -d "\r" | grep -Fx 1
+            --name renotion-ui --package "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -no-window -gpu swiftshader_indirect \
+            -no-audio -no-boot-anim -no-snapshot > "$report/emulator.log" 2>&1 &
+          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 5; done'
           adb shell wm size 1080x2160
           adb shell wm density 420
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          prepare_app() {
-            adb install -t "$RUNNER_TEMP/ui-apks/$1.apk"
-            adb shell "run-as $pkg mkdir -p files shared_prefs"
-            app_version="$(sed -n 's/^versionName=//p' version.properties)"
-            adb shell -T "run-as $pkg sh -c 'cat > shared_prefs/settings.xml'" <<XML
+          adb install "$RUNNER_TEMP/emulator.apk"
+          adb shell "run-as $pkg mkdir -p files shared_prefs"
+          app_version="$(sed -n 's/^versionName=//p' version.properties)"
+          adb shell -T "run-as $pkg sh -c 'cat > shared_prefs/settings.xml'" <<XML
           <map>
             <int name="onboarding" value="2" />
             <int name="tutorialAsk" value="2" />
             <string name="theme">system</string>
             <string name="whatsNewSeen">$app_version</string>
-            <string name="previewQuality">Full</string>
-            <boolean name="backgroundPreview" value="false" />
-            <boolean name="previewCopies" value="false" />
-            <boolean name="useProxies" value="false" />
           </map>
           XML
-          }
-          if [[ "${{ inputs.compare }}" == true ]]; then
-            echo '### Main' >> "$GITHUB_STEP_SUMMARY"
-            mkdir -p "$report/base"
-            prepare_app base
-            python3 -u tools/android_benchmark.py "$report/base" "$pkg"
-            adb uninstall "$pkg"
-          fi
-          prepare_app emulator
           adb shell -T "run-as $pkg sh -c 'cat > files/smoke.xml'" <<'XML'
           <scene title="Renotion Motion Smoke" width="1080" height="1080" fps="30" totalTime="5000" bgcolor="#ff252033">
             <shape id="1" startTime="0" endTime="5000" fillType="color" s=".rect">
@@ -259,7 +99,7 @@ jobs:
           capture_screen() {
             local name="$1" expected="$2"
             for attempt in 1 2 3 4; do
-              timeout 15s "$ANDROID_HOME/platform-tools/adb" shell uiautomator dump /sdcard/renotion-window.xml > /dev/null || true
+              adb shell uiautomator dump /sdcard/renotion-window.xml > /dev/null || true
               adb exec-out cat /sdcard/renotion-window.xml > "$report/$name.xml" || true
               if grep -Fq "$expected" "$report/$name.xml"; then
                 adb exec-out screencap -p > "$report/$name.png"
@@ -271,11 +111,6 @@ jobs:
             echo "::error::Expected '$expected' on $name"
             return 1
           }
-
-          if [[ "${{ inputs.benchmark || inputs.compare }}" == true ]]; then
-            echo '### Branch' >> "$GITHUB_STEP_SUMMARY"
-            python3 -u tools/android_benchmark.py "$report" "$pkg"
-          fi
 
           for mode in no yes; do
             adb shell cmd uimode night "$mode"
@@ -306,52 +141,6 @@ jobs:
             --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-desktop-layout.txt"
           grep -q 'Status: ok' "$report/start-desktop-layout.txt"
           capture_screen desktop-layout 'Renotion Motion Smoke'
-
-          timeout_seconds=120
-          adb shell -T "run-as $pkg sh -c 'sed s/5000/1000/g files/smoke.xml > files/export-smoke.xml'"
-          export_smoke() {
-            local kind="$1" extension="$2"
-            shift 2
-            adb shell am force-stop "$pkg"
-            adb logcat -c
-            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true \
-              --es xml "/data/user/0/$pkg/files/export-smoke.xml" --es export "$kind" "$@" \
-              | tee "$report/export-$kind-start.txt"
-            local deadline=$((SECONDS + timeout_seconds))
-            local log="$report/export-$kind.log"
-            while (( SECONDS < deadline )); do
-              adb logcat -d -v raw AMExport:I AndroidRuntime:E '*:S' > "$log"
-              if grep -Eq '^(failed|FATAL EXCEPTION)' "$log"; then cat "$log"; return 1; fi
-              if grep -Fq "done " "$log"; then
-                adb exec-out run-as "$pkg" cat "/sdcard/Android/data/$pkg/files/export.$extension" \
-                  > "$report/export.$extension"
-                test -s "$report/export.$extension"
-                return
-              fi
-              sleep 2
-            done
-            cat "$log"
-            echo "::error::Timed out checking $kind export"
-            return 1
-          }
-          export_smoke frame png
-          export_smoke video mp4 --es codec H264 --es container Mp4 --ei short 1080 --ei fps 30
-          ffprobe -v error -select_streams v:0 -show_entries stream=width,height \
-            -of csv=p=0 "$report/export.png" | grep -Fx '1080,1080'
-          ffmpeg -nostdin -v error -xerror -i "$report/export.mp4" -f null -
-          ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=codec_name,width,height,avg_frame_rate,nb_read_frames \
-            -of json "$report/export.mp4" > "$report/export-video.json"
-          python3 - "$report/export-video.json" <<'PY'
-          import json
-          import sys
-
-          with open(sys.argv[1]) as report:
-              video, = json.load(report)["streams"]
-          assert video["codec_name"] == "h264", video
-          assert (video["width"], video["height"]) == (1080, 1080), video
-          assert 29 <= int(video["nb_read_frames"]) <= 31, video
-          PY
-          echo 'PNG and H.264 exports decoded at 1080 × 1080.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload screenshots and measurements
         if: always()

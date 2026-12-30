@@ -202,6 +202,68 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  audit:
+    if: inputs.verify_only
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check native mask distances and denoiser reconstruction
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Ishared/cpp -fsanitize=address,undefined \
+            android/src/test/cpp/matte_cleanup_test.cpp -o "$RUNNER_TEMP/matte-test"
+          "$RUNNER_TEMP/matte-test"
+          gcc -O2 -DRNNOISE_BUILD -Ithird_party/rnnoise/include -Ithird_party/rnnoise/src \
+            -c third_party/rnnoise/src/kiss_fft.c -o "$RUNNER_TEMP/fft.o"
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Ishared/cpp -fsanitize=address,undefined \
+            android/src/test/cpp/denoise_fft_test.cpp "$RUNNER_TEMP/fft.o" -o "$RUNNER_TEMP/fft-test"
+          "$RUNNER_TEMP/fft-test"
+
+      - name: Prepare Android lint
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
+            "cmake;3.31.6" "ndk;30.0.16248370"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - name: Inspect duplicate application code
+        run: |
+          python3 tools/android_unused.py > "$RUNNER_TEMP/unused-candidates.txt"
+          curl -fsSL --retry 3 https://github.com/pmd/pmd/releases/download/pmd_releases/7.31.0/pmd-dist-7.31.0-bin.zip -o "$RUNNER_TEMP/pmd.zip"
+          echo "bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925  $RUNNER_TEMP/pmd.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pmd.zip" -d "$RUNNER_TEMP"
+          pmd="$RUNNER_TEMP/pmd-bin-7.31.0/bin/pmd"
+          for language in kotlin cpp; do
+            dirs=(shared/cpp)
+            if [[ "$language" == kotlin ]]; then dirs=(shared/kotlin android/src/main android/src/foss android/src/compat); fi
+            "$pmd" cpd --language "$language" --minimum-tokens 100 --no-fail-on-violation \
+              --format xml --dir "${dirs[@]}" > "$RUNNER_TEMP/duplicates-$language.xml"
+          done
+      - name: Upload code inspection results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: source-review
+          path: |
+            ${{ runner.temp }}/duplicates-*.xml
+            ${{ runner.temp }}/unused-candidates.txt
+          retention-days: 3
+      - name: Check Android code and resources
+        if: always()
+        run: |
+          ./gradlew :app:lintFossDebug --no-daemon --build-cache --max-workers=2 \
+            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: android-audit
+          path: android/build/reports/lint-results-*
+          retention-days: 5
+
   publish:
     needs: build
     if: github.event_name == 'push' || !inputs.verify_only
