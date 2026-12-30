@@ -53,11 +53,8 @@ internal fun stabLevel(effect: XmlNode): Int = effect.effectProperty("stabilizat
 
 private fun Layer.steadyFrames(scene: Scene): List<Int> = (scene.firstShownFrame(startTime)..scene.lastShownFrame(endTime)).toList()
 
-internal fun Scene.stabKey(layer: Layer, effect: XmlNode): String = listOf(
-    fps, layer.startTime, layer.endTime - layer.startTime, layer.mediaFill?.uri, layer.node["inTime"], layer.node["outTime"], layer.node["speed"], layer.node["loop"],
-    layer.node["loopIn"], layer.node.child("speedMap"), layer.node.child("timeRemap"),
-    layer.effects.firstOrNull { it["id"] == "absent.timequant" && it["hidden"] != "true" }, stabLevel(effect),
-).hashCode().toUInt().toString(16)
+internal fun Scene.stabKey(layer: Layer, effect: XmlNode): String =
+    trackingKey(layer, includeStart = true, setting = stabLevel(effect))
 
 
 internal fun steadyFix(shaky: FloatArray, smooth: FloatArray): FloatArray {
@@ -71,7 +68,9 @@ internal fun steadyZoom(fix: FloatArray, aspect: Float): Float {
     val c = cos(fix[2])
     val s = sin(fix[2])
     fun covered(z: Float): Boolean {
-        for (sx in listOf(-0.5f, 0.5f)) for (sy in listOf(-0.5f * aspect, 0.5f * aspect)) {
+        for (x in 0..1) for (y in 0..1) {
+            val sx = x - 0.5f
+            val sy = (y - 0.5f) * aspect
             val ax = sx / z - fix[0]
             val ay = sy / z - fix[1]
             if (kotlin.math.abs(c * ax + s * ay) > 0.5f + 1e-5f || kotlin.math.abs(-s * ax + c * ay) > 0.5f * aspect + 1e-5f) return false

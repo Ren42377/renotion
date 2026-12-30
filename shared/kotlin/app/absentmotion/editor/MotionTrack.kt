@@ -15,6 +15,7 @@ import app.absentmotion.model.Pt
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.contours
+import app.absentmotion.model.effects
 import app.absentmotion.model.formatFloats
 import app.absentmotion.model.keyframes
 import app.absentmotion.model.videoTimeUs
@@ -110,6 +111,25 @@ internal fun Scene.layerAffine(layer: Layer, timeMs: Int): Affine {
     return Affine.translate(p.x.toDouble(), p.y.toDouble()) * Affine.rotate(p.rot.toDouble()) *
         Affine.skew(tan(skew[0].toDouble()), tan(skew[1].toDouble())) * Affine.scale(p.sx.toDouble(), p.sy.toDouble()) *
         Affine.translate(-p.px.toDouble(), -p.py.toDouble())
+}
+
+// Preserve the list hash used by existing tracking records without allocating a list.
+internal fun Scene.trackingKey(layer: Layer, includeStart: Boolean, setting: Any?): String {
+    var hash = 31 + fps
+    if (includeStart) hash = 31 * hash + layer.startTime
+    hash = 31 * hash + (layer.endTime - layer.startTime)
+    fun add(value: Any?) { hash = 31 * hash + value.hashCode() }
+    add(layer.mediaFill?.uri)
+    add(layer.node["inTime"])
+    add(layer.node["outTime"])
+    add(layer.node["speed"])
+    add(layer.node["loop"])
+    add(layer.node["loopIn"])
+    add(layer.node.child("speedMap"))
+    add(layer.node.child("timeRemap"))
+    add(layer.effects.firstOrNull { it["id"] == "absent.timequant" && it["hidden"] != "true" })
+    add(setting)
+    return hash.toUInt().toString(16)
 }
 
 internal fun Scene.videoToScene(layer: Layer, frame: Int, frameWidth: Int, frameHeight: Int): Affine? {

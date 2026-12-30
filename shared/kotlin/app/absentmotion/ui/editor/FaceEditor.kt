@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,28 +41,18 @@ import app.absentmotion.editor.leaveDrawing
 import app.absentmotion.editor.lookForFaces
 import app.absentmotion.editor.runFaceTracking
 import app.absentmotion.editor.runObjectTracking
-import app.absentmotion.editor.videoToScene
 import app.absentmotion.model.Pt
 import app.absentmotion.platform.LocalContext
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.delay
 import kotlin.math.abs
-import kotlin.math.min
 
 @Composable
 internal fun FaceOverlay(state: EditorState, mode: FaceMode, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val scene = state.scene
-    val scale = if (size.width == 0) 1f else min(size.width.toFloat() / scene.width, size.height.toFloat() / scene.height)
-    val dx = (size.width - scene.width * scale) / 2
-    val dy = (size.height - scene.height * scale) / 2
-    val video = scene.layer(mode.layerId)
-    val media = video?.mediaFill?.uri?.let(scene::media)
-    val toScene = if (video != null && media != null) scene.videoToScene(video, state.frame, media.width, media.height) else null
-    val current by rememberUpdatedState(toScene)
-    val view by rememberUpdatedState(Triple(scale, dx, dy))
+    val current by rememberUpdatedState(rememberTrackingView(state, mode.layerId, size))
     LaunchedEffect(mode, state.frame, mode.running) {
         if (mode.running || mode.again != null) return@LaunchedEffect
         delay(150)
@@ -72,26 +61,20 @@ internal fun FaceOverlay(state: EditorState, mode: FaceMode, modifier: Modifier)
     Canvas(
         modifier.onSizeChanged { size = it }.pointerInput(mode) {
             detectTapGestures { tap ->
-                val (s, ox, oy) = view
-                val inverse = current?.inverse() ?: return@detectTapGestures
                 if (mode.running || mode.facesFrame != state.frame) return@detectTapGestures
-                val at = inverse.map(Pt((tap.x - ox) / s, (tap.y - oy) / s))
+                val at = current?.video(tap) ?: return@detectTapGestures
                 val face = mode.faces.orEmpty().filter { abs(it.x - at.x) <= it.size * 0.7f && abs(it.y - at.y) <= it.size * 0.7f }
                     .minByOrNull { abs(it.x - at.x) + abs(it.y - at.y) } ?: return@detectTapGestures
                 state.runFaceTracking(context, mode, FacePick(mode.facesPts, face), scope)
             }
         },
     ) {
-        val m = toScene ?: return@Canvas
+        val m = current ?: return@Canvas
         if (mode.facesFrame != state.frame) return@Canvas
-        fun screen(p: Pt) = m.map(p).let { Offset(it.x * scale + dx, it.y * scale + dy) }
         for (face in mode.faces.orEmpty()) {
             val half = face.size * 0.6f
-            val corners = listOf(Pt(face.x - half, face.y - half), Pt(face.x + half, face.y - half), Pt(face.x + half, face.y + half), Pt(face.x - half, face.y + half)).map(::screen)
-            for (k in 0..3) {
-                drawLine(Color.Black, corners[k], corners[(k + 1) % 4], 4.dp.toPx())
-                drawLine(Am.Accent, corners[k], corners[(k + 1) % 4], 2.dp.toPx())
-            }
+            trackingBox(m.screen(Pt(face.x - half, face.y - half)), m.screen(Pt(face.x + half, face.y - half)),
+                m.screen(Pt(face.x + half, face.y + half)), m.screen(Pt(face.x - half, face.y + half)), Am.Accent, 2.dp.toPx())
         }
     }
 }
@@ -101,29 +84,20 @@ internal fun ObjectOverlay(state: EditorState, mode: FaceMode, modifier: Modifie
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val scene = state.scene
-    val scale = if (size.width == 0) 1f else min(size.width.toFloat() / scene.width, size.height.toFloat() / scene.height)
-    val dx = (size.width - scene.width * scale) / 2
-    val dy = (size.height - scene.height * scale) / 2
-    val video = scene.layer(mode.layerId)
-    val media = video?.mediaFill?.uri?.let(scene::media)
-    val toScene = if (video != null && media != null) scene.videoToScene(video, state.frame, media.width, media.height) else null
-    val current by rememberUpdatedState(toScene)
-    val view by rememberUpdatedState(Triple(scale, dx, dy))
-    val frame by rememberUpdatedState(state.frame)
-    var box by remember(mode, state.frame) { mutableStateOf<Pair<Offset, Offset>?>(null) }
+    val current by rememberUpdatedState(rememberTrackingView(state, mode.layerId, size))
+    val frame = state.frame
+    var box by remember(mode, frame) { mutableStateOf<Pair<Offset, Offset>?>(null) }
     Canvas(
-        modifier.onSizeChanged { size = it }.pointerInput(mode) {
+        modifier.onSizeChanged { size = it }.pointerInput(mode, frame) {
             detectDragGestures(
                 onDragStart = { at -> if (!mode.running) box = at to at },
                 onDragCancel = { if (!mode.running) box = null },
                 onDrag = { change, _ -> if (!mode.running) box = box?.let { it.first to change.position } },
                 onDragEnd = {
                     val (a, b) = box ?: return@detectDragGestures
-                    val (s, ox, oy) = view
-                    val inverse = current?.inverse() ?: return@detectDragGestures
                     if (mode.running) return@detectDragGestures
-                    val corners = listOf(a, b, Offset(a.x, b.y), Offset(b.x, a.y)).map { inverse.map(Pt((it.x - ox) / s, (it.y - oy) / s)) }
+                    val m = current ?: return@detectDragGestures
+                    val corners = listOf(a, b, Offset(a.x, b.y), Offset(b.x, a.y)).map { m.video(it) ?: return@detectDragGestures }
                     val left = corners.minOf { it.x }
                     val top = corners.minOf { it.y }
                     val width = corners.maxOf { it.x } - left
@@ -138,11 +112,7 @@ internal fun ObjectOverlay(state: EditorState, mode: FaceMode, modifier: Modifie
         },
     ) {
         val (a, b) = box ?: return@Canvas
-        val corners = listOf(a, Offset(b.x, a.y), b, Offset(a.x, b.y))
-        for (k in 0..3) {
-            drawLine(Color.Black, corners[k], corners[(k + 1) % 4], 4.dp.toPx())
-            drawLine(Am.Accent, corners[k], corners[(k + 1) % 4], 2.dp.toPx())
-        }
+        trackingBox(a, Offset(b.x, a.y), b, Offset(a.x, b.y), Am.Accent, 2.dp.toPx())
     }
 }
 
@@ -161,10 +131,7 @@ internal fun FacePanel(state: EditorState, mode: FaceMode) {
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).fillMaxHeight(), Alignment.CenterStart) {
                 if (mode.running) {
-                    Column {
-                        Text(stringResource(R.string.track_tracking, (mode.progress * 100).toInt().toString()), color = Am.OnDark, fontSize = 12.sp, maxLines = 1)
-                        LinearProgressIndicator(progress = { mode.progress }, Modifier.fillMaxWidth().padding(top = 6.dp), color = Am.Accent)
-                    }
+                    TrackingProgress { mode.progress }
                 } else {
                     Text(if (mode.looking) stringResource(R.string.face_tracking_looking) else mode.message, color = Am.Caption, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4)
                 }

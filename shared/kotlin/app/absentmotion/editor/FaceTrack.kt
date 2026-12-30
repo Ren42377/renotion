@@ -153,11 +153,8 @@ private val Layer.followsFaceOf: Boolean get() = node["matteFrame"] != null
 
 private fun Layer.faceFrames(scene: Scene): IntRange = scene.firstShownFrame(startTime)..scene.lastShownFrame(endTime)
 
-internal fun Scene.faceKey(layer: Layer, effect: XmlNode): String = listOf(
-    fps, layer.endTime - layer.startTime, layer.mediaFill?.uri, layer.node["inTime"], layer.node["outTime"], layer.node["speed"], layer.node["loop"],
-    layer.node["loopIn"], layer.node.child("speedMap"), layer.node.child("timeRemap"),
-    layer.effects.firstOrNull { it["id"] == "absent.timequant" && it["hidden"] != "true" }, effect.effectProperty("smoothing"),
-).hashCode().toUInt().toString(16)
+internal fun Scene.faceKey(layer: Layer, effect: XmlNode): String =
+    trackingKey(layer, includeStart = false, setting = effect.effectProperty("smoothing"))
 
 internal fun Scene.facePath(layer: Layer, effect: XmlNode, source: FaceSource): String {
     val frames = layer.faceFrames(this).toList()

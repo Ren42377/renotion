@@ -22,6 +22,24 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 class MotionTrackTest {
+    @Test fun overlaysRoundTripTouchPositionsWithRotationAndLetterboxing() {
+        val transform = Affine.translate(25.0, 15.0) * Affine.rotate(45.0)
+        val view = app.absentmotion.ui.editor.TrackingView(transform, 0.5f, 120f, 45f, 1920, 1080)
+        val point = Pt(70f, 90f)
+        near(point, view.video(view.screen(point))!!)
+        val singular = app.absentmotion.ui.editor.TrackingView(Affine.scale(0.0, 1.0), 1f, 0f, 0f, 1, 1)
+        assertNull(singular.video(singular.screen(point)))
+    }
+
+    @Test fun trackingKeysMatchSavedProjectsIncludingTheDifferentStartTimeRules() {
+        val scene = Scene.parse("""<scene fps="30"><shape id="9" startTime="10" endTime="1000"
+            fillType="media" fillVideo="v.mp4" inTime="120" speed="2"/></scene>""")
+        val layer = scene.layers.single()
+        val fields = listOf(990, "v.mp4", "120", null, "2", null, null, null, null, null, 3)
+        assertEquals((listOf(30, 10) + fields).hashCode().toUInt().toString(16), scene.trackingKey(layer, true, 3))
+        assertEquals((listOf(30) + fields).hashCode().toUInt().toString(16), scene.trackingKey(layer, false, 3))
+    }
+
     private fun scene(vararg layers: XmlNode) = sceneOf(*layers, width = 1080, height = 1920)
 
     private fun video(id: Long = 1, attrs: Map<String, String> = emptyMap(), mode: String = "fill", size: Pair<Float, Float> = 192f to 108f,
