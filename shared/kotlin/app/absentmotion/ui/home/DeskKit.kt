@@ -70,7 +70,6 @@ import androidx.compose.ui.window.PopupProperties
 import app.absentmotion.platform.BackHandler
 import app.absentmotion.desk.DeskTyping
 import app.absentmotion.platform.Hint
-import app.absentmotion.ui.editor.panels.ThinSwitch
 import app.absentmotion.ui.editor.LocalWide
 import app.absentmotion.ui.adaptive.AdaptiveSpace
 import app.absentmotion.ui.adaptive.LocalAdaptiveSpace
@@ -281,28 +280,6 @@ internal fun <T> DeskDropdown(
                     if (item == selected) Box(Modifier.size(8.dp).background(Am.HomeAccent, CircleShape))
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun DeskSwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(8.dp)).deskPress(8.dp)
-            .clickable { onChange(!checked) }.padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, Modifier.weight(1f), color = Am.HomeInk, fontSize = 14.sp)
-        ThinSwitch(checked, enabled = true, offTrack = Am.SwitchOff, onTrack = Am.HomeAccent.copy(alpha = 0.5f), onThumb = Am.HomeAccent, onChange = onChange)
-    }
-}
-
-@Composable
-internal fun DeskMessage(text: String, onClose: () -> Unit) {
-    DeskModal(onClose, 440.dp, onEnter = onClose) {
-        Text(text, Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp), color = Am.HomeInk, fontSize = 14.sp, lineHeight = 20.sp)
-        Row(Modifier.fillMaxWidth().padding(20.dp), Arrangement.End) {
-            DeskButton(androidx.compose.ui.res.stringResource(app.absentmotion.R.string.ok), onClose, primary = true, minWidth = 92.dp)
         }
     }
 }

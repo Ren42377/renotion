@@ -8,8 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
@@ -38,7 +36,6 @@ object Tutorial {
     internal var listener: ((Boolean) -> Unit)? = null
     internal val anchors = globalState { mutableStateMapOf<String, Rect>() }
     internal var shut by globalState { mutableStateOf<List<Area>?>(null) }
-    internal var pointerHeld by globalState { mutableStateOf(false) }
     internal val regions = mutableStateMapOf<String, () -> List<Rect>>()
     private val owners = HashMap<String, Any>()
     var fontScale: Float? = null
@@ -77,19 +74,6 @@ object Tutorial {
 fun Modifier.tutorialTarget(id: String?): Modifier = if (id == null || Tutorial.tour == null) this else this then TargetElement(id)
 
 fun Modifier.tutorialGuard(any: Boolean = false): Modifier = if (Tutorial.tour == null) this else this then GuardElement(any)
-
-internal fun Modifier.tutorialPointer(): Modifier {
-    val tour = Tutorial.tour ?: return this
-    return pointerInput(tour) {
-        try {
-            awaitPointerEventScope {
-                while (true) Tutorial.pointerHeld = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
-            }
-        } finally {
-            Tutorial.pointerHeld = false
-        }
-    }
-}
 
 fun Modifier.tutorialRegion(id: String, local: () -> List<Rect>): Modifier = if (Tutorial.tour == null) this else this then RegionElement(id, local)
 

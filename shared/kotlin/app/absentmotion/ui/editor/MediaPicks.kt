@@ -53,8 +53,6 @@ internal object MediaPicks {
 
     fun openSounds() { target = currentProject(); launchSounds() }
 
-    fun forgetTarget() { target = null }
-
     private val pictures = globalState { mutableStateListOf<Pair<Uri, Long>>() }
     private val sounds = globalState { mutableStateListOf<Pair<Uri, Long>>() }
     private val shared = globalState { mutableStateListOf<SharedPicks>() }

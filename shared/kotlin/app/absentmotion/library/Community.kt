@@ -17,7 +17,6 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.text.Collator
@@ -28,10 +27,8 @@ import java.time.ZoneOffset
 import app.absentmotion.ui.editor.matchesSearch
 
 
-private const val INDEX_MAX_BYTES = 4L shl 20
 private const val THUMB_MAX_BYTES = 4L shl 20
 internal const val EFFECT_PICTURE_MAX_BYTES = 150L shl 10
-private const val PICTURE_DOWNLOADS = 24
 
 internal fun <T> inParallel(count: Int, threads: Int, work: (Int) -> T): List<T> {
     if (count <= 1) return List(count, work)
@@ -46,10 +43,6 @@ private const val PRESET_PROBES = 5
 private const val PRESET_PROBE_SIDE = 64
 private const val PRESET_PICTURE_SIDE = 512
 private val NAME_REGEX = Regex("^[a-z0-9-]{1,48}$")
-private const val COMMUNITY_RELEASE = "items"
-private const val COUNTS_MAX_BYTES = 4L shl 20
-private const val COUNTS_CACHE_MAX_BYTES = 512L shl 10
-internal const val COMMUNITY_COUNTS_TTL_MS = 60 * 60 * 1000L
 private val ASSET_REGEX = Regex("[A-Za-z0-9._-]{1,120}")
 private val PATH_REGEX = Regex("^[A-Za-z0-9._/-]+$")
 
@@ -130,10 +123,6 @@ data class CommunityIndex(
 )
 
 class CommunityDamagedException(message: String) : IOException(message)
-
-internal class CommunityItemUnavailable : IOException()
-
-internal class CommunityWriteException(cause: Exception) : IOException(cause)
 
 internal fun CommunityIndex.effectPacks(missing: List<AddedEffectUse>): Map<CommunityItem, List<AddedEffectUse>> {
     val remaining = missing.toMutableList()
@@ -264,8 +253,6 @@ fun parseCommunityIndex(text: String, versionCode: Int): CommunityIndex {
     return CommunityIndex(items, unavailableEffects = unavailableEffects, revokedTools = revoked)
 }
 
-internal const val COMMUNITY_THUMBS_CACHE_BYTES = 32L shl 20
-internal const val COMMUNITY_FILES_CACHE_BYTES = 128L shl 20
 
 internal fun validThumbnailBytes(rel: String, bytes: ByteArray): Boolean {
     if (!rel.endsWith(".svg", ignoreCase = true)) return validPictureBytes(bytes)
@@ -344,11 +331,6 @@ internal fun keepCached(cached: File, bytes: ByteArray): Boolean {
 private fun communityScene(file: File, access: MediaAccess): Scene =
     Scene(Scene.parse(file.readText().removePrefix("\uFEFF")).node.mapMediaUris(access::imported))
 
-private fun bundleScene(file: File, root: File): Scene? {
-    val store = ProjectStore(root)
-    return Importer(store, access = MediaAccess.forPhone(root)).import { file.inputStream() }.singleOrNull()?.let { store.load(it.id) }
-}
-
 fun addCommunityPreset(file: File, store: PresetStore, access: MediaAccess, migration: app.absentmotion.compat.EffectMigration? = null): String {
     if (!file.isFile) throw IllegalArgumentException("Preset file does not exist")
     val size = file.length()
@@ -384,21 +366,6 @@ private fun opacitySum(rgba: ByteArray): Long {
     var sum = 0L
     for (i in 3 until rgba.size step 4) sum += rgba[i].toInt() and 0xff
     return sum
-}
-
-private fun readBounded(input: InputStream, maxBytes: Long): ByteArray {
-    val out = ByteArrayOutputStream()
-    val buf = ByteArray(8192)
-    var total = 0L
-    while (true) {
-        val read = input.read(buf)
-        if (read < 0) break
-        if (read == 0) continue
-        total += read
-        if (total > maxBytes) throw IOException("Stream exceeds $maxBytes bytes")
-        out.write(buf, 0, read)
-    }
-    return out.toByteArray()
 }
 
 internal fun sha256String(text: String): String {

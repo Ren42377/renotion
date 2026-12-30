@@ -2,9 +2,7 @@ package app.absentmotion.editor
 
 import app.absentmotion.R
 import app.absentmotion.audio.BeatAnalysis
-import app.absentmotion.audio.BeatBand
 import app.absentmotion.audio.BeatHit
-import app.absentmotion.audio.BeatMode
 import app.absentmotion.audio.Beats
 import app.absentmotion.audio.OfflineMix
 import app.absentmotion.audio.Resampler
@@ -127,29 +125,4 @@ internal fun EditorState.clearClipBookmarks(layer: Layer): Int {
         if (removed == 0) s else Scene(s.node.copy(children = filtered))
     }
     return removed
-}
-
-suspend fun EditorState.markBeatsNote(context: Context): String = try {
-    markBeats(context).let {
-        if (it == 0) context.getString(R.string.menu_no_new_beats)
-        else context.resources.getQuantityString(R.plurals.menu_beats_marked, it, it.toString())
-    }
-} catch (e: kotlinx.coroutines.CancellationException) {
-    throw e
-} catch (e: Exception) {
-    app.absentmotion.i18n.failureText(context.getString(R.string.menu_beats_not_found), e)
-}
-
-suspend fun EditorState.markBeats(
-    context: Context,
-    band: BeatBand = BeatBand.All,
-    mode: BeatMode = BeatMode.Beats,
-    sensitivity: Float = 0.5f,
-): Int {
-    val layer = selectedId?.let(scene::layer)?.takeIf { it.soundUri != null } ?: error(AppText.get(R.string.edit_beats_select_layer))
-    val path = groupPath
-    val analysis = analyzeLayerBeats(context, scene, layer)
-    val hits = analysis.pick(band, mode, sensitivity)
-    if (groupPath != path) return 0
-    return applyBeatMarkers(layer, hits, replaceInClip = false)
 }

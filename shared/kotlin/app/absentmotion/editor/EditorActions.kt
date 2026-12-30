@@ -387,7 +387,6 @@ internal fun clipboardUris(): Set<String> =
         StyleClipboard.snapshot?.uris.orEmpty()
 
 internal val copiedLayerForStyle: Layer? get() = StyleClipboard.snapshot?.layer
-internal val copiedMediaForStyle: List<MediaDeclaration> get() = copiedMedia
 
 val EditorState.chosenLayers: List<Layer>
     get() = if (MultiSelect.active) scene.layers.filter { it.id in MultiSelect.ids }

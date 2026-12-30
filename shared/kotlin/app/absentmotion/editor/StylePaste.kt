@@ -383,9 +383,6 @@ internal fun EditorState.openStylePaste() {
     if (canPasteStyle) stylePasteOpen = true
 }
 
-fun EditorState.pasteStyle(parts: Set<StylePart> = StyleClipboard.activeSelection()): PastedStyle? =
-    pasteStyleOn(listOfNotNull(selectedId), parts)
-
 fun EditorState.pasteStyleOnChosen(parts: Set<StylePart> = StyleClipboard.activeSelection()): PastedStyle? =
     pasteStyleOn(chosenLayers.map { it.id }, parts)
 

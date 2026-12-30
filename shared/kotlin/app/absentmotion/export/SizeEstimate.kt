@@ -1,13 +1,8 @@
 package app.absentmotion.export
 
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.os.Build
-import app.absentmotion.engine.EngineThread
 import app.absentmotion.model.Scene
 import java.io.File
 import java.io.RandomAccessFile
-import java.nio.ByteBuffer
 
 internal const val SizeSampleWindows = 5
 internal const val SizeSampleMostWindows = 12
@@ -32,48 +27,8 @@ internal fun videoSizeSample(frames: Int, fps: Int, framePixels: Long = 0): IntA
 internal fun videoBytesFromSample(sampledBytes: Long, spreadBytes: Long, spreadFrames: Int, restFrames: Int): Long =
     sampledBytes - spreadBytes + (spreadBytes.toDouble() * restFrames / spreadFrames).toLong()
 
-internal fun videoBytesFrom(file: File, fromUs: Long): Long {
-    val extractor = MediaExtractor()
-    try {
-        extractor.setDataSource(file.path)
-        extractor.selectTrack(0)
-        val buffer by lazy { ByteBuffer.allocate(extractor.getTrackFormat(0).run { if (containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 1 shl 24 }) }
-        val packets = ArrayList<Pair<Long, Long>>()
-        while (extractor.sampleTime >= 0) {
-            packets += extractor.sampleTime to if (Build.VERSION.SDK_INT >= 28) extractor.sampleSize else extractor.readSampleData(buffer, 0).toLong()
-            extractor.advance()
-        }
-        val first = packets.minOf { it.first }
-        return packets.filter { it.first - first >= fromUs }.sumOf { it.second }
-    } finally {
-        extractor.release()
-    }
-}
-
 internal fun audioTrackBytes(scene: Scene, s: ExportSettings, hasAudio: Boolean): Long =
     if (!hasAudio) 0L else ((if (s.audio.codec == AudioCodec.Pcm) s.audio.sampleRate * s.audio.channels * 2.0 else s.audio.bitrateKbps * 1000L / 8.0) * (scene.totalTime + 1) / 1000.0).toLong()
-
-internal suspend fun measureVideoBytes(engine: EngineThread, scene: Scene, s: ExportSettings, cacheDir: File, hasAudio: Boolean = false): Long {
-    val f = s.fixedFormat(app.absentmotion.platform.platformSdk).let { if (it.interpolation == FrameInterpolation.Ai) it.copy(interpolation = FrameInterpolation.Flow) else it }
-    val frames = frameCount(scene, f.fps)
-    val (width, height) = exportSize(scene, f.shortSide, even = true)
-    val sample = videoSizeSample(frames, f.fps, width.toLong() * height)
-    val file = File(cacheDir, "size-sample-${System.nanoTime()}.${f.container.ext}")
-    val video = try {
-        RandomAccessFile(file, "rw").use { exportVideo(engine, scene, f, it.fd, null, sample = sample) {} }
-        if (sample == null) file.length() else {
-            val start = sizeSampleStart(f.fps)
-            videoBytesFromSample(file.length(), videoBytesFrom(file, ((start - 0.5) * 1_000_000 / f.fps).toLong()), sample.size - start, frames - start)
-        }
-    } finally {
-        file.delete()
-    }
-    if (!hasAudio) return video
-    val sound = f.copy(audioFormat = when (f.audio.codec) { AudioCodec.Opus -> AudioFormat.Ogg; AudioCodec.Pcm -> AudioFormat.Wav16; AudioCodec.Aac -> AudioFormat.M4a })
-    return video + try { measureAudioBytes(sound, (scene.totalTime + 1) * 1000L, { ExportAudio.mixFor?.invoke(scene, f.audio.effectiveRate) }, cacheDir) }
-        catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { audioTrackBytes(scene, f, true) }
-}
 
 internal const val AudioSampleWindows = 6
 internal const val AudioWholeSeconds = 12

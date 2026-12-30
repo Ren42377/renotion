@@ -29,7 +29,6 @@ internal class ModelFile(val name: String, val url: String, val bytes: Long, val
 private const val MODEL_HOME = "https://github.com/Ren42377/renotion-models"
 
 internal const val MODEL_RELEASE = "$MODEL_HOME/releases/download/ai-models-1/"
-internal const val MODEL_RELEASE_2 = "$MODEL_HOME/releases/download/ai-models-2/"
 internal const val MODEL_RELEASE_3 = "$MODEL_HOME/releases/download/ai-models-3/"
 internal const val MODEL_RELEASE_5 = "$MODEL_HOME/releases/download/ai-models-5/"
 internal const val MODEL_RELEASE_7 = "$MODEL_HOME/releases/download/ai-models-7/"

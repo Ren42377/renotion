@@ -261,7 +261,7 @@ private class TourDriver(
 
     fun facts(): TourFacts = tourFacts(editor, true).let { facts ->
         notes = maxOf(notes, facts.undoMark)
-        facts.copy(held = held || Tutorial.pointerHeld, undoMark = notes)
+        facts.copy(held = held, undoMark = notes)
     }
 
     private fun settle() {

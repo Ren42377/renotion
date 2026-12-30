@@ -265,8 +265,6 @@ object DeskShortcuts {
 
     fun clear(action: Shortcut) = assign(action, emptyList())
 
-    fun resetAll() = save(emptyMap())
-
     private fun taken(chords: List<MenuKey>, by: Shortcut): Map<Shortcut, List<MenuKey>> =
         custom + Shortcut.entries.filter { it != by && keys(it).any(chords::contains) }.associateWith { keys(it) - chords.toSet() }
 

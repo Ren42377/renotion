@@ -94,7 +94,6 @@ import androidx.compose.ui.res.stringResource
 
 internal val LocalSettingsBubble = androidx.compose.runtime.compositionLocalOf { false }
 internal val PanelColor get() = Am.HomePanel
-internal val OpenColor get() = androidx.compose.ui.graphics.lerp(Am.HomePanel, Am.HomeInk, 0.06f)
 private val PanelShape = RoundedCornerShape(7.dp)
 private val DividerColor get() = Am.HomeLine
 private val ListLineColor get() = Am.NavyLine
@@ -235,19 +234,6 @@ private fun Pill(label: String, fill: Color, ink: Color, modifier: Modifier = Mo
 }
 
 @Composable
-internal fun EditorSettings(settings: AppSettings) {
-    CustomizationRows(settings)
-    EditorRows(settings)
-}
-
-@Composable
-internal fun CustomizationRows(settings: AppSettings) {
-    CustomizationAppearanceRows(settings)
-    Divider(16.dp)
-    CustomizationBehaviorRows(settings)
-}
-
-@Composable
 internal fun CustomizationAppearanceRows(settings: AppSettings) {
     ThemeRow(settings)
     if (DESK) {
@@ -281,13 +267,6 @@ internal fun CustomizationBehaviorRows(settings: AppSettings) {
     var tools by remember { mutableStateOf(false) }
     ActionRow(stringResource(R.string.tools_customize)) { tools = true }
     if (tools) CustomizeToolsSheet(settings) { tools = false }
-}
-
-@Composable
-internal fun EditorRows(settings: AppSettings) {
-    EditorBehaviorRows(settings)
-    Divider(10.dp)
-    EditorEmojiRow(settings)
 }
 
 @Composable
@@ -401,14 +380,6 @@ internal fun EditorEmojiRow(settings: AppSettings) {
 }
 
 @Composable
-internal fun PlaybackSettings(settings: AppSettings) {
-    PreviewRows(settings)
-    Divider(10.dp)
-    PlaybackAdvancedRows(settings)
-    PreviewCopyRows(settings)
-}
-
-@Composable
 internal fun PreviewRows(settings: AppSettings) {
     if (DESK && settings.weakComputer) {
         SwitchRow(stringResource(R.string.settings_lighter_preview), settings.lighterPreview, enabled = true) { settings.lighterPreview = it }
@@ -469,30 +440,6 @@ internal fun PlaybackAdvancedRows(settings: AppSettings) {
         Choices(listOf(R.string.settings_level_low, R.string.settings_level_high, R.string.settings_level_ultra), settings.audioResampling) { settings.audioResampling = it }
     }
     Divider(10.dp)
-}
-
-@Composable
-internal fun ProjectsSettings(settings: AppSettings, onDemoMode: (Boolean) -> Unit) {
-    if (!DESK) SwitchRow(stringResource(R.string.settings_open_xml), settings.xmlUpload, enabled = true) { settings.xmlUpload = it }
-    SwitchRow(stringResource(R.string.settings_keep_media_copies), settings.keepMediaCopies, enabled = true) { settings.keepMediaCopies = it }
-    if (app.absentmotion.platform.PlatformFeatures.exportFolders) ExportFolderRows(settings)
-    DemoModeRow(settings, onDemoMode)
-    if (!DESK) SwitchRow(stringResource(R.string.settings_ask_mobile_data), settings.askMobileData, enabled = true) { settings.askMobileData = it }
-    AiRows()
-    AiGpuRow()
-}
-
-@Composable
-internal fun ProjectRows(settings: AppSettings) {
-    ProjectFileRows(settings)
-    if (app.absentmotion.platform.PlatformFeatures.exportFolders) {
-        Divider(16.dp)
-        ExportFolderRows(settings)
-    }
-    if (!DESK) {
-        Divider(16.dp)
-        MobileDataRow(settings)
-    }
 }
 
 @Composable
@@ -822,10 +769,6 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, onChan
         ThinSwitch(checked, Modifier.clearAndSetSemantics {}, enabled = enabled, offTrack = Am.SwitchOff, onTrack = Am.HomeAccent.copy(alpha = 0.5f), onThumb = Am.HomeAccent, onChange = onChange)
     }
 }
-
-@Composable
-internal fun RefSwitch(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) =
-    ThinSwitch(checked, enabled = enabled, offTrack = Am.SwitchOff, onTrack = Am.HomeAccent.copy(alpha = 0.5f), onThumb = Am.HomeAccent, onChange = onChange)
 
 @Composable
 private fun DurationRow(settings: AppSettings) {

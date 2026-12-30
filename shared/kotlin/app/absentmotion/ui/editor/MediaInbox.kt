@@ -66,8 +66,6 @@ private fun freeFile(folder: File, name: String, extension: String): File {
     return generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) "$base.$extension" else "$base $it.$extension") }.first { !it.exists() }
 }
 
-internal fun freePicture(folder: File): File = freeFile(folder, "", "png")
-
 internal fun fetchMedia(link: String, folder: File, http: TrustedHttp = mediaHttp(), progress: (Int) -> Unit = {}): File {
     if (link.startsWith("data:", true)) {
         val type = link.substring(5).substringBefore(';').lowercase()

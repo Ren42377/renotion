@@ -53,7 +53,6 @@ fun List<Keyframe>.remapMoved(index: Int, t: Float, seconds: Float): List<Keyfra
 private const val MIN_SPEED = 0.00001
 const val SLOWEST_SPEED = 0.05f
 const val FASTEST_SPEED = 100f
-const val SPEED_STEP = 0.05f
 
 class VideoTiming(layer: Layer) {
     private data class Point(val media: Double, val speed: Double, val item: Double)
@@ -150,8 +149,6 @@ private val timings = object : LinkedHashMap<NodeKey, VideoTiming>(64, 0.75f, tr
 
 val Layer.videoTiming: VideoTiming
     get() = NodeKey(node).let { key -> synchronized(timings) { timings[key] } ?: VideoTiming(this).also { made -> synchronized(timings) { timings[key] = made } } }
-
-fun Layer.mediaTimeMs(timeMs: Double): Double = videoTiming.mediaMs(timeMs - startTime)
 
 fun Layer.steppedMs(timeMs: Double): Double {
     val effect = effects.firstOrNull { it["id"] == "absent.timequant" && it["hidden"] != "true" } ?: return timeMs

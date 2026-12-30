@@ -127,7 +127,6 @@ internal val mac = System.getProperty("os.name").orEmpty().lowercase().contains(
 
 internal val DeskMod = if (mac) "⌘" else "Ctrl+"
 internal val DeskAlt = if (mac) "⌥" else "Alt+"
-internal val DeskShift = if (mac) "⇧" else "Shift+"
 internal val DeskRedoKeys = if (mac) "⇧⌘Z" else "Ctrl+Shift+Z"
 
 internal fun deskSp(phone: Float): TextUnit = if (deskLayout && phone < 12f) 12.sp else phone.sp
