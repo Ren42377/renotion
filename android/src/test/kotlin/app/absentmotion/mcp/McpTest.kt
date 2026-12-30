@@ -242,7 +242,7 @@ class McpTest {
             .attachExpression(json("id" to video.id.toString(),"property" to "masks.brush.invert","expression" to "time > 0.25"))
         val frame = scene.expressionFrame(500)
         val result = frame.document.layer(video.id)!!
-        assertEquals(frame.results.toString(),3500.0,result.mediaTimeMs(500.0),0.1)
+        assertEquals(frame.results.toString(),3500.0,result.videoTiming.mediaMs(500.0 - result.startTime),0.1)
         assertTrue(frame.results.toString(),result.brushMaskInverted)
         assertFalse(video.brushMaskInverted)
     }
