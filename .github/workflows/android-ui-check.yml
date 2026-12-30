@@ -20,11 +20,12 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ninja-build acl
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
-            "cmake;3.31.6" "ndk;30.0.16248370" "emulator" "system-images;android-35;google_apis;x86_64"
+            "cmake;3.31.6" "ndk;30.0.16248370" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
 
       - name: Start and verify the emulator
@@ -32,6 +33,10 @@ jobs:
           set -euo pipefail
           report="$RUNNER_TEMP/renotion-ui"
           mkdir -p "$report"
+          if ! command -v adb > /dev/null; then
+            echo "::error::ADB not found in the installed Android platform-tools"
+            exit 127
+          fi
           adb start-server
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
             --name renotion-ui --package "system-images;android-35;google_apis;x86_64"
