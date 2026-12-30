@@ -9,6 +9,10 @@ on:
         description: 'Tag release baru, misalnya v1.0.0 (kosongkan untuk memakai nomor build)'
         type: string
         required: false
+      verify_only:
+        description: 'Periksa APK release dan R8 saja, tanpa membuat tag atau menerbitkan APK'
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -26,7 +30,7 @@ jobs:
       artifact: ${{ steps.transfer.outputs.artifact-id }}
     steps:
       - name: Check manual release tag
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && !inputs.verify_only
         env:
           TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
@@ -142,6 +146,21 @@ jobs:
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
           if [[ "$VARIANT" == release ]]; then
             python3 tools/apk_check.py --unsigned "$RUNNER_TEMP/unsigned.apk"
+            mappings=android/build/outputs/mapping/fossRelease
+            test -s "$mappings/configuration.txt"
+            if grep -Eq '^[[:space:]]*-dontoptimize([[:space:]]|$)' "$mappings/configuration.txt"; then
+              echo '::error::R8 optimization was disabled'
+              exit 1
+            fi
+            grep -Eq '^[[:space:]]*-dontobfuscate([[:space:]]|$)' "$mappings/configuration.txt"
+            unzip -p "$RUNNER_TEMP/unsigned.apk" assets/dexopt/baseline.prof > "$RUNNER_TEMP/baseline.prof"
+            test -s "$RUNNER_TEMP/baseline.prof"
+            analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+            "$analyzer" dex code --class app.absentmotion.engine.NativeEngine "$RUNNER_TEMP/unsigned.apk" > "$RUNNER_TEMP/native.txt"
+            for method in nativeCreate nativeRenderScene nativeRenderFrame nativeSetScene; do
+              grep -Fq "$method(" "$RUNNER_TEMP/native.txt"
+            done
+            echo 'R8, Baseline Profile, and NativeEngine JNI declarations verified.' >> "$GITHUB_STEP_SUMMARY"
           fi
           python3 tools/api_floor.py "$RUNNER_TEMP/unsigned.apk"
 
@@ -155,6 +174,7 @@ jobs:
           retention-days: 3
 
       - name: Pass unsigned APK to isolated signing runner
+        if: github.event_name == 'push' || !inputs.verify_only
         id: transfer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -166,6 +186,7 @@ jobs:
 
   publish:
     needs: build
+    if: github.event_name == 'push' || !inputs.verify_only
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:

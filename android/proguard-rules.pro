@@ -1,5 +1,5 @@
 -dontobfuscate
--dontoptimize
+# JNI symbols are resolved by the original class and native method names.
 -keepclasseswithmembers class * {
     native <methods>;
 }
