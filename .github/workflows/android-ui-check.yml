@@ -131,8 +131,8 @@ jobs:
           </map>
           XML
           adb shell -T "run-as $pkg sh -c 'cat > files/smoke.xml'" <<'XML'
-          <scene title="Renotion Motion Smoke" width="1080" height="1080" fps="30" totalTime="5000" bgcolor="#ff252033">
-            <shape id="1" startTime="0" endTime="5000" fillType="color" s=".rect">
+          <scene title="Renotion Motion Smoke" width="1080" height="1080" fps="30" totalTime="15000" bgcolor="#ff252033">
+            <shape id="1" startTime="0" endTime="15000" fillType="color" s=".rect">
               <transform><location value="540.0,540.0,0.0"/><scale value="1.0,1.0"/></transform>
               <fillColor value="#ffe0b6ff"/>
             </shape>
@@ -165,7 +165,7 @@ jobs:
 
           def nodes_for(tree, label):
               return [node for node in tree.iter("node")
-                      if label in (node.get("text"), node.get("content-desc"))]
+                      if any(label in node.get(field, "").splitlines() for field in ("text", "content-desc"))]
 
           for _ in range(9):
               adb("shell", "rm", "-f", remote, stdout=subprocess.DEVNULL)
@@ -225,6 +225,11 @@ jobs:
 
             launch "editor-$mode" --es onboarding done --es xml "/data/user/0/$pkg/files/smoke.xml"
             ui capture "editor-before-$mode" 'Renotion Motion Smoke' Play Timeline
+            if [[ "$mode" == no ]]; then
+              ui tap start-playback Play
+              ui capture editor-playing Pause Timeline
+              ui tap pause-playback Pause
+            fi
             adb shell dumpsys gfxinfo "$pkg" reset > /dev/null
             for x in 260 530 820 490; do
               adb shell input swipe "$x" 1670 480 1670 330
