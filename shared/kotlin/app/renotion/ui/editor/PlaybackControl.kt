@@ -60,7 +60,7 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
             val radius by animateDpAsState(if (active) 14.dp else 26.dp, label = "playback shape")
             val colors = MaterialTheme.colorScheme
             Box(
-                Modifier.fillMaxSize().padding(vertical = 2.dp)
+                Modifier.fillMaxSize()
                     .tutorialGuard().clip(RoundedCornerShape(radius)).background(colors.primary)
                     .combinedClickable(role = Role.Button, onClick = { state.togglePlayback() }, onLongClick = { open = true }),
                 contentAlignment = Alignment.Center,
