@@ -46,6 +46,56 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
+      - name: Check out fixtures from the imported upstream revision
+        if: env.VARIANT == 'debug'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 50f3bc2891d17558e65302ba3047d06d3c3c5c92
+          path: upstream-fixtures
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /testdata/alight/
+            /testdata/crash/
+            /testdata/fonts/
+            /testdata/media/test-alpha.png
+            /testdata/media/test-image.jpg
+            /testdata/scenes/*.xml
+            /testdata/tools/
+            /testdata/wasm/*.wasm
+            /tools/alight_categories.json
+            !*.md
+
+      - name: Prepare unit test fixtures
+        if: env.VARIANT == 'debug'
+        run: |
+          mv upstream-fixtures/testdata testdata
+          mv upstream-fixtures/tools/alight_categories.json tools/
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -loglevel error -f lavfi -i color=c=black:s=1280x720:r=30 -t 5 -an -c:v libx264 -pix_fmt yuv420p testdata/media/test-video.mp4
+          ffmpeg -loglevel error -f lavfi -i anullsrc=r=48000:cl=stereo -t 10 -c:a aac testdata/media/test-audio.m4a
+          python3 - <<'PYTHON'
+          import struct
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          # Pad the generated files to the sample scene's recorded lengths.
+          for item in ElementTree.parse("testdata/scenes/media.xml").getroot().findall("media"):
+              path = Path(item.attrib["uri"])
+              if path.suffix not in (".mp4", ".m4a"):
+                  continue
+              padding = int(item.attrib["size"]) - path.stat().st_size
+              if padding < 8:
+                  raise ValueError(f"{path} cannot be padded to the fixture length")
+              with path.open("ab") as out:
+                  out.write(struct.pack(">I4s", padding, b"free"))
+                  out.write(bytes(padding - 8))
+          PYTHON
+
       - name: Select JDK 21 and install the Android toolchain
         id: toolchain
         run: |
