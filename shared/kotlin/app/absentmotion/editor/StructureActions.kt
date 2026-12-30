@@ -255,9 +255,9 @@ private fun ownPlace(layer: Layer, timeMs: Int, fps: Int): Place {
     return Place(loc[0], loc[1], piv[0], piv[1], scale[0], scale[1], at.transform("rotation", 0f)[0], loc[2])
 }
 
-private val SAME = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+private val Identity3x3 = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 
-private fun spin(axis: Int, degrees: Double): DoubleArray {
+internal fun axisRotation(axis: Int, degrees: Double): DoubleArray {
     val r = Math.toRadians(degrees)
     val c = cos(r)
     val s = sin(r)
@@ -268,13 +268,13 @@ private fun spin(axis: Int, degrees: Double): DoubleArray {
     }
 }
 
-private fun mul(a: DoubleArray, b: DoubleArray) = DoubleArray(9) { i -> (0..2).sumOf { k -> a[i / 3 * 3 + k] * b[k * 3 + i % 3] } }
+internal fun multiply3x3(a: DoubleArray, b: DoubleArray) = DoubleArray(9) { i -> (0..2).sumOf { k -> a[i / 3 * 3 + k] * b[k * 3 + i % 3] } }
 
-private fun DoubleArray.on(x: Double, y: Double, z: Double) = DoubleArray(3) { i -> this[3 * i] * x + this[3 * i + 1] * y + this[3 * i + 2] * z }
+internal fun DoubleArray.transformVector(x: Double, y: Double, z: Double) = DoubleArray(3) { i -> this[3 * i] * x + this[3 * i + 1] * y + this[3 * i + 2] * z }
 
 private fun DoubleArray.inverse() = DoubleArray(9) { this[it % 3 * 3 + it / 3] }
 
-private fun turnOf(rot: Float, tilt: FloatArray) = mul(spin(2, rot.toDouble()), mul(spin(1, -tilt[1].toDouble()), spin(0, -tilt[0].toDouble())))
+private fun turnOf(rot: Float, tilt: FloatArray) = multiply3x3(axisRotation(2, rot.toDouble()), multiply3x3(axisRotation(1, -tilt[1].toDouble()), axisRotation(0, -tilt[0].toDouble())))
 
 private class Pose(val place: Place, val turn: DoubleArray)
 
@@ -293,7 +293,7 @@ internal fun Layer.pull(timeMs: Int, fps: Int): ParentPull? {
 
 private fun lifted(p: Place, q: Pose?, pull: ParentPull? = null): Place {
     val o = q?.place ?: return p
-    val v = q.turn.on((p.x * o.sx).toDouble(), (p.y * o.sy).toDouble(), p.z.toDouble())
+    val v = q.turn.transformVector((p.x * o.sx).toDouble(), (p.y * o.sy).toDouble(), p.z.toDouble())
     return Place((o.x + v[0]).toFloat(), (o.y + v[1]).toFloat(), p.px, p.py, p.sx * (pull?.scale(o.sx) ?: o.sx), p.sy * (pull?.scale(o.sy) ?: o.sy),
         p.rot + (pull?.rotation(o.rot) ?: o.rot), (o.z + v[2]).toFloat())
 }
@@ -303,13 +303,13 @@ private fun lowered(w: Place, q: Pose?, pull: ParentPull? = null): Place? {
     val fx = pull?.scale(o.sx) ?: o.sx
     val fy = pull?.scale(o.sy) ?: o.sy
     if (o.sx == 0f || o.sy == 0f || fx == 0f || fy == 0f) return null
-    val v = q.turn.inverse().on((w.x - o.x).toDouble(), (w.y - o.y).toDouble(), (w.z - o.z).toDouble())
+    val v = q.turn.inverse().transformVector((w.x - o.x).toDouble(), (w.y - o.y).toDouble(), (w.z - o.z).toDouble())
     return Place((v[0] / o.sx).toFloat(), (v[1] / o.sy).toFloat(), w.px, w.py, w.sx / fx, w.sy / fy, w.rot - (pull?.rotation(o.rot) ?: o.rot), v[2].toFloat())
 }
 
-internal fun compose(p: Place, q: Place?, pull: ParentPull? = null): Place = lifted(p, q?.let { Pose(it, spin(2, it.rot.toDouble())) }, pull)
+internal fun compose(p: Place, q: Place?, pull: ParentPull? = null): Place = lifted(p, q?.let { Pose(it, axisRotation(2, it.rot.toDouble())) }, pull)
 
-internal fun decompose(w: Place, q: Place, pull: ParentPull? = null): Place? = lowered(w, Pose(q, spin(2, q.rot.toDouble())), pull)
+internal fun decompose(w: Place, q: Place, pull: ParentPull? = null): Place? = lowered(w, Pose(q, axisRotation(2, q.rot.toDouble())), pull)
 
 private fun euler(m: DoubleArray, near: Float): Pair<Float, FloatArray> {
     val locked = abs(m[6]) > 1 - 1e-9
@@ -332,10 +332,10 @@ private fun Scene.pose(layer: Layer, timeMs: Int, depth: Int = 0): Pose {
     val turn = turnOf(own.rot, layer.at(timeMs, fps).tilt)
     val parent = parentOf(layer)?.takeIf { depth < 16 }?.let { pose(it, timeMs, depth + 1) } ?: return Pose(own, turn)
     val pull = layer.pull(timeMs, fps)
-    return Pose(lifted(own, parent, pull), mul(parent.pulled(pull), turn))
+    return Pose(lifted(own, parent, pull), multiply3x3(parent.pulled(pull), turn))
 }
 
-private fun Pose.pulled(pull: ParentPull?) = if (pull == null) turn else mul(spin(2, (pull.rotation(place.rot) - place.rot).toDouble()), turn)
+private fun Pose.pulled(pull: ParentPull?) = if (pull == null) turn else multiply3x3(axisRotation(2, (pull.rotation(place.rot) - place.rot).toDouble()), turn)
 
 internal fun Scene.screenStepToOwn(layer: Layer, timeMs: Int): (Float, Float) -> Pair<Float, Float> {
     if (parentOf(layer) == null) return { x, y -> x to y }
@@ -448,9 +448,9 @@ internal fun Scene.rebased(layer: Layer, parentId: Long?, atMs: Int = layer.star
     val tilt = base.at(ms, fps).tilt
     val pull = base.pull(ms, fps)
     val world = lowered(lifted(own, from, pull), to, pull) ?: return null
-    val turn = mul((to?.pulled(pull) ?: SAME).inverse(), from?.pulled(pull) ?: SAME)
+    val turn = multiply3x3((to?.pulled(pull) ?: Identity3x3).inverse(), from?.pulled(pull) ?: Identity3x3)
     val flat = abs(turn[2]) + abs(turn[5]) + abs(turn[6]) + abs(turn[7]) < 1e-9
-    val (rot, tilted) = if (flat) world.rot to tilt else euler(mul(turn, turnOf(own.rot, tilt)), world.rot)
+    val (rot, tilted) = if (flat) world.rot to tilt else euler(multiply3x3(turn, turnOf(own.rot, tilt)), world.rot)
     val moved = base.converted(own) { p -> lowered(lifted(p, from, pull), to, pull)?.copy(rot = p.rot + rot - own.rot) } ?: return null
     val node = if (tilted.contentEquals(tilt)) moved.node else moved.node.shifted("tilt", floatArrayOf(tilted[0] - tilt[0], tilted[1] - tilt[1]))
     return Layer(node.with("parent", parentId?.toString()))
@@ -468,7 +468,7 @@ internal fun Scene.flattened(layer: Layer): Layer? {
         val world = lifted(own, from, pull)
         val turn = from.pulled(pull)
         val flat = abs(turn[2]) + abs(turn[5]) + abs(turn[6]) + abs(turn[7]) < 1e-9
-        val (rot, tilted) = if (flat) world.rot to ownTilt else euler(mul(turn, turnOf(own.rot, ownTilt)), world.rot)
+        val (rot, tilted) = if (flat) world.rot to ownTilt else euler(multiply3x3(turn, turnOf(own.rot, ownTilt)), world.rot)
         return world.copy(rot = rot) to tilted
     }
     val parentMoves = outer.any { it.moves() }

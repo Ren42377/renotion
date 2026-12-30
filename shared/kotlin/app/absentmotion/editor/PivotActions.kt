@@ -20,7 +20,6 @@ import app.absentmotion.model.withKeyframes
 import java.util.PriorityQueue
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -34,25 +33,8 @@ private const val BAKE_TOLERANCE = 1.0
 private const val BAKE_REACH = 100f
 private val MOTION_EFFECTS = setOf("absent.swing", "absent.spin", "absent.pulsesize")
 
-private val IDENTITY = doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
-
-private fun mul(a: DoubleArray, b: DoubleArray) = DoubleArray(9) { i -> (0..2).sumOf { k -> a[i / 3 * 3 + k] * b[k * 3 + i % 3] } }
-
-private fun apply(m: DoubleArray, v: DoubleArray) = DoubleArray(3) { i -> m[3 * i] * v[0] + m[3 * i + 1] * v[1] + m[3 * i + 2] * v[2] }
-
-private fun turn(axis: Int, degrees: Double): DoubleArray {
-    val r = Math.toRadians(degrees)
-    val c = cos(r)
-    val s = sin(r)
-    return when (axis) {
-        0 -> doubleArrayOf(1.0, 0.0, 0.0, 0.0, c, -s, 0.0, s, c)
-        1 -> doubleArrayOf(c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c)
-        else -> doubleArrayOf(c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0)
-    }
-}
-
 private class Stance(val rot: Double, val sx: Double, val sy: Double, val tilt: DoubleArray?, val link: DoubleArray?) {
-    val turned: DoubleArray get() = tilt?.let { mul(turn(2, rot), it) } ?: turn(2, rot)
+    val turned: DoubleArray = tilt?.let { multiply3x3(axisRotation(2, rot), it) } ?: axisRotation(2, rot)
 
     fun undo(v: DoubleArray): DoubleArray? {
         if (sx == 0.0 || sy == 0.0) return null
@@ -162,11 +144,14 @@ private fun Scene.stance(layer: Layer, ms: Double, depth: Int = 0): Stance {
     val s = at.scale
     val tilt = at.tilt
     val rot = at.transform("rotation", 0f)[0] + spin
-    val own = if (tilt[0] != 0f || tilt[1] != 0f) mul(turn(1, -tilt[1].toDouble()), turn(0, -tilt[0].toDouble())) else null
+    val own = if (tilt[0] != 0f || tilt[1] != 0f) multiply3x3(axisRotation(1, -tilt[1].toDouble()), axisRotation(0, -tilt[0].toDouble())) else null
     val parent = chain(layer).getOrNull(1)?.takeIf { depth < 16 }?.let { stance(it, ms, depth + 1) }
         ?: return Stance(rot, s[0] * pulse, s[1] * pulse, own, null)
-    val tilted = parent.tilt?.let { mul(mul(mul(turn(2, -rot), it), turn(2, rot)), own ?: IDENTITY) } ?: own
-    val link = mul(parent.turned, doubleArrayOf(parent.sx, 0.0, 0.0, 0.0, parent.sy, 0.0, 0.0, 0.0, 1.0))
+    val tilted = parent.tilt?.let {
+        val relative = multiply3x3(multiply3x3(axisRotation(2, -rot), it), axisRotation(2, rot))
+        if (own == null) relative else multiply3x3(relative, own)
+    } ?: own
+    val link = multiply3x3(parent.turned, doubleArrayOf(parent.sx, 0.0, 0.0, 0.0, parent.sy, 0.0, 0.0, 0.0, 1.0))
     return Stance(rot + parent.rot, s[0] * pulse * parent.sx, s[1] * pulse * parent.sy, tilted, link)
 }
 
@@ -174,7 +159,7 @@ private fun Stance.mapped(layer: Layer, dx: Float, dy: Float): DoubleArray {
     val skew = if (layer.kind == "model") floatArrayOf(0f, 0f) else layer.transform("skew", 0f, 0f)
     val x = dx * sx
     val y = dy * sy
-    return apply(turned, doubleArrayOf(x + tan(skew[0].toDouble()) * y, tan(skew[1].toDouble()) * x + y, 0.0))
+    return turned.transformVector(x + tan(skew[0].toDouble()) * y, tan(skew[1].toDouble()) * x + y, 0.0)
 }
 
 private fun Stance.solve(v: DoubleArray): DoubleArray? {
