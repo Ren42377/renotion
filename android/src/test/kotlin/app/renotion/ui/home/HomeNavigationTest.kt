@@ -27,4 +27,11 @@ class HomeNavigationTest {
         assertEquals(1, homeNavTarget(targets.reversed(), Offset(50f, 25f)))
         assertNull(homeNavTarget(listOf(leading, null), Offset(140f, 25f)))
     }
+
+    @Test fun pillDragTracksFractionalPagesAndStopsAtTheEnds() {
+        assertEquals(0.25f, homeDragPosition(0f, 24f, 96f, rtl = false, last = 2), 0.001f)
+        assertEquals(1.25f, homeDragPosition(1f, -24f, 96f, rtl = true, last = 2), 0.001f)
+        assertEquals(0f, homeDragPosition(0.5f, -96f, 96f, rtl = false, last = 2), 0.001f)
+        assertEquals(2f, homeDragPosition(1.5f, 96f, 96f, rtl = false, last = 2), 0.001f)
+    }
 }

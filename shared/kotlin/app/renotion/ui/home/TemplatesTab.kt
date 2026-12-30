@@ -56,6 +56,7 @@ import app.renotion.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.renotion.library.PresetStore
@@ -85,7 +86,7 @@ private val Grey get() = Am.HomeDim
 private val FactText get() = Am.HomeDim
 
 @Composable
-fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) -> Unit, modifier: Modifier = Modifier, query: String = "", engine: (() -> app.renotion.engine.EngineThread)? = null, presetsOnly: Boolean = false) {
+fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) -> Unit, modifier: Modifier = Modifier, query: String = "", engine: (() -> app.renotion.engine.EngineThread)? = null, presetsOnly: Boolean = false, bottomPadding: Dp = 0.dp) {
     val context = LocalContext.current
     val templates = remember { TemplateStore(context) }
     val presets = remember { PresetStore(context) }
@@ -115,7 +116,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
         Spacer(Modifier.height(13.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (sub == 0) {
-                if (savedTemplates.isEmpty()) EmptyText(stringResource(R.string.template_none))
+                if (savedTemplates.isEmpty()) EmptyText(stringResource(R.string.template_none), bottomPadding)
                 else if (shownTemplates.isEmpty()) NoMatches(query, R.string.search_no_templates, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
                 val templateCard: @Composable (SavedTemplate, Modifier) -> Unit = { t, itemModifier ->
                     TemplateCard(
@@ -127,11 +128,11 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                     )
                 }
                 LazyVerticalGrid(
-                    if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp),
+                    if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp + bottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) { gridItems(shownTemplates, key = { it.id }) { templateCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
             } else {
-                if (savedPresets.isEmpty()) EmptyText(stringResource(R.string.template_no_presets))
+                if (savedPresets.isEmpty()) EmptyText(stringResource(R.string.template_no_presets), bottomPadding)
                 else if (shownPresets.isEmpty()) NoMatches(query, R.string.search_no_presets, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
                 Column(Modifier.fillMaxSize()) {
                     if (savedPresets.isNotEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +158,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                     }
                     LazyVerticalGrid(
                         if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp + bottomPadding),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) { gridItems(shownPresets, key = { it.id }) { presetCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
                 }
@@ -189,8 +190,8 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
 }
 
 @Composable
-private fun EmptyText(text: String) {
-    Box(Modifier.fillMaxSize().enterFade()) {
+private fun EmptyText(text: String, bottomPadding: Dp) {
+    Box(Modifier.fillMaxSize().padding(bottom = bottomPadding).enterFade()) {
         Text(text, Modifier.align(Alignment.TopCenter).padding(top = 180.dp), color = Am.Navy, fontSize = 24.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
     }
 }

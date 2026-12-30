@@ -51,6 +51,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -106,6 +108,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import app.renotion.platform.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -115,6 +118,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -163,6 +167,7 @@ import app.renotion.ui.theme.presence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -221,7 +226,11 @@ fun HomeScreen(
     var loaded by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
     var tab by rememberSaveable { mutableIntStateOf(lastTab) }
-    var page by rememberSaveable { mutableIntStateOf(lastPage) }
+    val pager = rememberPagerState(initialPage = lastPage.coerceIn(0, homeDestinationCount - 1)) { homeDestinationCount }
+    val page = pager.settledPage
+    LaunchedEffect(pager) {
+        if (pager.currentPageOffsetFraction != 0f) pager.scrollToPage(pager.currentPage)
+    }
     var customizingTools by remember { mutableStateOf(false) }
     var chosen by remember { mutableStateOf<Set<String>>(emptySet()) }
     var deletingMany by remember { mutableStateOf<List<ProjectInfo>?>(null) }
@@ -230,13 +239,17 @@ fun HomeScreen(
         chosen = emptySet()
         projectMenu = null
     }
-    DisposableEffect(Unit) { onDispose { lastTab = tab; lastPage = page } }
+    DisposableEffect(pager) { onDispose { lastTab = tab; lastPage = pager.settledPage } }
     var creating by remember { mutableStateOf(false) }
     var opening by remember { mutableIntStateOf(0) }
     var initialElement by remember { mutableStateOf(false) }
     val newProject = { initialElement = newProjectIsAsset(page, tab); opening++; creating = true }
     var duplicating by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(page) {
+        if (page >= 2) search = null
+        if (page != 2) customizingTools = false
+    }
     val query = app.renotion.ui.editor.debounced(search.orEmpty())
     var settingsOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -290,24 +303,28 @@ fun HomeScreen(
     LaunchedEffect(imported) {
         if (imported.isEmpty()) return@LaunchedEffect
         tab = if (imported.all { it.element }) 1 else 0
-        if (page != 2) page = if (imported.all { it.template }) 1 else 0
+        if (page != 2) pager.scrollToPage(if (imported.all { it.template }) 1 else 0)
         version++
         if (toReport.isEmpty()) onImportShown()
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Am.HomeBg).toolBackdrop()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Am.HomeBg)) {
         val navigation = homeNavigation(maxWidth, maxHeight)
         val wide = maxWidth >= 600.dp
         val inRail = !HomeChrome.systemBar && navigation == HomeNavigation.Rail
+        val bottomNavigation = !HomeChrome.systemBar && !inRail
+        val backdrop = rememberHomeBackdrop(bottomNavigation)
+        var backdropOrigin by remember { mutableStateOf(Offset.Unspecified) }
         val density = LocalDensity.current
-        var barHeight by remember(navigation) { mutableIntStateOf(0) }
+        var barHeight by remember(bottomNavigation) { mutableIntStateOf(0) }
         val bottom = when {
             HomeChrome.systemBar -> navInset + 72.dp
             inRail -> navInset
-            barHeight > 0 -> with(density) { barHeight.toDp() }
-            else -> navInset + 64.dp
+            else -> navInset + HomeNavBottomGap + if (barHeight > 0) with(density) { barHeight.toDp() } else HomeNavHeight
         }
-        val goPage = { it: Int -> page = it; if (it >= 2) search = null; if (it != 2) customizingTools = false }
+        val goPage: (Int) -> Unit = { destination ->
+            if (destination in 0 until pager.pageCount) scope.launch { pager.settleHomePage(destination) }
+        }
         val covered = settingsOpen || creating || chosen.isNotEmpty() || deletingMany != null || toReport.isNotEmpty() || customizingTools
         val chromeCovered = covered || projectMenu != null
         DisposableEffect(chromeCovered) { HomeChrome.covered = chromeCovered; onDispose { HomeChrome.covered = false } }
@@ -320,8 +337,12 @@ fun HomeScreen(
             }
         }
         val showFab = !HomeChrome.systemBar && !covered
-        Row(Modifier.fillMaxSize()) {
-            if (inRail) HomeDestinations(page, goPage, navigation, settings.vibration)
+        val contentBottom = bottom + if (showFab) 76.dp else 0.dp
+        val cardShape = RoundedCornerShape(24.dp)
+        val cardSurface = Am.HomeBg
+        Row(Modifier.fillMaxSize().onGloballyPositioned { backdropOrigin = it.positionInRoot() }
+            .recordHomeBackdrop(backdrop).background(Am.HomeBg).toolBackdrop()) {
+            if (inRail) HomeNavigationRail(page, goPage, settings.vibration)
             Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar))) {
                 val picked = shown.filter { it.id in chosen }
                 if (chosen.isNotEmpty() && page == 0) SelectionBar(
@@ -333,43 +354,70 @@ fun HomeScreen(
                     onSend = { picked.singleOrNull()?.let { chosen = emptySet(); DeviceSend.scan(context, it) } },
                     onDelete = { deletingMany = picked },
                 ) else TopBar({ settingsOpen = true }, search, page, { search = it }, onCustomizeTools = { customizingTools = true })
-                val fill = Modifier.weight(1f)
-                if (page == 2) ToolsTab(fill, store, settings, customizingTools, { customizingTools = it }, onImportLink = { onImportLink?.invoke() }) { id -> version++; onOpen(id) }
-                else if (page == 1) TemplatesTab(version + changes, onTemplate, onTemplateProject, fill, query, engine)
-                else if (tab == 2) Column(fill) {
-                    Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-                    ProjectSections(tab) { tab = it }
-                    TemplatesTab(version + changes, onTemplate, onTemplateProject, Modifier.weight(1f), query, engine, presetsOnly = true)
-                } else {
-                    val assets = tab == 1
-                    val drop = homeFileDropArea(dropEnabled && projectMenu == null && !settingsOpen && !creating && deletingMany == null && toReport.isEmpty()) {
-                        pills.receive(it, assets, onHomeImport)
+                val fill = Modifier.fillMaxSize()
+                HorizontalPager(
+                    pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = false,
+                    key = { it },
+                ) { card ->
+                    Box(fill.graphicsLayer {
+                        val distance = abs(pager.getOffsetDistanceInPages(card)).coerceIn(0f, 1f)
+                        scaleX = 1f - distance * 0.075f
+                        scaleY = scaleX
+                        translationY = 13.dp.toPx() * distance
+                        alpha = 1f - distance * 0.18f
+                        clip = distance > 0f
+                        shape = cardShape
+                    }.drawBehind {
+                        val distance = abs(pager.getOffsetDistanceInPages(card))
+                        if (distance > 0f) drawRect(cardSurface, alpha = (distance * 4f).coerceIn(0f, 1f))
+                    }) {
+                        if (card == 2) {
+                            ToolsTab(fill, store, settings, page == card && customizingTools, { customizingTools = it },
+                                onImportLink = { onImportLink?.invoke() }, bottomPadding = contentBottom) { id -> version++; onOpen(id) }
+                        } else if (card == 1) {
+                            TemplatesTab(version + changes, onTemplate, onTemplateProject, fill, query, engine, bottomPadding = contentBottom)
+                        } else if (tab == 2) {
+                            Column(fill) {
+                                Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
+                                ProjectSections(tab) { tab = it }
+                                TemplatesTab(version + changes, onTemplate, onTemplateProject, Modifier.weight(1f), query, engine,
+                                    presetsOnly = true, bottomPadding = contentBottom)
+                            }
+                        } else {
+                            val assets = tab == 1
+                            val drop = homeFileDropArea(
+                                dropEnabled && page == card && projectMenu == null && !settingsOpen && !creating && deletingMany == null && toReport.isEmpty(),
+                            ) { pills.receive(it, assets, onHomeImport) }
+                            ProjectsPane(
+                                fill.then(drop), shown, loaded, tab, { tab = it }, settings, version + changes, onOpen, onExport, query,
+                                onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
+                                onImportLink = onImportLink,
+                                onDuplicate = { id -> duplicate(listOf(id)) },
+                                onDelete = { id -> delete(setOf(id)) },
+                                onHistory = onHistory,
+                                onCollect = onCollect,
+                                wide = wide,
+                                usedBy = store::linkedBy,
+                                chosen = chosen,
+                                onChosen = { chosen = it },
+                                menuId = projectMenu,
+                                onMenuChange = { projectMenu = it },
+                                bottomPadding = contentBottom,
+                            )
+                        }
                     }
-                    ProjectsPane(
-                        fill.then(drop), shown, loaded, tab, { tab = it }, settings, version + changes, onOpen, onExport, query,
-                        onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
-                        onImportLink = onImportLink,
-                        onDuplicate = { id -> duplicate(listOf(id)) },
-                        onDelete = { id -> delete(setOf(id)) },
-                        onHistory = onHistory,
-                        onCollect = onCollect,
-                        wide = wide,
-                        usedBy = store::linkedBy,
-                        chosen = chosen,
-                        onChosen = { chosen = it },
-                        menuId = projectMenu,
-                        onMenuChange = { projectMenu = it },
-                    )
                 }
-                Spacer(Modifier.height(bottom + if (showFab) 76.dp else 0.dp))
             }
         }
         if (HomeChrome.systemBar) {
             LaunchedEffect(HomeChrome.page) { HomeChrome.page.takeIf { it >= 0 && it != page }?.let(goPage) }
             LaunchedEffect(page) { HomeChrome.onPage?.invoke(page) }
-        } else if (!inRail) {
-            HomeDestinations(page, goPage, navigation, settings.vibration,
-                Modifier.align(Alignment.BottomCenter).onSizeChanged { barHeight = it.height },
+        } else if (bottomNavigation) {
+            HomeBottomNavigation(
+                pager, goPage, settings.vibration, scope, backdrop, { backdropOrigin },
+                Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = navInset + HomeNavBottomGap)
+                    .widthIn(max = if (wide) 344.dp else 304.dp).fillMaxWidth()
+                    .onSizeChanged { barHeight = it.height },
             )
         }
         if (showFab && projectMenu == null) NewProjectAction(
@@ -557,6 +605,7 @@ private fun ProjectsPane(
     onChosen: (Set<String>) -> Unit = {},
     menuId: String?,
     onMenuChange: (String?) -> Unit,
+    bottomPadding: Dp,
 ) {
     val thumbs = remember { projectThumbCache(64) }
     val seen = remember { HashSet<Any>() }
@@ -605,10 +654,10 @@ private fun ProjectsPane(
             if (settings.xmlUpload || (tab == 0 && onImportLink != null)) HomeImportRow(
                 tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onImportLink,
             )
-            if (shown.isNotEmpty()) ProjectGrid(rows, gridState, wide, card)
+            if (shown.isNotEmpty()) ProjectGrid(rows, gridState, wide, bottomPadding, card)
         }
         if (loaded && shown.isEmpty() && query.isNotBlank()) NoMatches(query, if (tab == 1) R.string.search_no_assets else R.string.search_no_projects, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
-        else if (loaded && shown.isEmpty()) EmptyState(element = tab == 1)
+        else if (loaded && shown.isEmpty()) EmptyState(element = tab == 1, Modifier.padding(bottom = bottomPadding))
     }
     deleting?.let { target ->
         val users by produceState(emptyList<String>(), target.id) { if (target.isElement) value = withContext(Dispatchers.IO) { usedBy(target.id) } }
@@ -997,9 +1046,9 @@ internal fun Modifier.checkerboard(cell: Dp, light: Boolean = true): Modifier = 
 }
 
 @Composable
-private fun EmptyState(element: Boolean) {
+private fun EmptyState(element: Boolean, modifier: Modifier) {
     if (!element) {
-        Box(Modifier.fillMaxSize().enterFade().padding(top = 190.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxSize().enterFade().padding(top = 190.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1014,7 +1063,7 @@ private fun EmptyState(element: Boolean) {
         }
         return
     }
-    Box(Modifier.fillMaxSize().enterFade()) {
+    Box(modifier.fillMaxSize().enterFade()) {
         Column(Modifier.fillMaxWidth().padding(top = 243.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 stringResource(if (element) R.string.home_empty_assets else R.string.home_empty_projects),

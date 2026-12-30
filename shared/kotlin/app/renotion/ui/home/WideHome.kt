@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.renotion.library.ProjectInfo
 import app.renotion.ui.theme.Motion
@@ -74,10 +75,10 @@ internal fun DialogPill(text: String, modifier: Modifier = Modifier, primary: Bo
 }
 
 @Composable
-internal fun ProjectGrid(rows: List<ListRow>, state: androidx.compose.foundation.lazy.grid.LazyGridState, wide: Boolean, card: @Composable (ProjectInfo, Int, Modifier) -> Unit) {
+internal fun ProjectGrid(rows: List<ListRow>, state: androidx.compose.foundation.lazy.grid.LazyGridState, wide: Boolean, bottomPadding: Dp, card: @Composable (ProjectInfo, Int, Modifier) -> Unit) {
     LazyVerticalGrid(
         if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize().scrollShade(state.canScrollBackward, state.canScrollForward, depth = 36.dp, color = Am.HomeBg), state,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp + bottomPadding),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         itemsIndexed(
