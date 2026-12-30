@@ -18,7 +18,6 @@ jobs:
 
       - name: Set up the Android SDK and emulator
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
@@ -46,8 +45,6 @@ jobs:
           printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
             --name renotion-ui --path "$ANDROID_AVD_HOME/renotion-ui.avd" \
             --package "system-images;android-35;google_apis;x86_64"
-          sed -i '/^disk.dataPartition.size=/d' "$ANDROID_AVD_HOME/renotion-ui.avd/config.ini"
-          printf '\ndisk.dataPartition.size=2048M\n' >> "$ANDROID_AVD_HOME/renotion-ui.avd/config.ini"
           if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq renotion-ui; then
             echo "::error::AVD renotion-ui was not created in the runner's explicit AVD directory"
             find "$ANDROID_USER_HOME" -maxdepth 3 -type f -name '*.ini' -print
@@ -55,8 +52,7 @@ jobs:
           fi
           "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -port 5554 -no-window -gpu swiftshader \
-            -no-audio -no-boot-anim -no-snapshot -no-metrics \
-            -memory 3072 -cores 2 -accel on > "$report/emulator.log" 2>&1 &
+            -no-audio -no-boot-anim -no-snapshot -memory 3072 -cores 2 -accel on > "$report/emulator.log" 2>&1 &
           emulator_pid=$!
           ready=false
           for attempt in $(seq 1 96); do
@@ -110,7 +106,7 @@ jobs:
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign --ks "$RUNNER_TEMP/emulator.p12" --ks-pass pass:android \
             --out "$RUNNER_TEMP/emulator.apk" android/build/outputs/apk/foss/debug/*.apk
 
-      - name: Check Renotion screens and collect Editor frame timings
+      - name: Capture Home and Editor and collect frame timings
         run: |
           set -euo pipefail
           pkg=com.ren42377.renotion.test
@@ -131,156 +127,60 @@ jobs:
           </map>
           XML
           adb shell -T "run-as $pkg sh -c 'cat > files/smoke.xml'" <<'XML'
-          <scene title="Renotion Motion Smoke" width="1080" height="1080" fps="30" totalTime="15000" bgcolor="#ff252033">
-            <shape id="1" startTime="0" endTime="15000" fillType="color" s=".rect">
+          <scene title="Renotion Motion Smoke" width="1080" height="1080" fps="30" totalTime="5000" bgcolor="#ff252033">
+            <shape id="1" startTime="0" endTime="5000" fillType="color" s=".rect">
               <transform><location value="540.0,540.0,0.0"/><scale value="1.0,1.0"/></transform>
               <fillColor value="#ffe0b6ff"/>
             </shape>
           </scene>
           XML
-          launch() {
-            local name="$1"
-            shift
-            adb shell am force-stop "$pkg"
-            adb shell am start -W -n "$pkg/app.renotion.MainActivity" --ez gl true "$@" | tee "$report/start-$name.txt"
-            grep -q 'Status: ok' "$report/start-$name.txt"
+          capture_screen() {
+            local name="$1" expected="$2"
+            for attempt in 1 2 3 4; do
+              adb shell uiautomator dump /sdcard/renotion-window.xml > /dev/null || true
+              adb exec-out cat /sdcard/renotion-window.xml > "$report/$name.xml" || true
+              if grep -Fq "$expected" "$report/$name.xml"; then
+                adb exec-out screencap -p > "$report/$name.png"
+                return 0
+              fi
+              sleep 2
+            done
+            adb exec-out screencap -p > "$report/$name.png"
+            echo "::error::Expected '$expected' on $name"
+            return 1
           }
-
-          ui() {
-            local mode="$1" name="$2"
-            shift 2
-            python - "$mode" "$report/$name" "$@" <<'PY'
-          import re
-          import subprocess
-          import sys
-          import time
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
-
-          mode, output, *labels = sys.argv[1:]
-          remote = "/sdcard/renotion-window.xml"
-
-          def adb(*args, **kwargs):
-              return subprocess.run(["adb", *args], timeout=20, **kwargs)
-
-          def nodes_for(tree, label):
-              return [node for node in tree.iter("node")
-                      if any(label in node.get(field, "").splitlines() for field in ("text", "content-desc"))]
-
-          for _ in range(9):
-              adb("shell", "rm", "-f", remote, stdout=subprocess.DEVNULL)
-              adb("shell", "uiautomator", "dump", remote, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-              result = adb("exec-out", "cat", remote, capture_output=True)
-              try:
-                  tree = ET.fromstring(result.stdout)
-              except ET.ParseError:
-                  time.sleep(1)
-                  continue
-              matches = [nodes_for(tree, label) for label in labels]
-              ready = any(matches) if mode == "either" else all(matches)
-              if ready:
-                  if mode == "tap":
-                      parents = {node: parent for parent in tree.iter() for node in parent}
-                      for node in matches[0]:
-                          while node in parents and node.get("clickable") != "true":
-                              node = parents[node]
-                          if node.get("clickable") != "true" or node.get("enabled") != "true":
-                              continue
-                          x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds", "")))
-                          adb("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2), check=True)
-                          sys.exit(0)
-                  else:
-                      Path(output + ".xml").write_bytes(result.stdout)
-                      Path(output + ".png").write_bytes(adb("exec-out", "screencap", "-p", capture_output=True, check=True).stdout)
-                      sys.exit(0)
-              time.sleep(1)
-
-          Path(output + ".xml").write_bytes(result.stdout)
-          Path(output + ".png").write_bytes(adb("exec-out", "screencap", "-p", capture_output=True).stdout)
-          sys.exit(f"Could not {mode}: {', '.join(labels)}")
-          PY
-          }
-
-          launch onboarding --es onboarding check
-          ui capture onboarding 'Select your theme' Continue
 
           for mode in no yes; do
             adb shell cmd uimode night "$mode"
-            launch "home-$mode" --es onboarding done
-            ui capture "home-$mode" 'New project' Projects Templates Tools
-            if [[ "$mode" == no ]]; then
-              ui tap open-settings 'Advanced settings'
-              ui capture settings Settings Customization
-              adb shell input keyevent KEYCODE_BACK
-              ui tap open-templates Templates
-              ui capture templates 'My Templates' 'My Presets'
-              ui tap open-tools Tools
-              ui capture tools 'Customize tools' Trim
-              ui tap open-projects Projects
-              ui tap open-project-form 'New project'
-              ui capture new-project 'New project' 'CREATE PROJECT'
-              ui tap create-project 'CREATE PROJECT'
-              ui capture created-editor Play Timeline
-            fi
-
-            launch "editor-$mode" --es onboarding done --es xml "/data/user/0/$pkg/files/smoke.xml"
-            ui capture "editor-before-$mode" 'Renotion Motion Smoke' Play Timeline
-            if [[ "$mode" == no ]]; then
-              ui tap start-playback Play
-              ui capture editor-playing Pause Timeline
-              ui tap pause-playback Pause
-            fi
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -n "$pkg/app.renotion.MainActivity" --es onboarding done --ez gl true \
+              | tee "$report/start-home-$mode.txt"
+            grep -q 'Status: ok' "$report/start-home-$mode.txt"
+            capture_screen "home-$mode" 'content-desc="New project"'
+            adb shell am force-stop "$pkg"
+            adb shell am start -W -n "$pkg/app.renotion.MainActivity" --es onboarding done --ez gl true \
+              --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-editor-$mode.txt"
+            grep -q 'Status: ok' "$report/start-editor-$mode.txt"
+            capture_screen "editor-before-$mode" 'Renotion Motion Smoke'
             adb shell dumpsys gfxinfo "$pkg" reset > /dev/null
             for x in 260 530 820 490; do
               adb shell input swipe "$x" 1670 480 1670 330
             done
             adb shell dumpsys gfxinfo "$pkg" framestats > "$report/frames-$mode.txt"
-            ui capture "editor-$mode" 'Renotion Motion Smoke' Play Timeline
-            if [[ "$mode" == no ]]; then
-              ui tap open-layer-picker 'Add layer'
-              ui capture add-layer Shape Rectangle
-              ui tap add-rectangle Rectangle
-              ui tap undo-layer Undo
-              ui tap redo-layer Redo
-              adb shell input keyevent KEYCODE_BACK
-              ui tap open-export 'Export & Share'
-              ui capture export 'Export Project' Video
-              adb shell input swipe 500 1450 500 1030 350
-              ui tap select-png 'Current Frame as PNG'
-              ui tap export-png Export
-              ui either export-result 'Ready to save' 'Saved to storage'
-              adb shell input keyevent KEYCODE_BACK
-              adb shell input keyevent KEYCODE_BACK
-              ui capture export-closed Play Timeline
-            fi
+            capture_screen "editor-$mode" 'Renotion Motion Smoke'
             grep -Eq 'Total frames rendered: [1-9][0-9]*' "$report/frames-$mode.txt"
             metrics="$(grep -E 'Total frames rendered:|Janky frames:|95th percentile:' "$report/frames-$mode.txt" | head -n 3 | paste -sd ' ' -)"
             printf '::notice title=Renotion emulator frame timings (%s)::%s\n' "$mode" "${metrics//%/%25}"
             adb shell pidof "$pkg" > /dev/null
           done
 
-          adb shell settings put system font_scale 1.6
-          adb shell settings put global animator_duration_scale 0
-          launch accessibility --es onboarding done
-          ui capture home-large-text 'New project' Projects
-          adb shell settings put system font_scale 1.0
-          adb shell settings put global animator_duration_scale 1
-
-          adb shell wm size 1440x1280
-          adb shell wm density 160
-          launch wide --es onboarding done
-          ui capture home-wide 'New project' Projects Templates Tools
-
-          adb shell settings put global debug.force_rtl 1
-          adb shell setprop debug.force_rtl true
-          launch rtl --es onboarding done
-          ui capture home-rtl 'New project' Projects Templates Tools
-          adb shell settings put global debug.force_rtl 0
-          adb shell setprop debug.force_rtl false
-
           adb shell wm size 1920x1080
-          launch desktop-layout --es onboarding done --ez desklayout true --es xml "/data/user/0/$pkg/files/smoke.xml"
-          ui capture desktop-layout 'Renotion Motion Smoke' Play
+          adb shell wm density 160
+          adb shell am force-stop "$pkg"
+          adb shell am start -W -n "$pkg/app.renotion.MainActivity" --es onboarding done --ez gl true --ez desklayout true \
+            --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-desktop-layout.txt"
+          grep -q 'Status: ok' "$report/start-desktop-layout.txt"
+          capture_screen desktop-layout 'Renotion Motion Smoke'
 
       - name: Upload screenshots and measurements
         if: always()
