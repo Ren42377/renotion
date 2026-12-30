@@ -309,7 +309,15 @@ internal fun OpenverseBrowser(state: EditorState, audio: Boolean, account: OvAcc
                         if (audio) {
                             player(current)
                             if (sample.active == current.id && sample.length > 0) {
-                                Slider(sample.position.toFloat(), { sample.seek(it.toInt()) }, valueRange = 0f..sample.length.toFloat())
+                                val position = sample.position.toFloat()
+                                val slider = remember(current.id, sample.length) {
+                                    SliderState(value = position, trackRange = 0f..sample.length.toFloat())
+                                }
+                                SideEffect { slider.value = position }
+                                Slider(state = slider, onValueChange = {
+                                    slider.value = it
+                                    sample.seek(it.toInt())
+                                })
                                 Text(duration(sample.position.toLong()) + " / " + duration(sample.length.toLong()),color = Am.OnDark)
                             }
                         }
