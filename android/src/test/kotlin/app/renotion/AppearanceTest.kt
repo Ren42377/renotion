@@ -6,6 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import app.renotion.fonts.FontName
 import app.renotion.ui.theme.Accents
+import app.renotion.library.SystemBackground
 import app.renotion.ui.theme.Palette
 import app.renotion.ui.theme.UiFonts
 import org.junit.Assert.assertEquals
@@ -21,6 +22,26 @@ class AppearanceTest {
 
     @Test fun theDefaultAccentLeavesEveryPaletteExactlyAsItWas() {
         for ((_, palette) in Palette.BuiltIn) assertSame(palette, Accents.apply(palette, null))
+    }
+
+    @Test fun backgroundModesKeepControlsVisibleOnBothSystemThemes() {
+        for (systemDark in listOf(true, false)) {
+            for (mode in SystemBackground.entries) {
+                val dark = mode.dark(systemDark)
+                when (mode) {
+                    SystemBackground.Adaptive, SystemBackground.Neutral -> assertEquals(systemDark, dark)
+                    SystemBackground.Dark, SystemBackground.Black -> assertTrue(dark)
+                    SystemBackground.Light, SystemBackground.White -> assertTrue(!dark)
+                }
+                val base = if (dark) darkColorScheme(primary = Color(0xFF181121)) else lightColorScheme(primary = Color.White)
+                val scheme = tintSystemSurfaces(base, dark, mode.neutral)
+                if (mode.neutral) assertEquals(if (dark) Color.Black else Color.White, scheme.surface)
+                assertTrue(Accents.contrast(scheme.surface, scheme.surfaceContainerLow) > 1.1f)
+                assertTrue(Accents.contrast(scheme.primary, scheme.surfaceContainerLow) >= 4.5f)
+                assertTrue(Accents.contrast(scheme.primary, scheme.surfaceContainerHigh) >= 3f)
+                assertTrue(Accents.contrast(scheme.primary, scheme.onPrimary) >= 4.5f)
+            }
+        }
     }
 
     @Test fun systemSurfacesKeepWallpaperHueAndTextContrast() {

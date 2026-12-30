@@ -42,9 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlin.math.abs
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -60,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.renotion.R
 import app.renotion.ui.HoldName
 import app.renotion.ui.theme.Am
@@ -82,39 +81,58 @@ private val destinations = listOf(
     Destination(R.string.home_tab_projects, R.drawable.symbol_folder, R.drawable.symbol_folder_selected),
     Destination(R.string.home_tab_templates, R.drawable.symbol_dashboard, R.drawable.symbol_dashboard_selected),
     Destination(R.string.home_tab_tools, R.drawable.symbol_build, R.drawable.symbol_build_selected),
+    Destination(R.string.settings, R.drawable.symbol_settings, R.drawable.symbol_settings),
 )
 
 internal fun homeNavTarget(bounds: List<Rect?>, position: Offset): Int? =
     bounds.indexOfFirst { it?.contains(position) == true }.takeIf { it >= 0 }
 
 @Composable
-internal fun NewProjectAction(onNew: () -> Unit, modifier: Modifier = Modifier, expanded: Boolean = false) {
-    val label = stringResource(R.string.home_new_project)
+internal fun HomeFloatingAction(
+    action: HomeAction, onClick: () -> Unit, modifier: Modifier = Modifier, expanded: Boolean = false,
+) {
+    if (action == HomeAction.None) return
+    val customize = action == HomeAction.Customize
+    val label = stringResource(if (customize) R.string.tools_customize else R.string.home_new_project)
+    val glyph: @Composable (String?) -> Unit = { description ->
+        if (customize) Icon(app.renotion.ui.editor.DrawingIcons.Tune, description)
+        else Icon(painterResource(R.drawable.symbol_add), description)
+    }
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     if (expanded) {
         ExtendedFloatingActionButton(
             text = { Text(label) },
-            icon = { Icon(painterResource(R.drawable.symbol_add), null) },
-            onClick = onNew,
+            icon = { glyph(null) },
+            onClick = onClick,
             modifier = modifier,
             shape = shape,
             containerColor = colors.primary,
             contentColor = colors.onPrimary,
         )
     } else {
-        FloatingActionButton(onClick = onNew, modifier = modifier, shape = shape,
+        FloatingActionButton(onClick = onClick, modifier = modifier, shape = shape,
             containerColor = colors.primary, contentColor = colors.onPrimary,
         ) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.symbol_add), label)
+                glyph(label)
                 HoldName(label)
             }
         }
     }
 }
 
-internal val homeDestinationCount get() = if (app.renotion.platform.PlatformFeatures.tools) destinations.size else 2
+internal val homeDestinationCount get() = destinations.size
+internal val settingsDestination get() = destinations.lastIndex
+
+internal enum class HomeAction { Create, Customize, None }
+
+internal fun homeAction(page: Int) = when (page) {
+    0, 1 -> HomeAction.Create
+    2 -> HomeAction.Customize
+    else -> HomeAction.None
+}
+
 internal val HomeNavHeight = 64.dp
 internal val HomeNavBottomGap = 8.dp
 
@@ -142,9 +160,7 @@ internal fun HomeBottomNavigation(
     val colors = MaterialTheme.colorScheme
     val light = Am.homeIsLight
     val glassTint = if (light) Color(0xFFF8F8F8) else Color(0xFF242424)
-    val outline = if (light) Color.Black else Color.White
-    val innerTint = outline.copy(alpha = if (light) 0.11f else 0.17f)
-    val innerRim = outline.copy(alpha = 0.28f)
+    val innerTint = colors.primary.copy(alpha = 1f)
     var pull by remember { mutableFloatStateOf(0f) }
     val resistance = remember { androidx.compose.animation.core.Animatable(0f) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -156,9 +172,6 @@ internal fun HomeBottomNavigation(
             .glassBackdrop(backdrop, backdropOrigin, glassTint, 0.55f, blurRadius = 19.dp)
             .drawWithCache {
                 onDrawBehind {
-                    val rim = 1.dp.toPx()
-                    drawRoundRect(outline.copy(alpha = 0.21f), topLeft = Offset(rim / 2, rim / 2),
-                        size = Size(size.width - rim, size.height - rim), cornerRadius = CornerRadius(size.height / 2), style = Stroke(rim))
                     val inset = 5.dp.toPx()
                     val step = (size.width - 2 * inset) / entries.size
                     val progress = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, entries.lastIndex.toFloat())
@@ -169,7 +182,6 @@ internal fun HomeBottomNavigation(
                     val place = Offset(inset + step * visual + (step - pill.width) / 2 + edge * step * 0.42f, (size.height - pill.height) / 2)
                     val round = CornerRadius(pill.height / 2)
                     drawRoundRect(innerTint, topLeft = place, size = pill, cornerRadius = round)
-                    drawRoundRect(innerRim, topLeft = place, size = pill, cornerRadius = round, style = Stroke(1.2.dp.toPx()))
                 }
             }
             .pointerInput(pager, rtl, haptics) {
@@ -246,7 +258,7 @@ internal fun HomeBottomNavigation(
         entries.forEachIndexed { index, destination ->
             val selected = pager.settledPage == index
             val strength = (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - index)).coerceIn(0f, 1f)
-            val tint = lerp(colors.onSurfaceVariant, colors.onSurface, strength)
+            val tint = if (pager.currentPage == index) colors.onPrimary else colors.onSurface
             Column(
                 Modifier.weight(1f).heightIn(min = HomeNavHeight).clip(CircleShape)
                     .selectable(selected, role = Role.Tab) { onPage(index) }
@@ -254,12 +266,15 @@ internal fun HomeBottomNavigation(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
             ) {
-                Box(Modifier.size(22.dp)) {
+                if (destination.icon == destination.selectedIcon) {
+                    Icon(painterResource(destination.icon), null, Modifier.size(22.dp), tint = tint)
+                } else Box(Modifier.size(22.dp)) {
                     Icon(painterResource(destination.icon), null, Modifier.size(22.dp), tint = tint.copy(alpha = 1f - strength))
                     Icon(painterResource(destination.selectedIcon), null, Modifier.size(22.dp), tint = tint.copy(alpha = strength))
                 }
-                Text(stringResource(destination.label), color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(destination.label), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, 12.sp))
             }
         }
     }

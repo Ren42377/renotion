@@ -243,7 +243,7 @@ class MainActivity : ComponentActivity() {
         getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(devices, null)
         store = ProjectStore(this)
         app.renotion.ui.theme.Themes.device = app.renotion.ui.theme.Themes.deviceFor(false, resources.configuration.smallestScreenWidthDp)
-        settings = AppSettings(this, systemPalette = { dark -> androidSystemPalette(this, dark) })
+        settings = AppSettings(this, systemPalette = { dark, mode -> androidSystemPalette(this, dark, mode) })
         followScreenSize(resources.configuration)
         if (BuildConfig.DEBUG) app.renotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)
         app.renotion.platform.DeskDetect.refresh(this)

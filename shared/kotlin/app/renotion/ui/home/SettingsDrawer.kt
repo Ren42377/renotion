@@ -62,6 +62,7 @@ import app.renotion.platform.Uri
 import app.renotion.platform.rememberDocumentPicker
 import app.renotion.ui.theme.ThemeError
 import app.renotion.ui.theme.Themes
+import app.renotion.library.SystemBackground
 import app.renotion.i18n.text
 import app.renotion.i18n.txt
 import androidx.compose.ui.text.font.FontWeight
@@ -197,6 +198,10 @@ private fun Pill(label: String, fill: Color, ink: Color, modifier: Modifier = Mo
 @Composable
 internal fun CustomizationAppearanceRows(settings: AppSettings) {
     ThemeRow(settings)
+    if (settings.theme == Themes.SYSTEM && !app.renotion.platform.PlatformFeatures.desktop) {
+        Divider(16.dp)
+        BackgroundRow(settings)
+    }
     if (DESK) {
         Divider(16.dp)
         HomePictureRows(settings)
@@ -898,6 +903,30 @@ private fun SettingLabel(@StringRes label: Int, modifier: Modifier) {
     val bubble = LocalSettingsBubble.current
     Text(stringResource(label), modifier.padding(end = 8.dp), color = Am.HomeInk,
         fontSize = if (bubble || DESK) 14.sp else 12.sp, fontWeight = if (bubble || DESK) FontWeight.Normal else FontWeight.Bold)
+}
+
+@Composable
+private fun BackgroundRow(settings: AppSettings) {
+    var open by remember { mutableStateOf(false) }
+    val current = settings.systemBackground
+    fun label(mode: SystemBackground) = when (mode) {
+        SystemBackground.Adaptive -> R.string.background_adaptive
+        SystemBackground.Dark -> R.string.background_dark_adaptive
+        SystemBackground.Light -> R.string.background_light_adaptive
+        SystemBackground.Neutral -> R.string.background_neutral
+        SystemBackground.Black -> R.string.background_true_black
+        SystemBackground.White -> R.string.background_true_white
+    }
+    PickerRow(R.string.settings_background_mode) { wide ->
+        PickerBox(stringResource(label(current)), null, open, { open = true }, { open = false }, wide) {
+            for (mode in SystemBackground.entries) {
+                ThemeItem(stringResource(label(mode)), current == mode) {
+                    open = false
+                    settings.systemBackground = mode
+                }
+            }
+        }
+    }
 }
 
 @Composable

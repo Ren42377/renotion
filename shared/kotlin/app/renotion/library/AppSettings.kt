@@ -16,9 +16,16 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+enum class SystemBackground(val darkOverride: Boolean?, val neutral: Boolean) {
+    Adaptive(null, false), Dark(true, false), Light(false, false),
+    Neutral(null, true), Black(true, true), White(false, true);
+
+    fun dark(systemDark: Boolean) = darkOverride ?: systemDark
+}
+
 class AppSettings(
     private val context: Context,
-    private val systemPalette: ((Boolean) -> app.renotion.ui.theme.Palette)? = null,
+    private val systemPalette: ((Boolean, SystemBackground) -> app.renotion.ui.theme.Palette)? = null,
 ) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -51,8 +58,22 @@ class AppSettings(
 
     private var themeState by mutableStateOf(Themes.firstChoice(prefs.getString("theme", null), prefs.getInt("onboarding", 0), prefs.getBoolean("lookChosen", false)))
     private var systemDarkState by mutableStateOf(app.renotion.platform.systemDark(context))
+    private var backgroundState by mutableStateOf(
+        prefs.getString("systemBackground", null)?.let { saved ->
+            SystemBackground.entries.firstOrNull { it.name == saved }
+        } ?: SystemBackground.Adaptive
+    )
+    var systemBackground: SystemBackground
+        get() = backgroundState
+        set(value) {
+            if (value == backgroundState) return
+            backgroundState = value
+            prefs.edit().putString("systemBackground", value.name).apply()
+            refreshSystemAppearance()
+        }
+
     private var systemLook by mutableStateOf(
-        if (themeState == Themes.SYSTEM) systemPalette?.invoke(systemDarkState) else null,
+        if (themeState == Themes.SYSTEM) systemPalette?.invoke(systemDarkState, backgroundState) else null,
     )
     private var customThemeState by mutableStateOf(Themes.custom(context)?.let { it.name ?: "" })
     private var accentState by mutableStateOf(prefs.getString("accent", null)?.toLongOrNull(16)?.toInt())
@@ -62,12 +83,18 @@ class AppSettings(
     private fun show(palette: app.renotion.ui.theme.Palette) = androidx.compose.runtime.snapshots.Snapshot.global { Am.palette = palette }
 
     internal fun baseLook() = if (themeState == Themes.SYSTEM) {
-        systemLook ?: Themes.palette(context, themeState, systemDarkState)
+        systemLook ?: Themes.palette(context, themeState, backgroundState.dark(systemDarkState))
     } else {
         Themes.palette(context, themeState, systemDarkState)
     }
 
-    private fun look(accent: Int? = accentState) = Accents.apply(baseLook(), accent)
+    private fun look(accent: Int? = accentState): Palette {
+        val base = baseLook()
+        val themed = Accents.apply(base, accent)
+        if (themeState != Themes.SYSTEM || accent == null || base.systemColors == null) return themed
+        val c = Accents.visibleOn(themed.Accent, base.HomeBg, base.Card, base.Field)
+        return themed.copy(Accent = c, HomeAccent = c, OnAccent = Accents.on(c))
+    }
 
     init {
         if (!prefs.contains("theme")) prefs.edit().putString("theme", themeState).apply()
@@ -508,14 +535,14 @@ class AppSettings(
             prefs.edit().putString("theme", value).apply()
             if (value == Themes.SYSTEM) {
                 systemDarkState = app.renotion.platform.systemDark(context)
-                systemLook = systemPalette?.invoke(systemDarkState)
+                systemLook = systemPalette?.invoke(systemDarkState, backgroundState)
             }
             show(look())
         }
 
     fun refreshSystemAppearance(dark: Boolean = app.renotion.platform.systemDark(context)) {
         if (themeState != Themes.SYSTEM) return
-        val palette = systemPalette?.invoke(dark)
+        val palette = systemPalette?.invoke(dark, backgroundState)
         if (systemDarkState == dark && systemLook?.toMap() == palette?.toMap()) return
         systemDarkState = dark
         systemLook = palette

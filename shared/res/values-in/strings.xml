@@ -3353,4 +3353,11 @@
     <string name="confirm_remove_history">“%1$s” dan riwayat versinya akan dihapus permanen.</string>
     <string name="confirm_remove_named">“%1$s” akan dihapus permanen.</string>
     <string name="confirm_remove_warning">Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="settings_background_mode">Latar belakang</string>
+    <string name="background_adaptive">Adaptif</string>
+    <string name="background_dark_adaptive">Gelap adaptif</string>
+    <string name="background_light_adaptive">Terang adaptif</string>
+    <string name="background_neutral">Hitam/putih otomatis</string>
+    <string name="background_true_black">Hitam</string>
+    <string name="background_true_white">Putih</string>
 </resources>

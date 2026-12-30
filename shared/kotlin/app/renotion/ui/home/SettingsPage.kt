@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -46,8 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -69,7 +73,6 @@ import app.renotion.library.AppSettings
 import app.renotion.platform.BackHandler
 import app.renotion.platform.LocalContext
 import app.renotion.ui.theme.Am
-import app.renotion.ui.theme.presence
 
 private val iconPaths = mapOf(
     "palette" to "M12.5,6.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M16.5,10.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M7.5,7.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M5.5,12.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4a4.6 4.6 0 0 0 4.6-4.6C22 6 17.5 2 12 2z",
@@ -118,8 +121,8 @@ private val Ease = tween<Float>(280, easing = FastOutSlowInEasing)
 internal fun SettingsPage(
     settings: AppSettings,
     onRestored: () -> Unit,
-    backdrop: GraphicsLayer? = null,
-    backdropOrigin: () -> Offset = { Offset.Unspecified },
+    active: Boolean,
+    bottomPadding: Dp,
     onClose: () -> Unit,
 ) {
     var open by remember { mutableStateOf<SettingsSection?>(HomeChrome.settingsSection) }
@@ -134,7 +137,7 @@ internal fun SettingsPage(
     var whatsNew by remember { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
     val mainScroll = rememberScrollState()
-    BackHandler { if (open != null) open = null else onClose() }
+    BackHandler(active) { if (open != null) open = null else onClose() }
     fun choose(section: SettingsSection) {
         when (section) {
             SettingsSection.Tools -> tools = true
@@ -142,20 +145,8 @@ internal fun SettingsPage(
             else -> open = section
         }
     }
-    val colors = MaterialTheme.colorScheme
-    val light = Am.homeIsLight
-    val base = lerp(colors.surface, colors.primaryContainer, if (light) 0.08f else 0.16f)
-    val sheen = Brush.linearGradient(listOf(
-        colors.primary.copy(alpha = if (light) 0.04f else 0.09f),
-        Color.Transparent,
-        colors.tertiary.copy(alpha = if (light) 0.06f else 0.12f),
-    ))
-    app.renotion.ui.editor.panels.NativeOverlayLayer {
-        Box(
-            Modifier.fillMaxSize().presence().glassBackdrop(backdrop, backdropOrigin, base, 0.84f, 22.dp)
-                .background(sheen).clickable(interactionSource = null, indication = null) {}.systemBarsPadding(),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+    Box(Modifier.fillMaxSize().background(Am.HomeBg)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             androidx.compose.runtime.CompositionLocalProvider(LocalSettingsBubble provides true) {
                 Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
                     AnimatedContent(open, transitionSpec = {
@@ -163,8 +154,8 @@ internal fun SettingsPage(
                         (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(240, 60))) togetherWith
                             (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
                     }, label = "settings") { page ->
-                        if (page == null) Main(settings, mainScroll, ::choose, { whatsNew = true }, { about = true }, { crashLogs = true }, onClose)
-                        else Page(page, settings, onRestored, { help = true }, { demoNote = it }) { open = null }
+                        if (page == null) Main(settings, mainScroll, ::choose, { whatsNew = true }, { about = true }, { crashLogs = true }, bottomPadding)
+                        else Page(page, settings, onRestored, { help = true }, { demoNote = it }, bottomPadding) { open = null }
                     }
                 }
             }
@@ -186,13 +177,37 @@ internal fun SettingsPage(
 }
 
 @Composable
-private fun Header(title: String, scroll: ScrollState, onBack: () -> Unit) {
+private fun SettingsList(
+    title: String, scroll: ScrollState, bottomPadding: Dp, spacing: Dp,
+    onBack: (() -> Unit)? = null, content: @Composable () -> Unit,
+) {
+    val source = rememberGlassSource(true)
+    var offset by remember { mutableStateOf(Offset.Unspecified) }
+    var headerHeight by remember { mutableStateOf(53.dp) }
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxSize().onGloballyPositioned { offset = it.positionInRoot() }
+                .recordGlassSource(source).background(Am.HomeBg).verticalScroll(scroll)
+                .padding(horizontal = 16.dp).padding(top = headerHeight + 8.dp, bottom = bottomPadding + 20.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) { content() }
+        Box(Modifier.fillMaxWidth().onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+            .clip(androidx.compose.ui.graphics.RectangleShape)
+            .glassBackdrop(source, { offset }, Am.HomeBg, 0.78f, 14.dp).pointerInput(Unit) {}) {
+            Header(title, scroll, onBack)
+        }
+    }
+}
+
+@Composable
+private fun Header(title: String, scroll: ScrollState, onBack: (() -> Unit)?) {
     val pastHeader by remember(scroll) { derivedStateOf { scroll.value > 4 } }
     val lined by animateFloatAsState(if (pastHeader) 1f else 0f, Ease, label = "line")
     val colors = MaterialTheme.colorScheme
     Column {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-            Box(
+            if (onBack != null) Box(
                 Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
@@ -268,7 +283,7 @@ private fun sectionLink(section: SettingsSection, value: String? = null, onOpen:
 @Composable
 private fun Main(
     settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onWhatsNew: () -> Unit,
-    onAbout: () -> Unit, onCrashLogs: () -> Unit, onClose: () -> Unit,
+    onAbout: () -> Unit, onCrashLogs: () -> Unit, bottomPadding: Dp,
 ) {
     val context = LocalContext.current
     val notes = remember(context) { WhatsNewNotes.currentName(context) != null }
@@ -295,67 +310,55 @@ private fun Main(
         SettingsLink(stringResource(R.string.crash_logs), icon("alert"), open = onCrashLogs),
         SettingsLink(stringResource(R.string.settings_about), icon("info"), app.renotion.platform.appVersion().trim().keptLeftToRight(), onAbout),
     )
-    Column(Modifier.fillMaxSize()) {
-        Header(stringResource(R.string.settings), scroll, onClose)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SettingsGroup(R.string.settings_group_general, general + listOfNotNull(connectorLink))
-            SettingsGroup(R.string.settings_group_workspace, work)
-            SettingsGroup(R.string.settings_section_support, help)
-        }
+    SettingsList(stringResource(R.string.settings), scroll, bottomPadding, 16.dp) {
+        SettingsGroup(R.string.settings_group_general, general + listOfNotNull(connectorLink))
+        SettingsGroup(R.string.settings_group_workspace, work)
+        SettingsGroup(R.string.settings_section_support, help)
     }
 }
 
 @Composable
 private fun Page(
-    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onHelp: () -> Unit, onDemoMode: (Boolean) -> Unit, onBack: () -> Unit,
+    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onHelp: () -> Unit, onDemoMode: (Boolean) -> Unit, bottomPadding: Dp, onBack: () -> Unit,
 ) {
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize()) {
-        Header(stringResource(section.title), scroll, onBack)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            when (section) {
-                SettingsSection.Customization -> {
-                    SettingsBubble { CustomizationAppearanceRows(settings) }
-                    SettingsBubble { CustomizationBehaviorRows(settings) }
-                }
-                SettingsSection.Editor -> {
-                    SettingsBubble { EditorBehaviorRows(settings) }
-                    SettingsBubble { EditorEmojiRow(settings) }
-                }
-                SettingsSection.Playback -> {
-                    SettingsBubble { PreviewRows(settings) }
-                    SettingsBubble { PreviewCopyRows(settings) }
-                }
-                SettingsSection.Projects -> {
-                    SettingsBubble { ProjectFileRows(settings) }
-                    if (app.renotion.platform.PlatformFeatures.exportFolders) SettingsBubble { ExportFolderRows(settings) }
-                    if (!app.renotion.ui.adaptive.deskLayout) SettingsBubble { MobileDataRow(settings) }
-                }
-                SettingsSection.Ai -> SettingsBubble { AiRows() }
-                SettingsSection.Backup -> SettingsBubble { BackupRows(settings, onRestored) }
-                SettingsSection.Help -> SettingsBubble {
-                    ActionRow(stringResource(R.string.settings_help), chevron = true, onClick = onHelp)
-                    Divider(16.dp)
-                    app.renotion.ui.tutorial.TutorialRows(settings)
-                }
-                SettingsSection.Advanced -> {
-                    SettingsBubble { PlaybackAdvancedRows(settings) }
-                    if (settings.demoModeShown || app.renotion.Tier.has(app.renotion.Feature.AiSmooth) || app.renotion.Tier.has(app.renotion.Feature.AiEnhance)) {
-                        SettingsBubble {
-                            DemoModeRow(settings, onDemoMode)
-                            if (settings.demoModeShown) Divider(16.dp)
-                            AiGpuRow()
-                        }
+    SettingsList(stringResource(section.title), scroll, bottomPadding, 10.dp, onBack) {
+        when (section) {
+            SettingsSection.Customization -> {
+                SettingsBubble { CustomizationAppearanceRows(settings) }
+                SettingsBubble { CustomizationBehaviorRows(settings) }
+            }
+            SettingsSection.Editor -> {
+                SettingsBubble { EditorBehaviorRows(settings) }
+                SettingsBubble { EditorEmojiRow(settings) }
+            }
+            SettingsSection.Playback -> {
+                SettingsBubble { PreviewRows(settings) }
+                SettingsBubble { PreviewCopyRows(settings) }
+            }
+            SettingsSection.Projects -> {
+                SettingsBubble { ProjectFileRows(settings) }
+                if (app.renotion.platform.PlatformFeatures.exportFolders) SettingsBubble { ExportFolderRows(settings) }
+                if (!app.renotion.ui.adaptive.deskLayout) SettingsBubble { MobileDataRow(settings) }
+            }
+            SettingsSection.Ai -> SettingsBubble { AiRows() }
+            SettingsSection.Backup -> SettingsBubble { BackupRows(settings, onRestored) }
+            SettingsSection.Help -> SettingsBubble {
+                ActionRow(stringResource(R.string.settings_help), chevron = true, onClick = onHelp)
+                Divider(16.dp)
+                app.renotion.ui.tutorial.TutorialRows(settings)
+            }
+            SettingsSection.Advanced -> {
+                SettingsBubble { PlaybackAdvancedRows(settings) }
+                if (settings.demoModeShown || app.renotion.Tier.has(app.renotion.Feature.AiSmooth) || app.renotion.Tier.has(app.renotion.Feature.AiEnhance)) {
+                    SettingsBubble {
+                        DemoModeRow(settings, onDemoMode)
+                        if (settings.demoModeShown) Divider(16.dp)
+                        AiGpuRow()
                     }
                 }
-                SettingsSection.Tools, SettingsSection.Language -> Unit
             }
+            SettingsSection.Tools, SettingsSection.Language -> Unit
         }
     }
 }

@@ -123,6 +123,16 @@ object Accents {
         return Color.hsl(h, s, lightness(like), like.alpha)
     }
 
+    internal fun visibleOn(accent: Color, background: Color, card: Color, panel: Color): Color {
+        val end = if (background.luminance() < 0.5f) Color.White else Color.Black
+        for (step in 0..20) {
+            val c = if (step == 0) accent else androidx.compose.ui.graphics.lerp(accent, end, step / 20f)
+            if (contrast(c, background) >= 4.5f && contrast(c, card) >= 4.5f &&
+                contrast(c, panel) >= 3f && contrast(c, on(c)) >= 4.5f) return c
+        }
+        return end
+    }
+
     fun apply(palette: Palette, accent: Int?): Palette {
         if (accent == null) return palette
         val c = Color(accent).copy(alpha = 1f)

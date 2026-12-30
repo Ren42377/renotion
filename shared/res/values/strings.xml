@@ -3431,4 +3431,11 @@
     <string name="confirm_remove_history">“%1$s” and its version history will be permanently deleted.</string>
     <string name="confirm_remove_named">“%1$s” will be permanently deleted.</string>
     <string name="confirm_remove_warning">This cannot be undone.</string>
+    <string name="settings_background_mode">Background</string>
+    <string name="background_adaptive">Adaptive</string>
+    <string name="background_dark_adaptive">Adaptive dark</string>
+    <string name="background_light_adaptive">Adaptive light</string>
+    <string name="background_neutral">Auto black/white</string>
+    <string name="background_true_black">Black</string>
+    <string name="background_true_white">White</string>
 </resources>

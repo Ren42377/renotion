@@ -8,6 +8,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeNavigationTest {
+    @Test fun settingsIsTheFourthTabAndOnlyCreationPagesShowPlus() {
+        assertEquals(4, homeDestinationCount)
+        assertEquals(3, settingsDestination)
+        assertEquals(HomeAction.Create, homeAction(0))
+        assertEquals(HomeAction.Create, homeAction(1))
+        assertEquals(HomeAction.Customize, homeAction(2))
+        assertEquals(HomeAction.None, homeAction(settingsDestination))
+        assertEquals(3, homeReleasePage(2.3f, 4f, settingsDestination))
+        assertEquals(3f, homeDragPosition(2f, -90f, 90f, rtl = true, last = settingsDestination), 0.001f)
+    }
+
     @Test fun releaseUsesFlickDirectionAndRespectsEnds() {
         assertEquals(0, homeReleasePage(0.32f, 0f, 2))
         assertEquals(1, homeReleasePage(0.32f, 4f, 2))

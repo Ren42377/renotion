@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Accents
 import app.renotion.ui.theme.Palette
+import app.renotion.library.SystemBackground
 
 private val RenotionShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -39,33 +40,43 @@ private val RenotionType = Typography().let { type ->
     )
 }
 
-internal fun androidSystemPalette(context: Context, dark: Boolean): Palette {
+internal fun androidSystemPalette(context: Context, systemDark: Boolean, mode: SystemBackground): Palette {
+    val dark = mode.dark(systemDark)
     val dynamic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         runCatching { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }.getOrNull()
     } else null
     val base = dynamic ?: if (dark) darkColorScheme() else lightColorScheme()
-    return systemPaletteFrom(tintSystemSurfaces(base, dark), dark)
+    return systemPaletteFrom(tintSystemSurfaces(base, dark, mode.neutral), dark)
 }
 
-internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean): ColorScheme {
-    val tone = if (dark) Color(0xFF303030) else Color(0xFFEAEAEA)
-    val wallpaperTint = Accents.shade(colors.primary, tone)
-    val strength = if (dark) 0.44f else 0.26f
-    fun tint(surface: Color): Color {
-        val tinted = lerp(surface, wallpaperTint, strength)
-        return if (Accents.contrast(tinted, colors.onSurface) >= 4.5f &&
-            Accents.contrast(tinted, colors.onSurfaceVariant) >= 4.5f
-        ) tinted else surface
+internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean, neutral: Boolean = false): ColorScheme {
+    // Preserve the lightness steps between surfaces while adding wallpaper hue.
+    fun level(night: Int, day: Int): Color {
+        val v = if (dark) night else day
+        val gray = Color(v, v, v)
+        if (neutral) return gray
+        val toned = lerp(gray, Accents.shade(colors.primary, gray), if (dark) 0.32f else 0.24f)
+        return if (Accents.contrast(toned, colors.onSurface) >= 4.5f &&
+            Accents.contrast(toned, colors.onSurfaceVariant) >= 4.5f
+        ) toned else gray
     }
+    val background = if (neutral) {
+        if (dark) Color.Black else Color.White
+    } else level(16, 250)
+    val card = level(40, 232)
+    val panel = level(55, 219)
+    val primary = Accents.visibleOn(colors.primary, background, card, panel)
     return colors.copy(
-        surface = tint(colors.surface),
-        surfaceDim = tint(colors.surfaceDim),
-        surfaceBright = tint(colors.surfaceBright),
-        surfaceContainerLowest = tint(colors.surfaceContainerLowest),
-        surfaceContainerLow = tint(colors.surfaceContainerLow),
-        surfaceContainer = tint(colors.surfaceContainer),
-        surfaceContainerHigh = tint(colors.surfaceContainerHigh),
-        surfaceContainerHighest = tint(colors.surfaceContainerHighest),
+        primary = primary,
+        onPrimary = if (Accents.contrast(primary, colors.onPrimary) >= 4.5f) colors.onPrimary else Accents.on(primary),
+        surface = background,
+        surfaceDim = if (dark) background else level(10, 207),
+        surfaceBright = if (dark) level(69, 250) else background,
+        surfaceContainerLowest = if (neutral) background else level(9, 255),
+        surfaceContainerLow = card,
+        surfaceContainer = level(47, 226),
+        surfaceContainerHigh = panel,
+        surfaceContainerHighest = level(65, 210),
     )
 }
 
