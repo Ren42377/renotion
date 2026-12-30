@@ -283,28 +283,6 @@
     </issue>
 
     <issue
-        id="UnusedResources"
-        message="The resource `R.string.ai_checking_model` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ai_checking_model&quot;>Checking background removal model…&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="../shared/res/values/strings.xml"
-            line="1160"
-            column="13"/>
-    </issue>
-
-    <issue
-        id="UnusedResources"
-        message="The resource `R.string.ai_no_foreground_mask` appears to be unused"
-        errorLine1="    &lt;string name=&quot;ai_no_foreground_mask&quot;>No foreground mask was returned&lt;/string>"
-        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="../shared/res/values/strings.xml"
-            line="1164"
-            column="13"/>
-    </issue>
-
-    <issue
         id="UsableSpace"
         message="Consider also using `StorageManager#getAllocatableBytes` and `allocateBytes` which will consider clearable cached data"
         errorLine1="    if (size > 0 &amp;&amp; context.filesDir.usableSpace &lt; size + (100L shl 20)) return listOf(txt(R.string.backup_restore_no_space, formatBytes(size)))"
