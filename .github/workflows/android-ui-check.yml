@@ -15,13 +15,17 @@ on:
         description: Run lint and report duplicate Kotlin and C++ blocks
         type: boolean
         default: false
+      audit_only:
+        description: Run source checks without starting an emulator
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   audit:
-    if: inputs.audit
+    if: inputs.audit || inputs.audit_only
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     steps:
@@ -48,6 +52,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
       - name: Inspect duplicate application code
         run: |
+          python3 tools/android_unused.py > "$RUNNER_TEMP/unused-candidates.txt"
           curl -fsSL --retry 3 https://github.com/pmd/pmd/releases/download/pmd_releases/7.31.0/pmd-dist-7.31.0-bin.zip -o "$RUNNER_TEMP/pmd.zip"
           echo "bbffa3d79e76af8079b2c879ef47d1dff083f42b15384d08b54b15263c077925  $RUNNER_TEMP/pmd.zip" | sha256sum -c -
           unzip -q "$RUNNER_TEMP/pmd.zip" -d "$RUNNER_TEMP"
@@ -58,6 +63,15 @@ jobs:
             "$pmd" cpd --language "$language" --minimum-tokens 100 --no-fail-on-violation \
               --format xml --dir "${dirs[@]}" > "$RUNNER_TEMP/duplicates-$language.xml"
           done
+      - name: Upload code inspection results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: source-review
+          path: |
+            ${{ runner.temp }}/duplicates-*.xml
+            ${{ runner.temp }}/unused-candidates.txt
+          retention-days: 3
       - name: Check Android code and resources
         if: always()
         run: |
@@ -67,12 +81,11 @@ jobs:
         if: always()
         with:
           name: android-audit
-          path: |
-            ${{ runner.temp }}/duplicates-*.xml
-            android/build/reports/lint-results-*
+          path: android/build/reports/lint-results-*
           retention-days: 5
 
   emulator:
+    if: '!inputs.audit_only'
     runs-on: ubuntu-24.04
     timeout-minutes: 115
     steps:
