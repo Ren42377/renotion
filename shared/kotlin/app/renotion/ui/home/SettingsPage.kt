@@ -3,7 +3,6 @@ package app.renotion.ui.home
 import androidx.annotation.StringRes
 import app.renotion.ui.AppDialog
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -14,15 +13,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,17 +25,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,8 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -62,19 +55,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.renotion.R
 import app.renotion.i18n.currentLanguage
+import app.renotion.i18n.text
 import app.renotion.library.AppSettings
 import app.renotion.platform.BackHandler
 import app.renotion.platform.LocalContext
-import app.renotion.ui.adaptive.AppLogo
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.presence
-import kotlinx.coroutines.delay
 
 private val iconPaths = mapOf(
     "palette" to "M12.5,6.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M16.5,10.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M7.5,7.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M5.5,12.5a1.0,1.0 0 1,0 2.0,0a1.0,1.0 0 1,0 -2.0,0 M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4a4.6 4.6 0 0 0 4.6-4.6C22 6 17.5 2 12 2z",
@@ -104,23 +97,29 @@ private fun icon(name: String): ImageVector = icons.getOrPut(name) {
     ).build()
 }
 
-internal enum class SettingsSection(@StringRes val title: Int, @StringRes val summary: Int, val icon: String, val tint: Color) {
-    Customization(R.string.settings_section_customization, R.string.settings_summary_customization, "palette", Color(0xFFDB5322)),
-    Editor(R.string.settings_group_editor, R.string.settings_summary_editor, "editor", Color(0xFF3B82F6)),
-    Playback(R.string.settings_group_playback, R.string.settings_summary_playback, "play", Color(0xFF22A06B)),
-    Projects(R.string.settings_group_projects, R.string.settings_summary_projects, "folder", Color(0xFFD98A0B)),
-    Ai(R.string.settings_section_ai, R.string.settings_summary_ai, "ai", Color(0xFF8B5CF6)),
-    Backup(R.string.settings_group_backup, R.string.settings_summary_backup, "backup", Color(0xFF6366F1)),
-    Tools(R.string.home_tab_tools, R.string.settings_summary_tools, "tools", Color(0xFF0EA5A5)),
-    Language(R.string.settings_language, 0, "globe", Color(0xFFE0508F)),
-    Help(R.string.settings_help, R.string.settings_summary_help, "help", Color(0xFF64748B)),
-    Advanced(R.string.settings_section_advanced, R.string.settings_summary_advanced, "alert", Color(0xFFE0A100)),
+internal enum class SettingsSection(@StringRes val title: Int, val icon: String) {
+    Customization(R.string.settings_section_customization, "palette"),
+    Editor(R.string.settings_group_editor, "editor"),
+    Playback(R.string.settings_group_playback, "play"),
+    Projects(R.string.settings_group_projects, "folder"),
+    Ai(R.string.settings_section_ai, "ai"),
+    Backup(R.string.settings_group_backup, "backup"),
+    Tools(R.string.home_tab_tools, "tools"),
+    Language(R.string.settings_language, "globe"),
+    Help(R.string.settings_help, "help"),
+    Advanced(R.string.settings_section_advanced, "alert"),
 }
 
 private val Ease = tween<Float>(280, easing = FastOutSlowInEasing)
 
 @Composable
-internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose: () -> Unit) {
+internal fun SettingsPage(
+    settings: AppSettings,
+    onRestored: () -> Unit,
+    backdrop: GraphicsLayer? = null,
+    backdropOrigin: () -> Offset = { Offset.Unspecified },
+    onClose: () -> Unit,
+) {
     var open by remember { mutableStateOf<SettingsSection?>(HomeChrome.settingsSection) }
     LaunchedEffect(HomeChrome.settingsSection) {
         HomeChrome.settingsSection?.let { open = it; HomeChrome.settingsSection = null }
@@ -141,8 +140,20 @@ internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose
             else -> open = section
         }
     }
+    val colors = MaterialTheme.colorScheme
+    val light = Am.homeIsLight
+    val base = lerp(colors.surface, colors.primaryContainer, if (light) 0.08f else 0.16f)
+    val sheen = Brush.linearGradient(listOf(
+        colors.primary.copy(alpha = if (light) 0.04f else 0.09f),
+        Color.Transparent,
+        colors.tertiary.copy(alpha = if (light) 0.06f else 0.12f),
+    ))
     app.renotion.ui.editor.panels.NativeOverlayLayer {
-        Box(Modifier.fillMaxSize().presence(slideX = 0.22f).background(Am.HomeBg).clickable(interactionSource = null, indication = null) {}.systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
+        Box(
+            Modifier.fillMaxSize().presence().glassBackdrop(backdrop, backdropOrigin, base, 0.84f, 22.dp)
+                .background(sheen).clickable(interactionSource = null, indication = null) {}.systemBarsPadding(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             androidx.compose.runtime.CompositionLocalProvider(LocalSettingsBubble provides true) {
                 Box(Modifier.widthIn(max = 640.dp).fillMaxSize()) {
                     AnimatedContent(open, transitionSpec = {
@@ -176,183 +187,121 @@ internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose
 private fun Header(title: String, scroll: ScrollState, onBack: () -> Unit) {
     val pastHeader by remember(scroll) { derivedStateOf { scroll.value > 4 } }
     val lined by animateFloatAsState(if (pastHeader) 1f else 0f, Ease, label = "line")
+    val colors = MaterialTheme.colorScheme
     Column {
-        Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.align(Alignment.CenterStart).size(40.dp).clip(CircleShape).background(Am.Card)
-                    .border(1.dp, Am.HomeLine.copy(alpha = 0.55f), CircleShape).clickable(onClick = onBack),
+                Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon("back"), stringResource(R.string.home_back), Modifier.size(20.dp), tint = Am.HomeInk)
+                Box(Modifier.size(36.dp).background(colors.surfaceContainerHigh.copy(alpha = 0.88f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(icon("back"), stringResource(R.string.home_back), Modifier.size(20.dp), tint = colors.onSurface)
+                }
             }
-            Text(title, Modifier.padding(horizontal = 56.dp), color = Am.HomeInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, Modifier.padding(horizontal = 52.dp, vertical = 8.dp).semantics { heading() },
+                color = colors.onSurface, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = lined }.background(Am.HomeLine.copy(alpha = 0.6f)))
+        Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = lined }.background(colors.outlineVariant.copy(alpha = 0.72f)))
     }
 }
 
 @Composable
-private fun Modifier.pressable(onClick: () -> Unit): Modifier {
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale = animateFloatAsState(if (pressed) 0.97f else 1f, app.renotion.ui.theme.Motion.press(pressed), label = "press")
-    return this.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clickable(source, androidx.compose.foundation.LocalIndication.current, onClick = onClick)
+private fun panelBrush(): Brush {
+    val colors = MaterialTheme.colorScheme
+    val surface = colors.surfaceContainerHigh
+    return Brush.verticalGradient(listOf(
+        lerp(surface, colors.primaryContainer, 0.14f).copy(alpha = 0.96f),
+        surface.copy(alpha = 0.88f),
+    ))
 }
-
-@Composable
-private fun Appear(index: Int, content: @Composable () -> Unit) {
-    val shown = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { delay(25L * index); shown.animateTo(1f, tween(320, easing = FastOutSlowInEasing)) }
-    Box(Modifier.graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 24.dp.toPx() }) { content() }
-}
-
-@Composable
-private fun Badge(name: String, tint: Color, size: Int) {
-    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.3f).dp)).background(tint.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-        Icon(icon(name), null, Modifier.size((size * 0.52f).dp), tint = tint)
-    }
-}
-
-@Composable
-private fun summary(section: SettingsSection): String =
-    if (section == SettingsSection.Language) currentLanguage(LocalContext.current).nativeName else stringResource(section.summary)
 
 @Composable
 private fun SettingsBubble(content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow),
-    ) { content() }
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(panelBrush())) { content() }
+}
+
+private data class SettingsLink(
+    val title: String,
+    val icon: ImageVector,
+    val value: String? = null,
+    val open: () -> Unit,
+)
+
+@Composable
+private fun SettingsGroup(@StringRes title: Int, links: List<SettingsLink>) {
+    val colors = MaterialTheme.colorScheme
+    val brush = panelBrush()
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            stringResource(title), Modifier.padding(start = 12.dp, bottom = 4.dp).semantics { heading() },
+            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelLarge,
+        )
+        links.forEachIndexed { index, link ->
+            val top = if (index == 0) 22.dp else 6.dp
+            val bottom = if (index == links.lastIndex) 22.dp else 6.dp
+            val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(brush)
+                    .clickable(role = Role.Button, onClick = link.open).padding(horizontal = 16.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(link.icon, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+                Text(link.title, Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+                link.value?.takeIf(String::isNotBlank)?.let {
+                    Text(it, Modifier.widthIn(max = 108.dp), color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(icon("chev"), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @Composable
-private fun BubbleDivider() {
-    HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-}
+private fun sectionLink(section: SettingsSection, value: String? = null, onOpen: (SettingsSection) -> Unit) =
+    SettingsLink(stringResource(section.title), icon(section.icon), value) { onOpen(section) }
 
 @Composable
 private fun Main(
     settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onWhatsNew: () -> Unit,
     onAbout: () -> Unit, onCrashLogs: () -> Unit, onClose: () -> Unit,
 ) {
-    val primarySections = listOf(
-        SettingsSection.Editor, SettingsSection.Playback, SettingsSection.Projects, SettingsSection.Ai,
-        SettingsSection.Backup, SettingsSection.Tools, SettingsSection.Language, SettingsSection.Help,
-        SettingsSection.Advanced,
+    val context = LocalContext.current
+    val notes = remember(context) { WhatsNewNotes.currentName(context) != null }
+    val connector = app.renotion.mcp.LocalMcp.current
+    val general = listOf(
+        sectionLink(SettingsSection.Customization, settings.themeLabel.text(), onOpen),
+        sectionLink(SettingsSection.Language, currentLanguage(context).nativeName, onOpen),
+        sectionLink(SettingsSection.Advanced, onOpen = onOpen),
+    )
+    val connectorLink = connector?.let {
+        SettingsLink("MCP", HomeIcons.Link, if (it.enabled) "Aktif" else "Nonaktif") { it.showSettings = true }
+    }
+    val work = listOf(
+        sectionLink(SettingsSection.Editor, onOpen = onOpen),
+        sectionLink(SettingsSection.Playback, onOpen = onOpen),
+        sectionLink(SettingsSection.Projects, onOpen = onOpen),
+        sectionLink(SettingsSection.Backup, onOpen = onOpen),
+        sectionLink(SettingsSection.Tools, onOpen = onOpen),
+        sectionLink(SettingsSection.Ai, onOpen = onOpen),
+    )
+    val help = listOfNotNull(
+        sectionLink(SettingsSection.Help, onOpen = onOpen),
+        if (notes) SettingsLink(stringResource(R.string.settings_whats_new), HomeIcons.Notes, open = onWhatsNew) else null,
+        SettingsLink(stringResource(R.string.crash_logs), icon("alert"), open = onCrashLogs),
+        SettingsLink(stringResource(R.string.settings_about), icon("info"), app.renotion.platform.appVersion().trim().keptLeftToRight(), onAbout),
     )
     Column(Modifier.fillMaxSize()) {
         Header(stringResource(R.string.settings), scroll, onClose)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Appear(0) { AppCard(settings, onWhatsNew) }
-            app.renotion.mcp.McpSettings()
-            Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
-            Appear(2) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf(primarySections.take(3), primarySections.drop(3)).forEach { group ->
-                        SettingsBubble {
-                            group.forEachIndexed { index, section ->
-                                if (index > 0) BubbleDivider()
-                                SectionRow(section) { onOpen(section) }
-                            }
-                        }
-                    }
-                }
-            }
-            Appear(3) { Text(stringResource(R.string.settings_section_support), Modifier.padding(start = 8.dp, top = 4.dp), color = Am.HomeDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            Appear(4) { SupportCard(onCrashLogs, onAbout) }
-        }
-    }
-}
-
-@Composable
-private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
-    val context = LocalContext.current
-    val version = app.renotion.platform.appVersion().trim()
-    val notes = remember { WhatsNewNotes.currentName(context) != null }
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppLogo(56.dp)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Renotion", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
-                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version.keptLeftToRight()), color = Am.HomeDim, fontSize = 14.sp)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (notes) CardButton(stringResource(R.string.settings_whats_new), Modifier.weight(1f), primary = false, onClick = onWhatsNew)
-        }
-    }
-}
-
-@Composable
-private fun CardButton(label: String, modifier: Modifier, primary: Boolean, busy: Boolean = false, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 46.dp).clip(RoundedCornerShape(23.dp)).background(if (primary) Am.Navy else Am.HomePanel).pressable(onClick).padding(horizontal = 10.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center) {
-        val ink = if (primary) Am.OnNavy else Am.HomeInk
-        Text(label, Modifier.alpha(if (busy) 0f else 1f), color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = ink, strokeWidth = 2.dp)
-    }
-}
-
-@Composable
-private fun WideTile(section: SettingsSection, swatches: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Am.Card)
-            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(22.dp)).pressable(onClick).padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Badge(section.icon, section.tint, 40)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(section.title), color = Am.HomeInk, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(summary(section), color = Am.HomeDim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (swatches) Row(Modifier.padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-            listOf(Am.Accent, Am.HomeAccent, Am.Navy, Am.TopBar).forEach { Box(Modifier.size(18.dp).clip(CircleShape).border(2.dp, Am.Card, CircleShape).background(it)) }
-        }
-        Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
-    }
-}
-
-@Composable
-private fun SectionRow(section: SettingsSection, onClick: () -> Unit) {
-    val supporting: (@Composable () -> Unit)? =
-        if (section == SettingsSection.Language) ({ Text(summary(section)) }) else null
-    ListItem(
-        supportingContent = supporting,
-        leadingContent = { Badge(section.icon, section.tint, 36) },
-        trailingContent = { Icon(icon("chev"), null, Modifier.size(18.dp)) },
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    ) {
-        Text(stringResource(section.title), style = MaterialTheme.typography.titleSmall)
-    }
-}
-
-@Composable
-private fun SupportCard(onCrashLogs: () -> Unit, onAbout: () -> Unit) {
-    val rows = listOf(
-        Triple("alert", R.string.crash_logs, Color(0xFF8A8F98)) to onCrashLogs,
-    )
-    SettingsBubble {
-        rows.forEachIndexed { i, (row, action) ->
-            val (name, label, tint) = row
-            if (i > 0) BubbleDivider()
-            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = action).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Badge(name, tint, 34)
-                Spacer(Modifier.width(14.dp))
-                Text(stringResource(label), Modifier.weight(1f), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
-            }
-        }
-        BubbleDivider()
-        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable(onClick = onAbout).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Badge("info", Color(0xFF8A8F98), 34)
-            Spacer(Modifier.width(14.dp))
-            Text(stringResource(R.string.settings_about), Modifier.weight(1f), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text(app.renotion.platform.appVersion().trim(), color = Am.HomeDim, fontSize = 13.sp)
-            Spacer(Modifier.width(6.dp))
-            Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SettingsGroup(R.string.settings_group_general, general + listOfNotNull(connectorLink))
+            SettingsGroup(R.string.settings_group_workspace, work)
+            SettingsGroup(R.string.settings_section_support, help)
         }
     }
 }
@@ -364,64 +313,42 @@ private fun Page(
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize()) {
         Header(stringResource(section.title), scroll, onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Appear(0) {
-                Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Badge(section.icon, section.tint, 38)
-                    Spacer(Modifier.width(12.dp))
-                    Text(summary(section), color = Am.HomeMid, fontSize = 14.sp)
-                }
-            }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             when (section) {
                 SettingsSection.Customization -> {
-                    Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { CustomizationAppearanceRows(settings) } } }
-                    Appear(2) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { CustomizationBehaviorRows(settings) } } }
+                    SettingsBubble { CustomizationAppearanceRows(settings) }
+                    SettingsBubble { CustomizationBehaviorRows(settings) }
                 }
                 SettingsSection.Editor -> {
-                    Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { EditorBehaviorRows(settings) } } }
-                    Appear(2) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { EditorEmojiRow(settings) } } }
+                    SettingsBubble { EditorBehaviorRows(settings) }
+                    SettingsBubble { EditorEmojiRow(settings) }
                 }
                 SettingsSection.Playback -> {
-                    Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { PreviewRows(settings) } } }
-                    Appear(2) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { PreviewCopyRows(settings) } } }
+                    SettingsBubble { PreviewRows(settings) }
+                    SettingsBubble { PreviewCopyRows(settings) }
                 }
                 SettingsSection.Projects -> {
-                    Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { ProjectFileRows(settings) } } }
-                    if (app.renotion.platform.PlatformFeatures.exportFolders) {
-                        Appear(2) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { ExportFolderRows(settings) } } }
-                    }
-                    if (!app.renotion.ui.adaptive.deskLayout) {
-                        Appear(3) { SettingsBubble { Column(Modifier.padding(vertical = 4.dp)) { MobileDataRow(settings) } } }
-                    }
+                    SettingsBubble { ProjectFileRows(settings) }
+                    if (app.renotion.platform.PlatformFeatures.exportFolders) SettingsBubble { ExportFolderRows(settings) }
+                    if (!app.renotion.ui.adaptive.deskLayout) SettingsBubble { MobileDataRow(settings) }
                 }
-                SettingsSection.Ai -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { AiRows() } } }
-                SettingsSection.Backup -> Appear(1) { SettingsBubble { Column(Modifier.padding(vertical = 6.dp)) { BackupRows(settings, onRestored) } } }
-                SettingsSection.Help -> Appear(1) {
-                    SettingsBubble {
-                        Column(Modifier.padding(vertical = 4.dp)) {
-                            ActionRow(stringResource(R.string.settings_help), chevron = true, onClick = onHelp)
-                            Divider(16.dp)
-                            app.renotion.ui.tutorial.TutorialRows(settings)
-                        }
-                    }
+                SettingsSection.Ai -> SettingsBubble { AiRows() }
+                SettingsSection.Backup -> SettingsBubble { BackupRows(settings, onRestored) }
+                SettingsSection.Help -> SettingsBubble {
+                    ActionRow(stringResource(R.string.settings_help), chevron = true, onClick = onHelp)
+                    Divider(16.dp)
+                    app.renotion.ui.tutorial.TutorialRows(settings)
                 }
                 SettingsSection.Advanced -> {
-                    Appear(1) {
-                        SettingsBubble {
-                            Column(Modifier.padding(vertical = 6.dp)) {
-                                PlaybackAdvancedRows(settings)
-                            }
-                        }
-                    }
+                    SettingsBubble { PlaybackAdvancedRows(settings) }
                     if (settings.demoModeShown || app.renotion.Tier.has(app.renotion.Feature.AiSmooth) || app.renotion.Tier.has(app.renotion.Feature.AiEnhance)) {
-                        Appear(3) {
-                            SettingsBubble {
-                                Column(Modifier.padding(vertical = 4.dp)) {
-                                    DemoModeRow(settings, onDemoMode)
-                                    if (settings.demoModeShown) Divider(16.dp)
-                                    AiGpuRow()
-                                }
-                            }
+                        SettingsBubble {
+                            DemoModeRow(settings, onDemoMode)
+                            if (settings.demoModeShown) Divider(16.dp)
+                            AiGpuRow()
                         }
                     }
                 }

@@ -684,7 +684,8 @@ internal fun AiGpuRow() {
 @Composable
 internal fun Divider(inset: androidx.compose.ui.unit.Dp) {
     val bubble = LocalSettingsBubble.current
-    Box(Modifier.padding(horizontal = if (bubble) 18.dp else inset).fillMaxWidth().height(1.dp).background(if (bubble) Am.HomeLine.copy(alpha = 0.65f) else DividerColor))
+    val color = if (bubble) androidx.compose.material3.MaterialTheme.colorScheme.surface.copy(alpha = 0.84f) else DividerColor
+    Box(Modifier.padding(horizontal = if (bubble) 0.dp else inset).fillMaxWidth().height(if (bubble) 2.dp else 1.dp).background(color))
 }
 
 
@@ -699,12 +700,16 @@ internal fun LinkRow(label: String, value: String? = null, onClick: () -> Unit) 
 internal fun ActionRow(label: String, value: String? = null, chevron: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
     val bubble = LocalSettingsBubble.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (bubble) 52.dp else 44.dp).deskPress().clickable(onClick = onClick)
-            .padding(start = if (bubble) 18.dp else 15.dp, end = if (chevron) 12.dp else if (bubble) 18.dp else 15.dp, top = if (bubble) 8.dp else 4.dp, bottom = if (bubble) 8.dp else 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = if (bubble) 48.dp else 44.dp).deskPress().clickable(onClick = onClick)
+            .padding(start = if (bubble) 16.dp else 15.dp, end = if (chevron) 12.dp else if (bubble) 16.dp else 15.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), color = Am.HomeInk, fontSize = if (bubble || DESK) 15.sp else 13.sp, fontWeight = if (bubble) FontWeight.Medium else FontWeight.Normal)
-        if (value != null) Text(value, color = Am.HomeMid, fontSize = if (bubble || DESK) 14.sp else 13.sp, maxLines = 1)
+        if (!value.isNullOrEmpty()) Text(value,
+            if (bubble) Modifier.padding(start = 8.dp).widthIn(max = 136.dp) else Modifier,
+            color = Am.HomeMid, fontSize = if (bubble || DESK) 14.sp else 13.sp, maxLines = if (bubble) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         if (busy) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(16.dp), color = Am.HomeMid, strokeWidth = 2.dp)
         } else if (chevron) Icon(HomeIcons.ChevronRight, null, Modifier.size(22.dp), tint = Am.HomeMid)
@@ -715,9 +720,9 @@ internal fun ActionRow(label: String, value: String? = null, chevron: Boolean = 
 internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     val bubble = LocalSettingsBubble.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (bubble) 52.dp else 48.dp).deskPress()
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).deskPress()
             .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
-            .padding(horizontal = if (bubble) 18.dp else 15.dp, vertical = if (bubble) 8.dp else 4.dp),
+            .padding(horizontal = if (bubble) 16.dp else 15.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val colors = androidx.compose.material3.MaterialTheme.colorScheme
@@ -739,7 +744,7 @@ private fun DurationRow(settings: AppSettings) {
     var open by remember { mutableStateOf(false) }
     val bubble = LocalSettingsBubble.current
     val shape = RoundedCornerShape(10.dp)
-    Row(Modifier.fillMaxWidth().heightIn(min = if (bubble) 52.dp else 44.dp).padding(horizontal = if (bubble) 18.dp else 15.dp, vertical = if (bubble) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (bubble) 48.dp else 44.dp).padding(horizontal = if (bubble) 16.dp else 15.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.new_layer_length), Modifier.weight(1f), color = Am.HomeInk, fontSize = if (bubble) 15.sp else if (DESK) 14.sp else 12.sp, fontWeight = if (bubble) FontWeight.Medium else if (DESK) FontWeight.Normal else FontWeight.Bold)
         Box(Modifier.size(90.dp, if (DESK) 34.dp else 37.dp)) {
             Row(
@@ -875,11 +880,13 @@ private fun PickerBox(label: String, swatch: Color?, open: Boolean, onOpen: () -
 
 @Composable
 private fun PickerRow(@StringRes label: Int, picker: @Composable (Boolean) -> Unit) {
+    val bubble = LocalSettingsBubble.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth < 330.dp) Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val stackBelow = if (bubble && !DESK) 304.dp else 330.dp
+        if (maxWidth < stackBelow) Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SettingLabel(label, Modifier)
             picker(true)
-        } else Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+        } else Row(Modifier.fillMaxWidth().heightIn(min = if (bubble) 48.dp else 44.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             SettingLabel(label, Modifier.weight(1f))
             picker(false)
         }
@@ -887,8 +894,11 @@ private fun PickerRow(@StringRes label: Int, picker: @Composable (Boolean) -> Un
 }
 
 @Composable
-private fun SettingLabel(@StringRes label: Int, modifier: Modifier) =
-    Text(stringResource(label), modifier.padding(end = 8.dp), color = Am.HomeInk, fontSize = if (DESK) 14.sp else 12.sp, fontWeight = if (DESK) FontWeight.Normal else FontWeight.Bold)
+private fun SettingLabel(@StringRes label: Int, modifier: Modifier) {
+    val bubble = LocalSettingsBubble.current
+    Text(stringResource(label), modifier.padding(end = 8.dp), color = Am.HomeInk,
+        fontSize = if (bubble || DESK) 14.sp else 12.sp, fontWeight = if (bubble || DESK) FontWeight.Normal else FontWeight.Bold)
+}
 
 @Composable
 private fun AccentRow(settings: AppSettings) {

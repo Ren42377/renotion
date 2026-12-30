@@ -1,6 +1,7 @@
 package app.renotion
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import app.renotion.fonts.FontName
@@ -20,6 +21,26 @@ class AppearanceTest {
 
     @Test fun theDefaultAccentLeavesEveryPaletteExactlyAsItWas() {
         for ((_, palette) in Palette.BuiltIn) assertSame(palette, Accents.apply(palette, null))
+    }
+
+    @Test fun systemSurfacesKeepWallpaperHueAndTextContrast() {
+        val blue = Color(0xFF769BFF)
+        val green = Color(0xFF4AC680)
+        val dark = darkColorScheme(primary = blue, surface = Color.Black)
+        val blueSurfaces = tintSystemSurfaces(dark, dark = true)
+        val greenSurfaces = tintSystemSurfaces(dark.copy(primary = green), dark = true)
+        assertTrue(blueSurfaces.surface.blue > blueSurfaces.surface.green)
+        assertTrue(greenSurfaces.surface.green > greenSurfaces.surface.blue)
+        assertTrue(blueSurfaces.surface.luminance() in 0.001f..0.1f)
+        val light = tintSystemSurfaces(lightColorScheme(primary = green, surface = Color.White), dark = false)
+        assertTrue(light.surface.green > light.surface.red && light.surface.luminance() > 0.5f)
+        for (scheme in listOf(blueSurfaces, greenSurfaces, light)) {
+            for (surface in listOf(scheme.surface, scheme.surfaceContainerLow, scheme.surfaceContainerHigh, scheme.surfaceContainerHighest)) {
+                assertTrue(Accents.contrast(scheme.onSurface, surface) >= 4.5f)
+                assertTrue(Accents.contrast(scheme.onSurfaceVariant, surface) >= 4.5f)
+            }
+        }
+        assertEquals(blue, blueSurfaces.primary)
     }
 
     @Test fun systemColorsReachHomeAndEditorWithoutChangingTrackColors() {

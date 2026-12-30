@@ -1,7 +1,6 @@
 package app.renotion.mcp
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,15 +19,6 @@ import app.renotion.ui.theme.Am
 internal fun AccessIndicator(ready: Boolean) {
     val session = LocalMcp.current ?: return
     if (ready && session.showSettings) McpDialog(session)
-}
-
-@Composable
-internal fun McpSettings() {
-    val session = LocalMcp.current ?: return
-    Row(Modifier.fillMaxWidth().background(Am.Card, RoundedCornerShape(16.dp)).clickable { session.showSettings = true }.padding(18.dp)) {
-        Text("MCP", Modifier.weight(1f), color = Am.Navy, fontWeight = FontWeight.Bold)
-        Text(if (session.enabled) "Aktif" else "Nonaktif", color = Am.Accent)
-    }
 }
 
 internal const val OPEN_MCP_SETTINGS = "app.renotion.mcp.SETTINGS"

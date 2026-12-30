@@ -307,6 +307,8 @@
     <string name="settings_theme_read_failed">Tidak dapat membaca file ini</string>
     <string name="settings_theme_open_failed">Tidak dapat membuka file ini</string>
     <string name="settings_theme_not_theme_file">Ini bukan file tema</string>
+    <string name="settings_group_general">Umum</string>
+    <string name="settings_group_workspace">Ruang kerja</string>
     <string name="settings_group_editor">Editor</string>
     <string name="settings_group_playback">Pemutaran dan pratinjau</string>
     <string name="settings_group_projects">Proyek dan media</string>

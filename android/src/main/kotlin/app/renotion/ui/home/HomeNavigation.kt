@@ -1,6 +1,5 @@
 package app.renotion.ui.home
 
-import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatePriority
@@ -27,30 +26,22 @@ import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -58,14 +49,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.renotion.R
@@ -136,16 +125,6 @@ internal suspend fun PagerState.settleHomePage(page: Int) {
     ))
 }
 
-internal fun Modifier.recordHomeBackdrop(layer: GraphicsLayer?): Modifier =
-    if (layer == null) this else drawWithContent {
-        layer.record { this@drawWithContent.drawContent() }
-        drawLayer(layer)
-    }
-
-@Composable
-internal fun rememberHomeBackdrop(enabled: Boolean): GraphicsLayer? =
-    if (enabled && Build.VERSION.SDK_INT >= 31 && LocalView.current.isHardwareAccelerated) rememberGraphicsLayer() else null
-
 @Composable
 internal fun HomeBottomNavigation(
     pager: PagerState,
@@ -166,36 +145,17 @@ internal fun HomeBottomNavigation(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
     val feedback by rememberUpdatedState(vibrate)
-    val frosted = if (backdrop != null) rememberGraphicsLayer() else null
-    var origin by remember { mutableStateOf(Offset.Unspecified) }
     Row(
         modifier.heightIn(min = HomeNavHeight)
-            .onGloballyPositioned { origin = it.positionInRoot() }
             .shadow(5.dp, CircleShape, clip = false).clip(CircleShape)
+            .glassBackdrop(backdrop, backdropOrigin, glassTint, 0.72f, blurRadius = 13.dp)
             .drawWithCache {
-                val blurRadius = 13.dp.toPx()
-                val overscan = 24.dp.roundToPx()
-                val sampleSize = IntSize(size.width.roundToInt() + overscan * 2, size.height.roundToInt() + overscan * 2)
-                val blur = if (frosted != null) BlurEffect(blurRadius, blurRadius, TileMode.Clamp) else null
                 val sheen = Brush.verticalGradient(listOf(
                     Color.White.copy(alpha = if (light) 0.36f else 0.14f),
                     Color.Transparent,
                     Color.Black.copy(alpha = if (light) 0.02f else 0.13f),
                 ))
                 onDrawBehind {
-                    val behind = backdropOrigin()
-                    val sampled = if (backdrop != null && frosted != null && origin != Offset.Unspecified &&
-                        behind != Offset.Unspecified && backdrop.size != IntSize.Zero
-                    ) {
-                        val offset = origin - behind
-                        frosted.record(size = sampleSize) {
-                            translate(overscan - offset.x, overscan - offset.y) { drawLayer(backdrop) }
-                        }
-                        frosted.renderEffect = blur
-                        translate(-overscan.toFloat(), -overscan.toFloat()) { drawLayer(frosted) }
-                        true
-                    } else false
-                    drawRect(glassTint.copy(alpha = if (sampled) 0.72f else 0.98f))
                     drawRect(sheen)
                     val rim = 1.dp.toPx()
                     drawRoundRect(outline.copy(alpha = 0.82f), topLeft = Offset(rim / 2, rim / 2),

@@ -16,6 +16,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.renotion.ui.theme.Am
@@ -42,7 +43,30 @@ internal fun androidSystemPalette(context: Context, dark: Boolean): Palette {
     val dynamic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         runCatching { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }.getOrNull()
     } else null
-    return systemPaletteFrom(dynamic ?: if (dark) darkColorScheme() else lightColorScheme(), dark)
+    val base = dynamic ?: if (dark) darkColorScheme() else lightColorScheme()
+    return systemPaletteFrom(tintSystemSurfaces(base, dark), dark)
+}
+
+internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean): ColorScheme {
+    val tone = if (dark) Color(0xFF303030) else Color(0xFFEAEAEA)
+    val wallpaperTint = Accents.shade(colors.primary, tone)
+    val strength = if (dark) 0.44f else 0.26f
+    fun tint(surface: Color): Color {
+        val tinted = lerp(surface, wallpaperTint, strength)
+        return if (Accents.contrast(tinted, colors.onSurface) >= 4.5f &&
+            Accents.contrast(tinted, colors.onSurfaceVariant) >= 4.5f
+        ) tinted else surface
+    }
+    return colors.copy(
+        surface = tint(colors.surface),
+        surfaceDim = tint(colors.surfaceDim),
+        surfaceBright = tint(colors.surfaceBright),
+        surfaceContainerLowest = tint(colors.surfaceContainerLowest),
+        surfaceContainerLow = tint(colors.surfaceContainerLow),
+        surfaceContainer = tint(colors.surfaceContainer),
+        surfaceContainerHigh = tint(colors.surfaceContainerHigh),
+        surfaceContainerHighest = tint(colors.surfaceContainerHighest),
+    )
 }
 
 internal fun systemPaletteFrom(colors: ColorScheme, dark: Boolean): Palette {

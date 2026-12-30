@@ -313,7 +313,7 @@ fun HomeScreen(
         val wide = maxWidth >= 600.dp
         val inRail = !HomeChrome.systemBar && navigation == HomeNavigation.Rail
         val bottomNavigation = !HomeChrome.systemBar && !inRail
-        val backdrop = rememberHomeBackdrop(bottomNavigation)
+        val backdrop = rememberGlassSource(bottomNavigation || settingsOpen)
         var backdropOrigin by remember { mutableStateOf(Offset.Unspecified) }
         val density = LocalDensity.current
         var barHeight by remember(bottomNavigation) { mutableIntStateOf(0) }
@@ -341,7 +341,7 @@ fun HomeScreen(
         val cardShape = RoundedCornerShape(24.dp)
         val cardSurface = Am.HomeBg
         Row(Modifier.fillMaxSize().onGloballyPositioned { backdropOrigin = it.positionInRoot() }
-            .recordHomeBackdrop(backdrop).background(Am.HomeBg).toolBackdrop()) {
+            .recordGlassSource(backdrop).background(Am.HomeBg).toolBackdrop()) {
             if (inRail) HomeNavigationRail(page, goPage, settings.vibration)
             Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar))) {
                 val picked = shown.filter { it.id in chosen }
@@ -445,7 +445,9 @@ fun HomeScreen(
                 onOpen = { id -> lastScroll.fill(0); version++; onOpen(id) },
             )
         }
-        Presence(settingsOpen) { SettingsPage(settings, onRestored = { version++ }) { settingsOpen = false } }
+        Presence(settingsOpen) {
+            SettingsPage(settings, onRestored = { version++ }, backdrop = backdrop, backdropOrigin = { backdropOrigin }) { settingsOpen = false }
+        }
     }
 }
 
