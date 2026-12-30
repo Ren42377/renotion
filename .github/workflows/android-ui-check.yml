@@ -20,12 +20,56 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ninja-build acl
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
-            "cmake;3.31.6" "ndk;30.0.16248370" "emulator" "system-images;android-35;google_apis;x86_64"
+            "cmake;3.31.6" "ndk;30.0.16248370" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+
+      - name: Start and verify the emulator
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/renotion-ui"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$report" "$ANDROID_AVD_HOME"
+          if ! command -v adb > /dev/null; then
+            echo "::error::ADB not found in the installed Android platform-tools"
+            exit 127
+          fi
+          adb start-server
+          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
+            --name renotion-ui --path "$ANDROID_AVD_HOME/renotion-ui.avd" \
+            --package "system-images;android-35;google_apis;x86_64"
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fxq renotion-ui; then
+            echo "::error::AVD renotion-ui was not created in the runner's explicit AVD directory"
+            find "$ANDROID_USER_HOME" -maxdepth 3 -type f -name '*.ini' -print
+            exit 1
+          fi
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -port 5554 -no-window -gpu swiftshader \
+            -no-audio -no-boot-anim -no-snapshot -memory 3072 -cores 2 -accel on > "$report/emulator.log" 2>&1 &
+          emulator_pid=$!
+          ready=false
+          for attempt in $(seq 1 96); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then break; fi
+            if [[ "$(timeout 4 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              ready=true
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$ready" != true ]]; then
+            echo "::error::Android emulator did not reach sys.boot_completed"
+            adb devices -l
+            tail -n 20 "$report/emulator.log" | while IFS= read -r line; do printf '::error::%s\n' "${line//%/%25}"; done
+            exit 1
+          fi
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
 
@@ -68,15 +112,8 @@ jobs:
           report="$RUNNER_TEMP/renotion-ui"
           mkdir -p "$report"
           trap 'adb logcat -d > "$report/logcat.txt" || true' EXIT
-          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --force \
-            --name renotion-ui --package "system-images;android-35;google_apis;x86_64"
-          "$ANDROID_HOME/emulator/emulator" -avd renotion-ui -no-window -gpu swiftshader_indirect \
-            -no-audio -no-boot-anim -no-snapshot > "$report/emulator.log" 2>&1 &
-          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 5; done'
           adb shell wm size 1080x2160
           adb shell wm density 420
-          adb shell input keyevent KEYCODE_WAKEUP
-          adb shell wm dismiss-keyguard
           adb install "$RUNNER_TEMP/emulator.apk"
           adb shell "run-as $pkg mkdir -p files shared_prefs"
           app_version="$(sed -n 's/^versionName=//p' version.properties)"
@@ -131,6 +168,8 @@ jobs:
             adb shell dumpsys gfxinfo "$pkg" framestats > "$report/frames-$mode.txt"
             capture_screen "editor-$mode" 'Renotion Motion Smoke'
             grep -Eq 'Total frames rendered: [1-9][0-9]*' "$report/frames-$mode.txt"
+            metrics="$(grep -E 'Total frames rendered:|Janky frames:|95th percentile:' "$report/frames-$mode.txt" | head -n 3 | paste -sd ' ' -)"
+            printf '::notice title=Renotion emulator frame timings (%s)::%s\n' "$mode" "${metrics//%/%25}"
             adb shell pidof "$pkg" > /dev/null
           done
 

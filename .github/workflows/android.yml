@@ -50,8 +50,7 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
-      # The Android import omitted fixtures. Use only the test inputs from its exact revision.
-      - name: Check out upstream Android unit test fixtures
+      - name: Check out fixtures from the imported upstream revision
         if: env.VARIANT == 'debug'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,20 +64,41 @@ jobs:
             /testdata/crash/
             /testdata/fonts/
             /testdata/media/test-alpha.png
-            /testdata/media/test-audio.m4a
             /testdata/media/test-image.jpg
-            /testdata/media/test-video.mp4
             /testdata/scenes/*.xml
             /testdata/tools/
             /testdata/wasm/*.wasm
             /tools/alight_categories.json
             !*.md
 
-      - name: Place fixtures at the unit test input path
+      - name: Prepare unit test fixtures
         if: env.VARIANT == 'debug'
         run: |
           mv upstream-fixtures/testdata testdata
           mv upstream-fixtures/tools/alight_categories.json tools/
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -loglevel error -f lavfi -i color=c=black:s=1280x720:r=30 -t 5 -an -c:v libx264 -pix_fmt yuv420p testdata/media/test-video.mp4
+          ffmpeg -loglevel error -f lavfi -i anullsrc=r=48000:cl=stereo -t 10 -c:a aac testdata/media/test-audio.m4a
+          python3 - <<'PYTHON'
+          import struct
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          # Pad the generated files to the sample scene's recorded lengths.
+          for item in ElementTree.parse("testdata/scenes/media.xml").getroot().findall("media"):
+              path = Path(item.attrib["uri"])
+              if path.suffix not in (".mp4", ".m4a"):
+                  continue
+              padding = int(item.attrib["size"]) - path.stat().st_size
+              if padding < 8:
+                  raise ValueError(f"{path} cannot be padded to the fixture length")
+              with path.open("ab") as out:
+                  out.write(struct.pack(">I4s", padding, b"free"))
+                  out.write(bytes(padding - 8))
+          PYTHON
 
       - name: Select JDK 21 and install the Android toolchain
         id: toolchain
@@ -135,12 +155,32 @@ jobs:
           CCACHE_MAXSIZE: 1G
           CCACHE_COMPILERCHECK: content
         run: |
+          set -euo pipefail
           ccache --zero-stats
-          ./gradlew ":app:assembleFoss${VARIANT^}" --no-daemon --build-cache --max-workers=2 \
-            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+          export RENOTION_BUILD_LOG="$RUNNER_TEMP/renotion-gradle.log"
+          report_failure() {
+            python3 - <<'PYTHON'
+          import glob, os, re, xml.etree.ElementTree as ET
+
+          lines = open(os.environ["RENOTION_BUILD_LOG"], errors="replace").read().splitlines()
+          diagnostics = [line for line in lines if line.startswith(("e: ", "> ", "Execution failed")) or " > FAILED" in line]
+          for path in glob.glob("android/build/test-results/testFossDebugUnitTest/TEST-*.xml"):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for failure in case.iter("failure"):
+                      diagnostics.append(f'{case.get("classname")}.{case.get("name")} — {failure.get("message")}')
+          for line in (diagnostics or lines[-8:])[-14:]:
+              escaped = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::error::" + escaped[:900])
+          PYTHON
+          }
+          gradle_tasks=(":app:assembleFoss${VARIANT^}")
           if [[ "$VARIANT" == debug ]]; then
-            ./gradlew :app:testFossDebugUnitTest --no-daemon --build-cache --max-workers=2 \
-              -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
+            gradle_tasks+=(":app:testFossDebugUnitTest")
+          fi
+          if ! ./gradlew "${gradle_tasks[@]}" --no-daemon --build-cache --max-workers=2 \
+            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" 2>&1 | tee "$RENOTION_BUILD_LOG"; then
+            report_failure
+            exit 1
           fi
           ccache --show-stats
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
