@@ -1,4 +1,5 @@
 #include "cutout.h"
+#include "matte_cleanup.h"
 
 #include <algorithm>
 #include <cmath>
@@ -206,76 +207,7 @@ bool netInput(const uint8_t *rgba, size_t stride, int width, int height, int siz
 }
 
 void clean(float *alpha, int w, int h) {
-    const size_t n = static_cast<size_t>(w) * h;
-    const int reach = std::max(2, static_cast<int>(std::lround(8.0 * std::max(w, h) / 1024.0)));
-    const int inner = std::max(1, reach / 2);
-    const size_t small = std::max<size_t>(16, static_cast<size_t>(n * 0.0003));
-    constexpr float Ceil = .12f, Core = .6f, Faint = .3f;
-    Buffer<int> label(n), queue(n);
-    Buffer<uint8_t> alive(n), dist(n), grown(n);
-    if (!label.data || !queue.data || !alive.data || !dist.data || !grown.data) return;
-    std::fill(label.data, label.data + n, -1);
-    std::fill(alive.data, alive.data + n, 0);
-    int found = 0;
-    for (size_t seed = 0; seed < n; seed++) {
-        if (alpha[seed] < Ceil || label[seed] >= 0) continue;
-        size_t head = 0, tail = 0, area = 0, core = 0;
-        float peak = 0;
-        queue[tail++] = static_cast<int>(seed);
-        label[seed] = 0;
-        while (head < tail) {
-            const int at = queue[head++];
-            area++;
-            if (alpha[at] >= Core) core++;
-            peak = std::max(peak, alpha[at]);
-            const int x = at % w, y = at / w;
-            const int next[4] = {x > 0 ? at - 1 : -1, x + 1 < w ? at + 1 : -1, y > 0 ? at - w : -1, y + 1 < h ? at + w : -1};
-            for (int to : next)
-                if (to >= 0 && label[to] < 0 && alpha[to] >= Ceil) {
-                    label[to] = 0;
-                    queue[tail++] = to;
-                }
-        }
-        const bool keep = core >= small || (peak >= Faint && area >= small * 8);
-        if (keep) found++;
-        for (size_t i = 0; i < tail; i++) alive[queue[i]] = keep ? 1 : 2;
-    }
-    if (found == 0) return;
-    const uint8_t far = static_cast<uint8_t>(std::min(255, reach + 1));
-    for (size_t i = 0; i < n; i++) dist[i] = alive[i] == 1 ? 0 : far;
-    for (int y = 0; y < h; y++) {
-        const size_t row = static_cast<size_t>(y) * w;
-        for (int x = 0; x < w; x++) {
-            uint8_t best = far;
-            const int lo = std::max(0, x - reach), hi = std::min(w - 1, x + reach);
-            for (int k = lo; k <= hi; k++)
-                if (dist[row + k] == 0) best = std::min(best, static_cast<uint8_t>(std::abs(k - x)));
-            grown[row + x] = best;
-        }
-    }
-    for (int x = 0; x < w; x++) {
-        for (int y = 0; y < h; y++) {
-            uint8_t best = far;
-            const int lo = std::max(0, y - reach), hi = std::min(h - 1, y + reach);
-            for (int k = lo; k <= hi; k++) {
-                const uint8_t d = grown[static_cast<size_t>(k) * w + x];
-                if (d < far) best = std::min(best, std::max(d, static_cast<uint8_t>(std::abs(k - y))));
-            }
-            dist[static_cast<size_t>(y) * w + x] = best;
-        }
-    }
-    for (size_t i = 0; i < n; i++) {
-        if (alive[i] == 2) {
-            alpha[i] = 0;
-        } else if (alpha[i] < Ceil) {
-            if (dist[i] >= reach) {
-                alpha[i] = 0;
-            } else if (dist[i] > inner) {
-                const float t = static_cast<float>(reach - dist[i]) / static_cast<float>(reach - inner);
-                alpha[i] *= t * t * (3 - 2 * t);
-            }
-        }
-    }
+    am::CleanMatte(alpha, w, h);
 }
 
 int refine(uint8_t *rgba, size_t stride, int width, int height, const float *alpha, int w, int h, const std::atomic<bool> &cancel) {
