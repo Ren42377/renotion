@@ -75,6 +75,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -225,6 +226,21 @@ internal fun fitted(picture: ImageBitmap, width: Float, height: Float): Rect {
     return Rect((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
 }
 
+internal fun Tap.displayPosition(box: Rect, turn: Int): Offset {
+    val (u, v) = this
+    val (x, y) = frameToView(u, v, turn)
+    return Offset(box.left + x * box.width, box.top + y * box.height)
+}
+
+internal fun DrawScope.drawSubjectMarkers(taps: List<Tap>, box: Rect, turn: Int) {
+    for (tap in taps) {
+        val at = tap.displayPosition(box, turn)
+        drawCircle(Color.Black.copy(alpha = 0.55f), 10.5.dp.toPx(), at)
+        drawCircle(Am.Accent, 9.dp.toPx(), at)
+        drawCircle(Color.White, 3.dp.toPx(), at)
+    }
+}
+
 @Composable
 private fun SubjectPicker(picture: ImageBitmap?, turn: Int, taps: List<Tap>, hint: String, onTaps: (List<Tap>) -> Unit) {
     val latest by rememberUpdatedState(taps)
@@ -234,9 +250,8 @@ private fun SubjectPicker(picture: ImageBitmap?, turn: Int, taps: List<Tap>, hin
             detectTapGestures { at ->
                 val box = fitted(picture, size.width.toFloat(), size.height.toFloat())
                 if (!box.contains(at)) return@detectTapGestures
-                val near = latest.indexOfFirst { (u, v) ->
-                    val (x, y) = frameToView(u, v, turn)
-                    (Offset(box.left + x * box.width, box.top + y * box.height) - at).getDistance() < 24.dp.toPx()
+                val near = latest.indexOfFirst { tap ->
+                    (tap.displayPosition(box, turn) - at).getDistance() < 24.dp.toPx()
                 }
                 onTaps(if (near >= 0) latest.filterIndexed { i, _ -> i != near }
                     else (latest + viewToFrame((at.x - box.left) / box.width, (at.y - box.top) / box.height, turn)).takeLast(MAX_TAPS))
@@ -245,13 +260,7 @@ private fun SubjectPicker(picture: ImageBitmap?, turn: Int, taps: List<Tap>, hin
             val box = fitted(picture, size.width, size.height)
             drawImage(picture, dstOffset = IntOffset(box.left.roundToInt(), box.top.roundToInt()),
                 dstSize = IntSize(box.width.roundToInt().coerceAtLeast(1), box.height.roundToInt().coerceAtLeast(1)))
-            for ((u, v) in taps) {
-                val (x, y) = frameToView(u, v, turn)
-                val at = Offset(box.left + x * box.width, box.top + y * box.height)
-                drawCircle(Color.Black.copy(alpha = 0.55f), 10.5.dp.toPx(), at)
-                drawCircle(Am.Accent, 9.dp.toPx(), at)
-                drawCircle(Color.White, 3.dp.toPx(), at)
-            }
+            drawSubjectMarkers(taps, box, turn)
         }
         val all = taps.isEmpty()
         Box(Modifier.align(Alignment.TopStart).padding(6.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(if (all) Am.Accent else Color.Black.copy(alpha = 0.6f))

@@ -164,28 +164,45 @@ internal fun inpaintWindow(bounds: IntArray, width: Int, height: Int, light: Boo
     return InpaintWindow(x, y, cw, ch, net(cw), net(ch))
 }
 
+// Horizontal boundaries repeat on every row. Compute them once per resize.
+private inline fun sampleAreas(
+    sw: Int, sh: Int, dw: Int, dh: Int, sample: (index: Int, x0: Int, y0: Int, x1: Int, y1: Int) -> Unit,
+) {
+    if (dw == 0 || dh == 0) return
+    val columns = IntArray(dw + 1) { (it.toLong() * sw / dw).toInt() }
+    var index = 0
+    for (y in 0 until dh) {
+        val y0 = (y.toLong() * sh / dh).toInt()
+        val y1 = max(y0 + 1, ((y + 1).toLong() * sh / dh).toInt())
+        for (x in 0 until dw) {
+            val x0 = columns[x]
+            sample(index++, x0, y0, max(x0 + 1, columns[x + 1]), y1)
+        }
+    }
+}
+
 internal fun resample(src: IntArray, sw: Int, sh: Int, dw: Int, dh: Int, left: Int = 0, top: Int = 0, stride: Int = sw): IntArray {
     fun at(x: Int, y: Int) = src[(top + y) * stride + left + x]
-    if (sw == dw && sh == dh) return IntArray(dw * dh) { at(it % dw, it / dw) }
     val out = IntArray(dw * dh)
-    if (dw <= sw && dh <= sh) {
+    if (sw == dw && sh == dh) {
         for (y in 0 until dh) {
-            val y0 = (y.toLong() * sh / dh).toInt()
-            val y1 = max(y0 + 1, ((y + 1).toLong() * sh / dh).toInt())
-            for (x in 0 until dw) {
-                val x0 = (x.toLong() * sw / dw).toInt()
-                val x1 = max(x0 + 1, ((x + 1).toLong() * sw / dw).toInt())
-                var a = 0L
-                var r = 0L
-                var g = 0L
-                var b = 0L
-                for (sy in y0 until y1) for (sx in x0 until x1) {
-                    val p = at(sx, sy)
-                    a += p ushr 24; r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF
-                }
-                val n = (x1 - x0).toLong() * (y1 - y0)
-                out[y * dw + x] = (((a + n / 2) / n).toInt() shl 24) or (((r + n / 2) / n).toInt() shl 16) or (((g + n / 2) / n).toInt() shl 8) or ((b + n / 2) / n).toInt()
+            val start = (top + y) * stride + left
+            src.copyInto(out, y * dw, start, start + dw)
+        }
+        return out
+    }
+    if (dw <= sw && dh <= sh) {
+        sampleAreas(sw, sh, dw, dh) { index, x0, y0, x1, y1 ->
+            var a = 0L
+            var r = 0L
+            var g = 0L
+            var b = 0L
+            for (sy in y0 until y1) for (sx in x0 until x1) {
+                val p = at(sx, sy)
+                a += p ushr 24; r += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF
             }
+            val n = (x1 - x0).toLong() * (y1 - y0)
+            out[index] = (((a + n / 2) / n).toInt() shl 24) or (((r + n / 2) / n).toInt() shl 16) or (((g + n / 2) / n).toInt() shl 8) or ((b + n / 2) / n).toInt()
         }
         return out
     }
@@ -200,10 +217,14 @@ internal fun resample(src: IntArray, sw: Int, sh: Int, dw: Int, dh: Int, left: I
             val x1 = min(x0 + 1, sw - 1)
             val tx = fx - x0
             var v = 0
-            for (shift in intArrayOf(24, 16, 8, 0)) {
+            val p00 = at(x0, y0)
+            val p10 = at(x1, y0)
+            val p01 = at(x0, y1)
+            val p11 = at(x1, y1)
+            for (shift in 24 downTo 0 step 8) {
                 fun c(p: Int) = ((p ushr shift) and 0xFF).toFloat()
-                val upper = c(at(x0, y0)) * (1 - tx) + c(at(x1, y0)) * tx
-                val lower = c(at(x0, y1)) * (1 - tx) + c(at(x1, y1)) * tx
+                val upper = c(p00) * (1 - tx) + c(p10) * tx
+                val lower = c(p01) * (1 - tx) + c(p11) * tx
                 v = v or ((upper * (1 - ty) + lower * ty).roundToInt().coerceIn(0, 255) shl shift)
             }
             out[y * dw + x] = v
@@ -214,18 +235,12 @@ internal fun resample(src: IntArray, sw: Int, sh: Int, dw: Int, dh: Int, left: I
 
 internal fun shrinkMask(src: ByteArray, sw: Int, sh: Int, dw: Int, dh: Int, solid: Int = 255): ByteArray {
     val out = ByteArray(dw * dh)
-    for (y in 0 until dh) {
-        val y0 = (y.toLong() * sh / dh).toInt()
-        val y1 = max(y0 + 1, ((y + 1).toLong() * sh / dh).toInt())
-        for (x in 0 until dw) {
-            val x0 = (x.toLong() * sw / dw).toInt()
-            val x1 = max(x0 + 1, ((x + 1).toLong() * sw / dw).toInt())
-            var hit = false
-            for (sy in y0 until min(y1, sh)) {
-                for (sx in x0 until min(x1, sw)) if ((src[sy * sw + sx].toInt() and 0xFF) >= solid) { hit = true; break }
-                if (hit) break
+    sampleAreas(sw, sh, dw, dh) { index, x0, y0, x1, y1 ->
+        for (sy in y0 until min(y1, sh)) for (sx in x0 until min(x1, sw)) {
+            if ((src[sy * sw + sx].toInt() and 0xFF) >= solid) {
+                out[index] = -1
+                return@sampleAreas
             }
-            if (hit) out[y * dw + x] = -1
         }
     }
     return out

@@ -27,41 +27,33 @@ internal fun withMatte(argb: Int, matte: Byte): Int =
 internal fun matteParts(alpha: ByteArray, width: Int, height: Int, labels: IntArray, queue: IntArray): Int {
     val n = width * height
     labels.fill(0, 0, n)
-    var count = 0
-    for (start in 0 until n) {
-        if (labels[start] != 0 || (alpha[start].toInt() and 0xFF) < SOLID) continue
-        labels[start] = ++count
+    fun grow(initial: Int, threshold: Int) {
         var head = 0
-        var tail = 0
-        queue[tail++] = start
+        var tail = initial
         while (head < tail) {
             val p = queue[head++]
             val x = p % width
             val y = p / width
             for (ny in max(0, y - 1)..min(height - 1, y + 1)) for (nx in max(0, x - 1)..min(width - 1, x + 1)) {
                 val q = ny * width + nx
-                if (labels[q] == 0 && (alpha[q].toInt() and 0xFF) >= SOLID) {
-                    labels[q] = count
+                if (labels[q] == 0 && (alpha[q].toInt() and 0xFF) >= threshold) {
+                    labels[q] = labels[p]
                     queue[tail++] = q
                 }
             }
         }
     }
-    var head = 0
+    var count = 0
+    for (start in 0 until n) {
+        if (labels[start] != 0 || (alpha[start].toInt() and 0xFF) < SOLID) continue
+        labels[start] = ++count
+        queue[0] = start
+        grow(1, SOLID)
+    }
+    if (count == 0) return 0
     var tail = 0
     for (p in 0 until n) if (labels[p] != 0) queue[tail++] = p
-    while (head < tail) {
-        val p = queue[head++]
-        val x = p % width
-        val y = p / width
-        for (ny in max(0, y - 1)..min(height - 1, y + 1)) for (nx in max(0, x - 1)..min(width - 1, x + 1)) {
-            val q = ny * width + nx
-            if (labels[q] == 0 && (alpha[q].toInt() and 0xFF) >= SOFT) {
-                labels[q] = labels[p]
-                queue[tail++] = q
-            }
-        }
-    }
+    if (tail < n) grow(tail, SOFT)
     return count
 }
 

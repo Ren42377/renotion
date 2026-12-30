@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -69,7 +70,6 @@ import app.absentmotion.ai.Stroke
 import app.absentmotion.ai.Tap
 import app.absentmotion.ai.aiEstimate
 import app.absentmotion.ai.aiRam
-import app.absentmotion.ai.frameToView
 import app.absentmotion.ai.imageEstimateText
 import app.absentmotion.ai.matteSeconds
 import app.absentmotion.ai.selectionAlpha
@@ -228,7 +228,7 @@ internal fun AiRemoveDialog(tools: AiTools, scene: Scene) {
 @Composable
 private fun RemovePicker(picture: ImageBitmap?, overlay: ImageBitmap?, turn: Int, selection: RemoveSelection, brush: Boolean, onChange: (RemoveSelection) -> Unit) {
     val latest by rememberUpdatedState(selection)
-    var drawing by remember { mutableStateOf<List<Tap>>(emptyList()) }
+    val drawing = remember(picture, turn, brush) { mutableStateListOf<Tap>() }
     Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(240.dp).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset), Alignment.Center) {
         if (picture == null) Text(stringResource(R.string.about_loading), color = Am.Caption, fontSize = 12.sp)
         else Canvas(Modifier.fillMaxSize().pointerInput(picture, turn, brush) {
@@ -238,19 +238,21 @@ private fun RemovePicker(picture: ImageBitmap?, overlay: ImageBitmap?, turn: Int
                 return viewToFrame((at.x - box.left) / box.width, (at.y - box.top) / box.height, turn)
             }
             if (brush) detectDragGestures(
-                onDragStart = { at -> drawing = listOfNotNull(frame(at)) },
-                onDragEnd = {
-                    if (drawing.isNotEmpty()) onChange(latest.copy(strokes = latest.strokes + Stroke(drawing, BRUSH)))
-                    drawing = emptyList()
+                onDragStart = { at ->
+                    drawing.clear()
+                    frame(at)?.let { drawing.add(it) }
                 },
-                onDragCancel = { drawing = emptyList() },
-            ) { change, _ -> frame(change.position)?.let { drawing = drawing + it } }
+                onDragEnd = {
+                    if (drawing.isNotEmpty()) onChange(latest.copy(strokes = latest.strokes + Stroke(drawing.toList(), BRUSH)))
+                    drawing.clear()
+                },
+                onDragCancel = { drawing.clear() },
+            ) { change, _ -> frame(change.position)?.let { drawing.add(it) } }
             else detectTapGestures { at ->
                 val box = fitted(picture, size.width.toFloat(), size.height.toFloat())
                 val point = frame(at) ?: return@detectTapGestures
-                val near = latest.taps.indexOfFirst { (u, v) ->
-                    val (x, y) = frameToView(u, v, turn)
-                    (Offset(box.left + x * box.width, box.top + y * box.height) - at).getDistance() < 24.dp.toPx()
+                val near = latest.taps.indexOfFirst { tap ->
+                    (tap.displayPosition(box, turn) - at).getDistance() < 24.dp.toPx()
                 }
                 onChange(latest.copy(taps = if (near >= 0) latest.taps.filterIndexed { i, _ -> i != near } else (latest.taps + point).takeLast(MAX_TAPS)))
             }
@@ -262,19 +264,13 @@ private fun RemovePicker(picture: ImageBitmap?, overlay: ImageBitmap?, turn: Int
             overlay?.let { drawImage(it, dstOffset = offset, dstSize = area) }
             if (drawing.isNotEmpty()) {
                 val path = Path()
-                drawing.forEachIndexed { i, (u, v) ->
-                    val (x, y) = frameToView(u, v, turn)
-                    if (i == 0) path.moveTo(box.left + x * box.width, box.top + y * box.height) else path.lineTo(box.left + x * box.width, box.top + y * box.height)
+                drawing.forEachIndexed { i, tap ->
+                    val at = tap.displayPosition(box, turn)
+                    if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
                 }
                 drawPath(path, Color(0x99FF3B30), style = Line(BRUSH * minOf(box.width, box.height), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
-            for ((u, v) in selection.taps) {
-                val (x, y) = frameToView(u, v, turn)
-                val at = Offset(box.left + x * box.width, box.top + y * box.height)
-                drawCircle(Color.Black.copy(alpha = 0.55f), 10.5.dp.toPx(), at)
-                drawCircle(Am.Accent, 9.dp.toPx(), at)
-                drawCircle(Color.White, 3.dp.toPx(), at)
-            }
+            drawSubjectMarkers(selection.taps, box, turn)
         }
         if (!selection.empty) Box(Modifier.align(Alignment.TopStart).padding(6.dp).height(30.dp).clip(RoundedCornerShape(15.dp)).background(Color.Black.copy(alpha = 0.6f))
             .clickable { onChange(RemoveSelection(grow = selection.grow)) }.padding(horizontal = 12.dp), Alignment.Center) {
