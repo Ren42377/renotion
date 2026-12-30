@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -171,7 +172,8 @@ internal fun SettingsPage(settings: AppSettings, onRestored: () -> Unit, onClose
 
 @Composable
 private fun Header(title: String, scroll: ScrollState, onBack: () -> Unit) {
-    val lined by animateFloatAsState(if (scroll.value > 4) 1f else 0f, Ease, label = "line")
+    val pastHeader by remember(scroll) { derivedStateOf { scroll.value > 4 } }
+    val lined by animateFloatAsState(if (pastHeader) 1f else 0f, Ease, label = "line")
     Column {
         Box(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
             Box(

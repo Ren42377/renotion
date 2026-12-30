@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import app.absentmotion.export.formatBytes
 import app.absentmotion.platform.BitmapFactory
 import app.absentmotion.platform.LocalContext
+import app.absentmotion.ui.editor.BoundedCache
+import app.absentmotion.ui.editor.bitmapCacheBudget
+import app.absentmotion.ui.editor.estimatedBytes
 import app.absentmotion.platform.Uri
 import app.absentmotion.platform.rememberLauncherForActivityResult
 import app.absentmotion.platform.ActivityResultContracts
@@ -189,6 +192,18 @@ internal fun dateHeader(locale: Locale): DateTimeFormatter =
 internal sealed interface ListRow {
     data class Date(val text: String) : ListRow
     data class Card(val info: ProjectInfo) : ListRow
+    val key: String get() = when (this) {
+        is Date -> "date-$text"
+        is Card -> "p-${info.id}"
+    }
+}
+
+@Composable
+internal fun ProjectRow(row: ListRow, index: Int, modifier: Modifier, card: @Composable (ProjectInfo, Int, Modifier) -> Unit) {
+    when (row) {
+        is ListRow.Date -> DateLabel(row.text, first = index == 0, modifier)
+        is ListRow.Card -> card(row.info, index, modifier)
+    }
 }
 
 private class OpenMenu(val id: String, val bounds: Rect)
@@ -238,18 +253,26 @@ fun HomeScreen(
 
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val replayed = remember { booleanArrayOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    val projectStamp = remember { longArrayOf(store.folderStamp()) }
+    val projectStamp = remember(store) { longArrayOf(0L) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (replayed[0]) replayed[0] = false
-        else {
-            val now = store.folderStamp()
-            if (now != projectStamp[0]) { projectStamp[0] = now; version++ }
+        else if (loaded) scope.launch {
+            val before = projectStamp[0]
+            val now = withContext(Dispatchers.IO) { store.folderStamp() }
+            if (projectStamp[0] == before && now != before) version++
         }
     }
     app.absentmotion.platform.BackHandler(search != null) { search = null }
-    LaunchedEffect(version, changes) { projects = withContext(Dispatchers.IO) { store.list(includeDamaged = true) }; projectStamp[0] = store.folderStamp(); loaded = true }
+    LaunchedEffect(store, version, changes) {
+        val (items, stamp) = withContext(Dispatchers.IO) { store.list(includeDamaged = true) to store.folderStamp() }
+        projects = items
+        projectStamp[0] = stamp
+        loaded = true
+    }
     val shown = remember(projects, tab, query) { projects.filter { it.isElement == (tab == 1) && matchesSearch(query, it.title) } }
-    LaunchedEffect(shown) { if (chosen.isNotEmpty()) chosen = chosen.filterTo(LinkedHashSet()) { id -> shown.any { it.id == id } } }
+    LaunchedEffect(shown) {
+        if (chosen.isNotEmpty()) chosen = chosen.intersect(shown.mapTo(HashSet()) { it.id })
+    }
     app.absentmotion.platform.BackHandler(chosen.isNotEmpty()) { chosen = emptySet() }
     fun duplicate(ids: List<String>) {
         if (duplicating || ids.isEmpty()) return
@@ -540,11 +563,7 @@ private fun ProjectsPane(
     chosen: Set<String> = emptySet(),
     onChosen: (Set<String>) -> Unit = {},
 ) {
-    val thumbs = remember {
-        object : LinkedHashMap<String, Thumb>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Thumb>?) = size > 64
-        }
-    }
+    val thumbs = remember { projectThumbCache(64) }
     val seen = remember { HashSet<Any>() }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(lastScroll[0], lastScroll[1])
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(lastScroll[0], lastScroll[1])
@@ -600,11 +619,8 @@ private fun ProjectsPane(
                     Modifier.fillMaxSize().scrollShade(listState.canScrollBackward, listState.canScrollForward, depth = 36.dp, color = Am.HomeBg), listState,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
                 ) {
-                    itemsIndexed(rows, key = { _, r -> if (r is ListRow.Card) "p-" + r.info.id else "date-${(r as ListRow.Date).text}" }) { i, row ->
-                        when (row) {
-                            is ListRow.Date -> DateLabel(row.text, first = i == 0, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit()))
-                            is ListRow.Card -> card(row.info, i, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit()))
-                        }
+                    itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row is ListRow.Date }) { i, row ->
+                        ProjectRow(row, i, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit()), card)
                     }
                 }
             }
@@ -780,7 +796,7 @@ private fun SortRow(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun ProjectCard(
     info: ProjectInfo,
     version: Int,
-    thumbs: MutableMap<String, Thumb>,
+    thumbs: BoundedCache<String, Thumb>,
     modifier: Modifier,
     menuOpen: Boolean,
     onMenu: (Rect) -> Unit,
@@ -932,8 +948,11 @@ internal fun duration(ms: Int): String {
 
 internal class Thumb(val stamp: Long, val limit: Int, val image: ImageBitmap)
 
+internal fun projectThumbCache(capacity: Int) =
+    BoundedCache<String, Thumb>(capacity, bitmapCacheBudget(16)) { it.image.estimatedBytes() }
+
 @Composable
-internal fun rememberProjectThumb(info: ProjectInfo, version: Int, cache: MutableMap<String, Thumb>, limit: Int = 512): ImageBitmap? {
+internal fun rememberProjectThumb(info: ProjectInfo, version: Int, cache: BoundedCache<String, Thumb>, limit: Int = 512): ImageBitmap? {
     return produceState<ImageBitmap?>(cache[info.id]?.image, info, version, limit) {
         val file = info.thumbnail
         if (file == null) {
@@ -953,21 +972,26 @@ internal fun rememberProjectThumb(info: ProjectInfo, version: Int, cache: Mutabl
 }
 
 @Composable
-private fun Thumbnail(info: ProjectInfo, version: Int, cache: MutableMap<String, Thumb>, modifier: Modifier) {
+private fun Thumbnail(info: ProjectInfo, version: Int, cache: BoundedCache<String, Thumb>, modifier: Modifier) {
     val limit = with(LocalDensity.current) { 80.dp.roundToPx() }.coerceAtLeast(1)
     val bitmap = rememberProjectThumb(info, version, cache, limit)
     Box(modifier.size(80.dp).clip(RoundedCornerShape(8.dp)).background(Am.HomePanel)) {
         bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-        if (!info.damaged) Text(
-            duration(info.durationMs),
-            Modifier.align(Alignment.BottomStart).padding(4.dp).background(Am.Navy, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-            color = Am.OnNavy, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 13.sp),
-        )
+        if (!info.damaged) DurationBadge(info.durationMs)
     }
 }
 
-internal fun Modifier.checkerboard(cell: Dp): Modifier = drawWithCache {
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.DurationBadge(durationMs: Int) {
+    Text(
+        remember(durationMs) { duration(durationMs) },
+        Modifier.align(Alignment.BottomStart).padding(4.dp).background(Am.Navy, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        color = Am.OnNavy, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 13.sp),
+    )
+}
+
+internal fun Modifier.checkerboard(cell: Dp, light: Boolean = true): Modifier = drawWithCache {
     val c = cell.toPx()
     val dark = Path()
     for (row in 0 until (size.height / c).toInt() + 1) {
@@ -976,8 +1000,8 @@ internal fun Modifier.checkerboard(cell: Dp): Modifier = drawWithCache {
         }
     }
     onDrawBehind {
-        drawRect(Color(0xFFE5E5E5))
-        drawPath(dark, Color(0xFFCCCCCC))
+        drawRect(if (light) Color(0xFFE5E5E5) else Color(0xFF2B2E36))
+        drawPath(dark, if (light) Color(0xFFCCCCCC) else Color(0xFF20232A))
     }
 }
 

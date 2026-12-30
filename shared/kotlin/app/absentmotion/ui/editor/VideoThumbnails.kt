@@ -36,7 +36,7 @@ internal data class FrameKey(val uri: String, val version: String, val timeUs: L
 
 private data class StripRequest(val uri: String, val version: String?, val tiles: List<Pair<Int, Long>>)
 
-private val thumbnails = BoundedCache<FrameKey, ImageBitmap>(256)
+private val thumbnails = BoundedCache<FrameKey, ImageBitmap>(256, bitmapCacheBudget(15), ImageBitmap::estimatedBytes)
 private val versions = MutableStateFlow(SourceVersions())
 private val uriLocks = Array(16) { Mutex() }
 private val grabSlots = kotlinx.coroutines.sync.Semaphore(2)

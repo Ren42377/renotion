@@ -65,13 +65,10 @@ internal fun ProjectGrid(rows: List<ListRow>, state: androidx.compose.foundation
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         itemsIndexed(
-            rows, key = { _, r -> if (r is ListRow.Card) "p-" + r.info.id else "date-${(r as ListRow.Date).text}" },
+            rows, key = { _, row -> row.key }, contentType = { _, row -> row is ListRow.Date },
             span = { _, r -> GridItemSpan(if (r is ListRow.Date) maxLineSpan else 1) },
         ) { i, row ->
-            when (row) {
-                is ListRow.Date -> DateLabel(row.text, first = i == 0, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit()))
-                is ListRow.Card -> card(row.info, i, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit()))
-            }
+            ProjectRow(row, i, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit()), card)
         }
     }
 }

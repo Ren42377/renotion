@@ -333,7 +333,7 @@ private fun ProjectsPane(
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val rows = remember(shown, byName, locale) { listRows(shown, byName, dateHeader(locale)) }
     val cards = remember(rows) { rows.filterIsInstance<ListRow.Card>().map { it.info } }
-    val thumbs = remember { object : LinkedHashMap<String, Thumb>(16, 0.75f, true) { override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Thumb>?) = size > 96 } }
+    val thumbs = remember { projectThumbCache(96) }
     val seen = remember { HashSet<Any>() }
     val grid = rememberLazyGridState()
     val focus = remember { FocusRequester() }
@@ -414,6 +414,7 @@ private fun ProjectsPane(
                 ) {
                     itemsIndexed(
                         rows, key = { _, r -> if (r is ListRow.Card) r.info.id else "date-${(r as ListRow.Date).text}" },
+                        contentType = { _, row -> row is ListRow.Date },
                         span = { _, r -> GridItemSpan(if (r is ListRow.Date) maxLineSpan else 1) },
                     ) { i, row ->
                         when (row) {

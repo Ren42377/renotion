@@ -96,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -436,21 +437,21 @@ private fun TypeToggle(form: Form) {
     BoxWithConstraints(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(44.dp).background(Am.Card, FieldShape).padding(3.dp)) {
         val gap = 6.dp
         val half = (maxWidth - gap) / 2
-        Box(Modifier.offset(x = (half + gap) * shift).width(half).fillMaxHeight().shadow(3.dp, FieldShape).background(Am.Navy, FieldShape))
+        Box(Modifier.offset { IntOffset(((half + gap) * shift).roundToPx(), 0) }.width(half).fillMaxHeight().shadow(3.dp, FieldShape).background(Am.Navy, FieldShape))
         Row(Modifier.fillMaxSize().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Segment(stringResource(R.string.newproject_segment_project), 1f - shift, !form.element, Modifier.weight(1f)) { form.switchType(false) }
-            Segment(stringResource(R.string.newproject_segment_asset), shift, form.element, Modifier.weight(1f)) { form.switchType(true) }
+            Segment(stringResource(R.string.newproject_segment_project), { 1f - shift }, !form.element, Modifier.weight(1f)) { form.switchType(false) }
+            Segment(stringResource(R.string.newproject_segment_asset), { shift }, form.element, Modifier.weight(1f)) { form.switchType(true) }
         }
     }
 }
 
 @Composable
-private fun Segment(text: String, selected: Float, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Segment(text: String, selected: () -> Float, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier.fillMaxHeight().clip(FieldShape).selectable(selected = chosen, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = androidx.compose.ui.graphics.lerp(Am.Navy, Am.OnNavyAccent, selected), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(text, color = androidx.compose.ui.graphics.lerp(Am.Navy, Am.OnNavyAccent, selected()), fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 

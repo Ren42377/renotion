@@ -7,6 +7,34 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ThumbnailIdentityTest {
+    @Test fun weightedCacheEvictsOnlyWhatItNeedsAndReleasesReplacedEntries() {
+        val cache = BoundedCache<Int, String>(5, 8) { it.length.toLong() }
+        cache[1] = "aaa"
+        cache[2] = "bbbb"
+        cache[1]
+        cache[3] = "cc"
+        assertNull(cache[2])
+        assertEquals("aaa", cache[1])
+        cache[1] = "a"
+        cache[4] = "ddddd"
+        assertEquals(3, cache.size())
+        cache[4] = "oversized"
+        assertNull(cache[4])
+        assertEquals("cc", cache[3])
+        cache.remove(3)
+        cache[5] = "1234567"
+        assertEquals(2, cache.size())
+        cache.clear()
+        cache[6] = "12345678"
+        assertEquals("12345678", cache[6])
+    }
+
+    @Test fun bitmapBudgetsRespectBothHeapSizeAndPerCacheLimit() {
+        val mib = 1L shl 20
+        assertEquals(4 * mib, bitmapCacheBudget(16, 128 * mib))
+        assertEquals(16 * mib, bitmapCacheBudget(16, 1024 * mib))
+    }
+
     @Test fun aSourceIdentityNeedsEveryPictureToBeInstalled() {
         val installed = mapOf("a" to "1@0", "b" to "7@0")
         assertEquals("1@0|7@0", sourceIdentity(setOf("b", "a"), installed))

@@ -78,15 +78,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
+import app.absentmotion.ui.home.checkerboard
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
@@ -827,19 +825,6 @@ private fun Swatch(argb: Int) {
     Box(Modifier.size(24.dp).clip(shape).then(fill).border(1.dp, Color(0x40808080), shape))
 }
 
-private fun Modifier.checkerboard(cell: Dp): Modifier = drawWithCache {
-    val c = cell.toPx()
-    val dark = Path()
-    for (row in 0 until (size.height / c).toInt() + 1) {
-        for (col in 0 until (size.width / c).toInt() + 1) {
-            if ((row + col) % 2 == 0) dark.addRect(Rect(col * c, row * c, (col + 1) * c, (row + 1) * c))
-        }
-    }
-    onDrawBehind {
-        drawRect(Color(0xFFE5E5E5))
-        drawPath(dark, Color(0xFFCCCCCC))
-    }
-}
 
 @Composable
 private fun CustomSize(width: Int, height: Int, onChange: (Int, Int) -> Unit, trailing: @Composable () -> Unit) {

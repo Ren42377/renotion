@@ -61,7 +61,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -69,7 +68,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
@@ -92,7 +90,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -471,7 +468,7 @@ internal fun SplitPartsView(
                     .testTag("split-preview")
                     .onSizeChanged { previewSize = it }
                     .clip(RoundedCornerShape(12.dp))
-                    .splitCheckerboard(8.dp, Am.homeIsLight)
+                    .checkerboard(8.dp, Am.homeIsLight)
                     .border(1.dp, Am.HomeLine, RoundedCornerShape(12.dp))
                     .handCursor()
                     .semantics { contentDescription = label }
@@ -620,7 +617,7 @@ internal fun SplitPartEditor(
                 .onSizeChanged { canvasSize = it }
                 .clip(RoundedCornerShape(12.dp))
                 .clipToBounds()
-                .splitCheckerboard(8.dp, Am.homeIsLight)
+                .checkerboard(8.dp, Am.homeIsLight)
                 .border(1.dp, Am.HomeLine, RoundedCornerShape(12.dp))
                 .then(if (PlatformFeatures.desktop) previewWheel { delta, at, _, _, _ ->
                     zoomAndPan(at, exp(-delta.y * 0.12f), Offset.Zero, canvasSize.width.toFloat(), canvasSize.height.toFloat())
@@ -778,21 +775,6 @@ private fun EditorModePill(label: String, selected: Boolean, modifier: Modifier 
     }
 }
 
-private fun Modifier.splitCheckerboard(cell: Dp, light: Boolean): Modifier = drawWithCache {
-    val c = cell.toPx()
-    val dark = Path()
-    for (row in 0 until (size.height / c).toInt() + 1) {
-        for (col in 0 until (size.width / c).toInt() + 1) {
-            if ((row + col) % 2 == 0) dark.addRect(Rect(col * c, row * c, (col + 1) * c, (row + 1) * c))
-        }
-    }
-    val a = if (light) Color(0xFFE5E5E5) else Color(0xFF2B2E36)
-    val b = if (light) Color(0xFFCCCCCC) else Color(0xFF20232A)
-    onDrawBehind {
-        drawRect(a)
-        drawPath(dark, b)
-    }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

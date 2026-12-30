@@ -73,7 +73,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
 import app.absentmotion.ui.HoldName
@@ -228,14 +228,9 @@ private fun TemplateCard(
     val ratio = aspectName(scene.width, scene.height)
     Card(modifier.heightIn(min = 96.dp), onOpen) {
         Box(Modifier.padding(8.dp).size(80.dp).clip(RoundedCornerShape(8.dp)).checkerboard(5.dp)) {
-            rememberFileBitmap(t.thumbnail, t.modified)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
-            val s = (scene.totalTime + 500) / 1000
-            Text(
-                String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60),
-                Modifier.align(Alignment.BottomStart).padding(4.dp).background(Am.Navy, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
-                color = Am.OnNavy, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 13.sp),
-            )
+            val limit = with(LocalDensity.current) { 80.dp.roundToPx().coerceAtLeast(1) }
+            rememberFileBitmap(t.thumbnail, t.modified, limit)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+            DurationBadge(scene.totalTime)
         }
         Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
             Text(t.title, color = Am.Navy, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -299,9 +294,9 @@ internal fun rememberPresetPicture(preset: SavedPreset, engine: (() -> app.absen
 }
 
 @Composable
-internal fun rememberFileBitmap(file: File?, key: Any?): ImageBitmap? {
-    val bitmap by produceState<ImageBitmap?>(null, file, key) {
-        value = file?.let { withContext(Dispatchers.IO) { decodeThumbnail(it) } }
+internal fun rememberFileBitmap(file: File?, key: Any?, limit: Int = 512): ImageBitmap? {
+    val bitmap by produceState<ImageBitmap?>(null, file, key, limit) {
+        value = file?.let { withContext(Dispatchers.IO) { decodeThumbnail(it, limit) } }
     }
     return bitmap
 }

@@ -19,7 +19,6 @@ import app.absentmotion.model.Scene
 import app.absentmotion.model.ShapeDef
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.imageUris
-import kotlinx.coroutines.flow.MutableStateFlow
 import app.absentmotion.ui.theme.Am
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -42,13 +41,14 @@ fun LayerThumbnail(layer: Layer, engine: EngineThread, modifier: Modifier = Modi
     ShapeIcon(iconShape(layer), layer.fillColor or 0xFF000000.toInt(), layer.label, engine, modifier)
 }
 
-private val iconShapes = HashMap<Long, Pair<XmlNode, XmlNode>>()
+private val iconShapes = BoundedCache<Long, Pair<XmlNode, XmlNode>>(256)
+private val iconAttributes = setOf("s", "outlineShape", "fillType", "fillImage", "fillVideo", "mediaFillMode", "mediaCrop", "id", "size", "font", "wrapWidth", "align")
 
 private fun iconShape(layer: Layer): XmlNode {
-    val cached = synchronized(iconShapes) { iconShapes[layer.id] }
+    val cached = iconShapes[layer.id]
     if (cached != null && cached.first === layer.node) return cached.second
-    val shape = XmlNode(layer.kind, layer.node.attrs.filterKeys { it in setOf("s", "outlineShape", "fillType", "fillImage", "fillVideo", "mediaFillMode", "mediaCrop", "id", "size", "font", "wrapWidth", "align") }, layer.node.children.filter { it.name != "transform" && it.name != "fillColor" })
-    synchronized(iconShapes) { if (iconShapes.size >= 256) iconShapes.clear(); iconShapes[layer.id] = layer.node to shape }
+    val shape = XmlNode(layer.kind, layer.node.attrs.filterKeys { it in iconAttributes }, layer.node.children.filter { it.name != "transform" && it.name != "fillColor" })
+    iconShapes[layer.id] = layer.node to shape
     return shape
 }
 
@@ -62,11 +62,11 @@ internal data class IconKey(val shape: XmlNode, val color: Int, val sources: Str
 
 @Composable
 private fun rememberShapePicture(shape: XmlNode, color: Int, engine: EngineThread): ImageBitmap? {
-    val installed by engine.sources.collectAsState()
-    val fonts by remember(engine) { engine.fonts?.revision ?: MutableStateFlow(0L) }.collectAsState()
     val uris = remember(shape) { shape.imageUris() }
     val text = shape.hasText()
-    val key = IconKey(shape, color, sourceIdentity(uris, installed), if (text) engine.textIdentity(fonts) else "")
+    val sources = if (uris.isEmpty()) "" else sourceIdentity(uris, engine.sources.collectAsState().value)
+    val fontKey = if (text) engine.textIdentity(engine.fonts?.revision?.collectAsState()?.value ?: 0L) else ""
+    val key = remember(shape, color, sources, fontKey) { IconKey(shape, color, sources, fontKey) }
     val seed = remember(key) { key.takeIf { it.sources != null && engine.sourcesChecked }?.let { icons[it] } }
     val shown by produceState<Stamped<IconKey, ImageBitmap>?>(null, key) {
         if (seed != null) return@produceState
@@ -92,9 +92,11 @@ internal fun mediaStripPicture(layer: Layer, scene: Scene, engine: EngineThread,
     val record = scene.media(fill.uri)
     val w = record?.width?.takeIf { it > 0 } ?: 1
     val h = record?.height?.takeIf { it > 0 } ?: 1
-    val shape = XmlNode("shape", mapOf("id" to "${layer.id}", "s" to ".rect", "fillType" to "media",
-        "fillImage" to fill.uri, "mediaFillMode" to "stretch"),
-        listOf(XmlNode("property", mapOf("name" to "size", "type" to "vec2", "value" to "${w / 2f},${h / 2f}"))))
+    val shape = remember(layer.id, fill.uri, w, h) {
+        XmlNode("shape", mapOf("id" to "${layer.id}", "s" to ".rect", "fillType" to "media",
+            "fillImage" to fill.uri, "mediaFillMode" to "stretch"),
+            listOf(XmlNode("property", mapOf("name" to "size", "type" to "vec2", "value" to "${w / 2f},${h / 2f}"))))
+    }
     val bitmap = rememberShapePicture(shape, 0, engine) ?: return null
     val turned = record?.orientation == 90 || record?.orientation == 270
     val width = if (turned) h else w
@@ -104,9 +106,9 @@ internal fun mediaStripPicture(layer: Layer, scene: Scene, engine: EngineThread,
     return StripPicture(bitmap, IntOffset((bitmap.width - cropped.width) / 2, (bitmap.height - cropped.height) / 2), cropped)
 }
 
-private val icons = BoundedCache<IconKey, ImageBitmap>(256)
+private val icons = BoundedCache<IconKey, ImageBitmap>(256, bitmapCacheBudget(9), ImageBitmap::estimatedBytes)
 
 internal fun dropShapeIcons() {
     icons.clear()
-    synchronized(iconShapes) { iconShapes.clear() }
+    iconShapes.clear()
 }
