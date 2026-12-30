@@ -110,10 +110,10 @@ fun Layer.asPoints(): Layer? {
 }
 
 object ShapeCatalog {
-    var all: List<ShapeDef> = emptyList()
+    @Volatile var all: List<ShapeDef> = emptyList()
         private set
 
-    fun load(context: Context) {
+    @Synchronized fun load(context: Context) {
         if (all.isNotEmpty()) return
         val root = XmlNode.parse(context.assets.open("shapes.xml").bufferedReader().use { it.readText() })
         all = root.children.map { shape ->

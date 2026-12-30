@@ -347,15 +347,23 @@ object WhatsNewNotes {
 
     fun key(versionName: String): String? = parseVersion(versionName)?.toString()
 
-    fun pending(context: Context, settings: AppSettings): WhatsNew? =
-        pending(
-            versionName = versionName(context),
-            seen = settings.whatsNewSeen,
-            onboarding = settings.onboarding,
+    fun pending(context: Context, settings: AppSettings): WhatsNew? {
+        if (settings.onboarding < ONBOARDING_DONE) return null
+        val seen = settings.whatsNewSeen
+        val key = pendingKey(versionName(context), seen) ?: return null
+        return readPending(
+            key = key,
+            seen = seen,
             available = available(context),
             exists = { exists(context, it) },
             read = { read(context, it) },
         )
+    }
+
+    private fun pendingKey(version: String, seen: String?): String? {
+        val current = key(version) ?: return null
+        return current.takeUnless { seen != null && (seen == it || key(seen) == it) }
+    }
 
     internal fun pending(
         versionName: String,
@@ -366,8 +374,14 @@ object WhatsNewNotes {
         read: (String) -> WhatsNew?,
     ): WhatsNew? {
         if (onboarding < ONBOARDING_DONE) return null
-        val key = key(versionName) ?: return null
-        if (seen != null && (seen == key || key(seen) == key)) return null
+        val key = pendingKey(versionName, seen) ?: return null
+        return readPending(key, seen, available, exists, read)
+    }
+
+    private fun readPending(
+        key: String, seen: String?, available: Collection<String>,
+        exists: (String) -> Boolean, read: (String) -> WhatsNew?,
+    ): WhatsNew? {
         if (available.isNotEmpty()) return candidates(key, available).firstNotNullOfOrNull { read(it) }
         val name = notesFor(key, seen, exists) ?: return null
         return read(name)
@@ -388,7 +402,7 @@ object WhatsNewNotes {
     }
 
     fun unseen(context: Context, settings: AppSettings): Boolean =
-        key(versionName(context)).let { it != null && it != settings.whatsNewSeen && key(settings.whatsNewSeen.orEmpty()) != it }
+        pendingKey(versionName(context), settings.whatsNewSeen) != null
 
     private fun available(context: Context): List<String> =
         runCatching { context.assets.list("whats-new") }.getOrNull().orEmpty()

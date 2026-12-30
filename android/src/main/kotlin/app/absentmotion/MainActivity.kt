@@ -266,12 +266,6 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch(Dispatchers.IO) { ShapeCatalog.load(applicationContext) }
         lifecycleScope.launch(Dispatchers.IO) { app.absentmotion.ai.AiDevice.recover(applicationContext) }
-        lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { app.absentmotion.export.MediaStoreExport(applicationContext).discardAbandoned() }
-            runCatching { app.absentmotion.platform.keepFolderGrants(applicationContext) }
-            runCatching { app.absentmotion.library.sweepStaleTemps(filesDir, cacheDir) }
-            runCatching { app.absentmotion.ai.AiModel.dropReplaced(applicationContext) }
-        }
         val openElement: (String) -> Unit = { id ->
             editor?.let { it.playing = false; it.commitTyping(); it.endGesture(); it.saver.snapshot(it.project) }
             MultiSelect.clear()
@@ -472,7 +466,17 @@ class MainActivity : ComponentActivity() {
         } } }
         }
         Log.i("AMStart", "onCreate took ${SystemClock.elapsedRealtime() - started} ms")
-        androidx.core.view.OneShotPreDrawListener.add(window.decorView) { Log.i("AMStart", "first frame after ${SystemClock.elapsedRealtime() - started} ms") }
+        androidx.core.view.OneShotPreDrawListener.add(window.decorView) {
+            Log.i("AMStart", "first frame after ${SystemClock.elapsedRealtime() - started} ms")
+            window.decorView.post {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { app.absentmotion.export.MediaStoreExport(applicationContext).discardAbandoned() }
+                    runCatching { app.absentmotion.platform.keepFolderGrants(applicationContext) }
+                    runCatching { app.absentmotion.library.sweepStaleTemps(filesDir, cacheDir) }
+                    runCatching { app.absentmotion.ai.AiModel.dropReplaced(applicationContext) }
+                }
+            }
+        }
     }
 
 
