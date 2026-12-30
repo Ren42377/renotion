@@ -2,7 +2,6 @@ package app.absentmotion.ai
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.annotation.StringRes
 import app.absentmotion.Feature
@@ -10,6 +9,7 @@ import app.absentmotion.R
 import app.absentmotion.Tier
 import app.absentmotion.i18n.AppText
 import app.absentmotion.media.decodePicture
+import app.absentmotion.media.pictureBounds
 import app.absentmotion.model.MediaDeclaration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -107,7 +107,7 @@ internal object BestCutout {
             val side = if (small) CUTOUT_SMALL_SIDE else sideOverride ?: cutoutSide(aiRam(context), gpu)
             coroutineContext.ensureActive()
             val turn = original?.orientation ?: 0
-            val stored = decode(context, Uri.parse(uri), limit.coerceAtLeast(1))
+            val stored = decodeMattePicture(context, Uri.parse(uri), limit.coerceAtLeast(1))
             bitmap = stored
             val picture = stored.turned(turn).also { if (it !== stored) { bitmap = it; stored.recycle() } }
             progress(0.2f, AppText.get(R.string.ai_removing_background))
@@ -142,14 +142,21 @@ internal object BestCutout {
         }
     }
 
-    private fun decode(context: Context, uri: Uri, limit: Int): Bitmap {
-        val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        check(bounds.outWidth > 0 && bounds.outHeight > 0) { AppText.get(R.string.ai_cannot_read_image) }
-        val decoded = checkNotNull(decodePicture(resolver, uri, matteLimit(bounds.outWidth, bounds.outHeight, limit), keepOutOfMemory = true)) { AppText.get(R.string.ai_cannot_decode_image) }
-        if (decoded.isMutable && decoded.config == Bitmap.Config.ARGB_8888) return decoded
-        return try { checkNotNull(decoded.copy(Bitmap.Config.ARGB_8888, true)) { AppText.get(R.string.ai_cannot_decode_image) } } finally { decoded.recycle() }
+}
+
+internal fun decodeMattePicture(context: Context, uri: Uri, limit: Int): Bitmap {
+    val resolver = context.contentResolver
+    val bounds = pictureBounds(resolver, uri)
+    check(bounds.outWidth > 0 && bounds.outHeight > 0) { AppText.get(R.string.ai_cannot_read_image) }
+    val side = matteLimit(bounds.outWidth, bounds.outHeight, limit)
+    val decoded = checkNotNull(decodePicture(resolver, uri, side, keepOutOfMemory = true, knownBounds = bounds, mutable = true)) {
+        AppText.get(R.string.ai_cannot_decode_image)
+    }
+    if (decoded.isMutable && decoded.config == Bitmap.Config.ARGB_8888) return decoded
+    return try {
+        checkNotNull(decoded.copy(Bitmap.Config.ARGB_8888, true)) { AppText.get(R.string.ai_cannot_decode_image) }
+    } finally {
+        decoded.recycle()
     }
 }
 

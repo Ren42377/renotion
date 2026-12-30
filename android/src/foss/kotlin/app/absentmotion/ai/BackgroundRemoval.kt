@@ -4,9 +4,7 @@ import app.absentmotion.R
 import app.absentmotion.i18n.AppText
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import app.absentmotion.media.decodePicture
 import app.absentmotion.model.MediaDeclaration
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -53,7 +51,7 @@ internal object BackgroundRemoval {
             progress(0.2f, AppText.get(R.string.ai_loading_model))
             model(context)
             coroutineContext.ensureActive()
-            bitmap = decode(context, Uri.parse(uri), limit.coerceAtLeast(1))
+            bitmap = decodeMattePicture(context, Uri.parse(uri), limit.coerceAtLeast(1))
             val width = bitmap.width
             val height = bitmap.height
             progress(0.2f, AppText.get(R.string.ai_removing_background))
@@ -151,13 +149,4 @@ internal object BackgroundRemoval {
         }
     }
 
-    private fun decode(context: Context, uri: Uri, limit: Int): Bitmap {
-        val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        check(bounds.outWidth > 0 && bounds.outHeight > 0) { AppText.get(R.string.ai_cannot_read_image) }
-        val decoded = checkNotNull(decodePicture(resolver, uri, matteLimit(bounds.outWidth, bounds.outHeight, limit), keepOutOfMemory = true)) { AppText.get(R.string.ai_cannot_decode_image) }
-        if (decoded.isMutable) return decoded
-        return try { checkNotNull(decoded.copy(Bitmap.Config.ARGB_8888, true)) { AppText.get(R.string.ai_cannot_decode_image) } } finally { decoded.recycle() }
-    }
 }

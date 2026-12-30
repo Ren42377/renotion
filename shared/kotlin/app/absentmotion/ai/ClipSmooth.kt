@@ -335,15 +335,21 @@ internal fun smoothingOf(option: String?): Smoothing? {
 }
 
 internal object ClipSmooth {
+    private fun output(context: Context, plan: SmoothPlan): java.io.File {
+        check(plan.seconds <= MAX_MATTE_SECONDS) { AppText.get(R.string.ai_clip_too_long, (MAX_MATTE_SECONDS / 60).toString()) }
+        check(plan.frames <= MAX_SMOOTH_FRAMES) { AppText.get(R.string.smooth_too_many_frames, MAX_SMOOTH_FRAMES.toString()) }
+        val file = aiFile(context, "mp4")
+        val required = plan.bytes * 2
+        check(file.parentFile!!.usableSpace >= required) { AppText.get(R.string.ai_not_enough_storage, (required / 1_000_000).toString()) }
+        return file
+    }
+
     suspend fun run(context: Context, engine: EngineThread, layer: Layer, media: MediaDeclaration, projectFps: Int, smoothing: Smoothing,
                     progress: AiProgress): AiMedia {
         if (app.absentmotion.platform.PlatformFeatures.desktopAi) return app.absentmotion.platform.desktopClipSmooth(context, engine, layer, media, projectFps, smoothing, progress)
         val fill = checkNotNull(layer.mediaFill?.takeIf { it.video }) { AppText.get(R.string.ai_select_video_layer) }
         val plan = checkNotNull(smoothPlan(layer, media, projectFps, smoothing)) { AppText.get(R.string.smooth_nothing) }
-        check(plan.seconds <= MAX_MATTE_SECONDS) { AppText.get(R.string.ai_clip_too_long, (MAX_MATTE_SECONDS / 60).toString()) }
-        check(plan.frames <= MAX_SMOOTH_FRAMES) { AppText.get(R.string.smooth_too_many_frames, MAX_SMOOTH_FRAMES.toString()) }
-        val file = aiFile(context, "mp4")
-        check(file.parentFile!!.usableSpace >= plan.bytes * 2) { AppText.get(R.string.ai_not_enough_storage, (plan.bytes * 2 / 1_000_000).toString()) }
+        val file = output(context, plan)
         val scene = smoothScene(fill, media, plan)
         val frames = minOf(plan.frames, frameCount(scene, plan.fps))
         val spanUs = (plan.seconds * 1_000_000).roundToLong()
@@ -381,10 +387,8 @@ internal object ClipSmooth {
             return app.absentmotion.platform.desktopSlowmo(context, providedEngine, uri, media, fromMs, spanMs, options, upright, progress)
         }
         val plan = checkNotNull(slowmoPlan(media.width, media.height, media.orientation, fromMs, spanMs, options, upright)) { AppText.get(R.string.ai_unable_to_process) }
-        check(plan.outputSeconds <= MAX_MATTE_SECONDS) { AppText.get(R.string.ai_clip_too_long, (MAX_MATTE_SECONDS / 60).toString()) }
-        check(plan.frames <= MAX_SMOOTH_FRAMES) { AppText.get(R.string.smooth_too_many_frames, MAX_SMOOTH_FRAMES.toString()) }
-        val file = aiFile(context, "mp4")
-        check(file.parentFile!!.usableSpace >= plan.bytes * 2) { AppText.get(R.string.ai_not_enough_storage, (plan.bytes * 2 / 1_000_000).toString()) }
+        val smooth = plan.asSmoothPlan
+        val file = output(context, smooth)
         val scene = slowmoScene(uri, media, plan)
         val frames = minOf(plan.frames, frameCount(scene, plan.fps))
         val outUs = (plan.outputSeconds * 1_000_000).roundToLong()
@@ -393,7 +397,7 @@ internal object ClipSmooth {
         try {
             progress(0f, AppText.get(R.string.ai_preparing))
             val started = System.nanoTime()
-            encode(engine, scene, plan.asSmoothPlan, file.path, frames, 0L, outUs, options.smoothing, null) { done ->
+            encode(engine, scene, smooth, file.path, frames, 0L, outUs, options.smoothing, null) { done ->
                 progress(0.98f * done / frames, AppText.get(R.string.smooth_frame, done.toString(), frames.toString()))
             }
             AiDevice.learn(context, options.model.aiModel, AiSmooth.gmac(options.model.level, frames.toDouble(), plan.width, plan.height, aiRam(context)), (System.nanoTime() - started) / 1e9)

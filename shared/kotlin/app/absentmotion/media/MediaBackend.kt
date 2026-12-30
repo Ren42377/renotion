@@ -122,7 +122,7 @@ internal fun firstFrame(context: Context, uri: Uri, size: Int): Bitmap? = openGr
     try { scaledFrame(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, size, size) } finally { release() }
 }
 
-private class SystemDemuxer(private val extractor: MediaExtractor) : Demuxer {
+internal class SystemDemuxer(private val extractor: MediaExtractor) : Demuxer {
     override val trackCount get() = extractor.trackCount
     override val sampleTime get() = extractor.sampleTime
     override val hasSample get() = if (android.os.Build.VERSION.SDK_INT >= 28) extractor.sampleSize >= 0 else extractor.sampleTime >= 0

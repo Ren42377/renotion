@@ -22,7 +22,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
@@ -158,31 +157,15 @@ internal class YuvEncoder(private val codec: MediaCodec, private val mux: Mux) :
         finished = true
     }
 
-    private fun input(): Int {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (System.nanoTime() < deadline) {
-            val index = codec.dequeueInputBuffer(5_000)
-            if (index >= 0) return index
-            drain(false)
-        }
-        error("the encoder stopped taking frames")
+    private fun input(): Int = codec.encoderInput({ drain(false) }) {
+        "the encoder stopped taking frames"
     }
 
-    private fun drain(end: Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (true) {
-            val index = codec.dequeueOutputBuffer(info, if (end) 10_000 else 0)
-            when {
-                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> track = mux.addTrack(codec.outputFormat)
-                index >= 0 -> {
-                    if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0 && track >= 0) mux.write(track, codec.getOutputBuffer(index)!!, info)
-                    codec.releaseOutputBuffer(index, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
-                }
-                !end -> return
-                System.nanoTime() > deadline -> error("the encoder did not finish")
-            }
-        }
+    private fun drain(end: Boolean) = codec.drainEncoder(
+        info, end, { "the encoder did not finish" },
+        { track = mux.addTrack(it) },
+    ) { index ->
+        if (track >= 0) mux.write(track, codec.getOutputBuffer(index)!!, info)
     }
 
     override fun close() {

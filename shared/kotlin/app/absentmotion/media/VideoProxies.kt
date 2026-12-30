@@ -649,6 +649,7 @@ internal fun transcode(
         var decodeDone = false
         var heard = System.nanoTime()
         val output = VideoOutput(encoder, muxer, sound, cancelled, "the encoder did not finish the preview copy")
+        val source = SystemDemuxer(extractor)
         while (!decodeDone) {
             if (cancelled()) return false
             if (hold()) heard = System.nanoTime()
@@ -656,9 +657,7 @@ internal fun transcode(
                 val index = decoder.dequeueInputBuffer(5_000)
                 if (index >= 0) {
                     val pastEnd = endUs != Long.MAX_VALUE && extractor.sampleTime > endUs + END_SLACK_US
-                    val size = if (pastEnd) -1 else extractor.readSampleData(decoder.getInputBuffer(index)!!, 0)
-                    if (size < 0) { decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inputDone = true }
-                    else { decoder.queueInputBuffer(index, 0, size, extractor.sampleTime, 0); extractor.advance() }
+                    inputDone = decoder.queueSample(index, source, pastEnd)
                 }
             }
             val index = decoder.dequeueOutputBuffer(info, 5_000)
@@ -719,6 +718,7 @@ internal fun transcodeJoined(
         var lastUs = -1L
         for ((index, input) in inputs.withIndex()) {
             val extractor = MediaExtractor()
+            val source = SystemDemuxer(extractor)
             var decoder: MediaCodec? = null
             try {
                 extractor.setDataSource(context, Uri.parse(openableUri(input.first)), null)
@@ -737,9 +737,7 @@ internal fun transcodeJoined(
                     if (!inputDone) {
                         val slot = decoder.dequeueInputBuffer(5_000)
                         if (slot >= 0) {
-                            val size = extractor.readSampleData(decoder.getInputBuffer(slot)!!, 0)
-                            if (size < 0) { decoder.queueInputBuffer(slot, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); inputDone = true }
-                            else { decoder.queueInputBuffer(slot, 0, size, extractor.sampleTime, 0); extractor.advance() }
+                            inputDone = decoder.queueSample(slot, source)
                         }
                     }
                     val slot = decoder.dequeueOutputBuffer(info, 5_000)

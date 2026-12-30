@@ -29,7 +29,8 @@ import app.absentmotion.model.VideoTiming
 import app.absentmotion.model.remapped
 import java.io.Closeable
 import java.io.File
-import java.util.concurrent.TimeUnit
+import app.absentmotion.media.drainEncoder
+import app.absentmotion.media.encoderInput
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -284,38 +285,19 @@ internal class MatteEncoder private constructor(private val codec: MediaCodec, p
         finished = true
     }
 
-    private fun input(): Int {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (System.nanoTime() < deadline) {
-            val index = codec.dequeueInputBuffer(5_000)
-            if (index >= 0) return index
-            drain(false)
-        }
-        error(AppText.get(R.string.ai_encoder_not_responding))
+    private fun input(): Int = codec.encoderInput({ drain(false) }) {
+        AppText.get(R.string.ai_encoder_not_responding)
     }
 
-    private fun drain(end: Boolean) {
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (true) {
-            val index = codec.dequeueOutputBuffer(info, if (end) 10_000 else 0)
-            when {
-                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    track = muxer.addTrack(codec.outputFormat)
-                    muxer.start()
-                }
-                index >= 0 -> {
-                    val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-                    if (!config && info.size > 0) {
-                        check(track >= 0) { AppText.get(R.string.ai_encoder_frames_before_format) }
-                        muxer.writeSampleData(track, codec.getOutputBuffer(index)!!, info)
-                    }
-                    codec.releaseOutputBuffer(index, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) return
-                }
-                !end -> return
-                System.nanoTime() > deadline -> error(AppText.get(R.string.ai_encoder_not_finished))
-            }
-        }
+    private fun drain(end: Boolean) = codec.drainEncoder(
+        info, end, { AppText.get(R.string.ai_encoder_not_finished) },
+        { format ->
+            track = muxer.addTrack(format)
+            muxer.start()
+        },
+    ) { index ->
+        check(track >= 0) { AppText.get(R.string.ai_encoder_frames_before_format) }
+        muxer.writeSampleData(track, codec.getOutputBuffer(index)!!, info)
     }
 
     override fun close() {

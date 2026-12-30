@@ -135,12 +135,21 @@ internal fun pictureSample(side: Int, limit: Int): Int {
     return if (side / sample * 2 > limit.coerceAtLeast(1) * 3) sample * 2 else sample
 }
 
-internal fun decodePicture(resolver: ContentResolver, uri: Uri, limit: Int, keepOutOfMemory: Boolean = false, alightColours: Boolean = false): Bitmap? = try {
+internal fun pictureBounds(resolver: ContentResolver, uri: Uri): BitmapFactory.Options {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    return bounds
+}
+
+internal fun decodePicture(
+    resolver: ContentResolver, uri: Uri, limit: Int, keepOutOfMemory: Boolean = false, alightColours: Boolean = false,
+    knownBounds: BitmapFactory.Options? = null, mutable: Boolean = false,
+): Bitmap? = try {
+    val bounds = knownBounds ?: pictureBounds(resolver, uri)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) null else {
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            inMutable = mutable
             if (!alightColours) inPreferredColorSpace = android.graphics.ColorSpace.get(android.graphics.ColorSpace.Named.SRGB)
             inScaled = false
             inSampleSize = pictureSample(maxOf(bounds.outWidth, bounds.outHeight), limit)
