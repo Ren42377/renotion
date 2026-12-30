@@ -12,6 +12,19 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class MuxTest {
+    @Test fun equalTimestampsKeepTrackOrderAndFinalFlushIgnoresEmptyTracks() {
+        val result = mutableListOf<Pair<Int, Long>>()
+        val mux = Interleaver { track, _, time, _ -> result += track to time }
+        repeat(3) { mux.addTrack() }
+        mux.add(2, ByteArray(3), Long.MAX_VALUE, false)
+        mux.add(1, ByteArray(4), 100, false)
+        mux.add(0, ByteArray(5), 100, true)
+        assertEquals(listOf(0 to 100L), result)
+        mux.flush(all = true)
+        assertEquals(listOf(0 to 100L, 1 to 100L, 2 to Long.MAX_VALUE), result)
+        repeat(3) { assertEquals(0L, mux.queued(it)) }
+    }
+
     private class Queued : SampleSink {
         val written = ArrayList<Pair<Int, Long>>()
         private val queues = Interleaver { track, _, timeUs, _ -> written += track to timeUs }

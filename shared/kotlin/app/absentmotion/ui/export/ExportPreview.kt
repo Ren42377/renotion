@@ -164,12 +164,13 @@ private fun StepButton(icon: ImageVector, description: String, enabled: Boolean,
 @Composable
 private fun GifPreview(uri: Uri) {
     val context = LocalContext.current
+    val resources = androidx.compose.ui.platform.LocalResources.current
     var drawable by remember { mutableStateOf<Drawable?>(null) }
     LaunchedEffect(uri) {
         drawable = withContext(Dispatchers.IO) {
             runCatching {
                 if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.contentResolver, uri))
-                else sampledBitmap(MaxSide) { context.contentResolver.openInputStream(uri) }?.let { BitmapDrawable(context.resources, it) }
+                else sampledBitmap(MaxSide) { context.contentResolver.openInputStream(uri) }?.let { BitmapDrawable(resources, it) }
             }.getOrNull()
         }
     }
@@ -239,6 +240,13 @@ private fun VideoPreview(uri: Uri, large: Boolean = false, onTap: (() -> Unit)? 
         }
     }
     val current by rememberUpdatedState(player)
+    fun releaseSurface() {
+        val held = surface ?: return
+        runCatching { current?.setSurface(null) }
+        surface = null
+        held.release()
+    }
+    DisposableEffect(Unit) { onDispose { releaseSurface() } }
     DisposableEffect(player) { onDispose { player?.release(); ready = false; playing = false } }
     LaunchedEffect(player) {
         val p = player ?: return@LaunchedEffect
@@ -308,14 +316,15 @@ private fun VideoPreview(uri: Uri, large: Boolean = false, onTap: (() -> Unit)? 
                         factory = { ctx ->
                             TextureView(ctx).apply {
                                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) { surface = Surface(texture) }
+                                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                                        releaseSurface()
+                                        surface = Surface(texture)
+                                    }
 
                                     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
 
                                     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                                        runCatching { current?.setSurface(null) }
-                                        surface?.release()
-                                        surface = null
+                                        releaseSurface()
                                         return true
                                     }
 

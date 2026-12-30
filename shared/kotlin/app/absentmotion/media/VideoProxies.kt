@@ -555,6 +555,58 @@ private fun proxyPlan(visibleWidth: Int, visibleHeight: Int, fps: Int, shortSide
 
 private const val END_SLACK_US = 500_000L
 
+// Both preview copies and joined exports interleave audio in presentation order.
+private class VideoOutput(
+    private val encoder: MediaCodec,
+    private val muxer: MediaMuxer,
+    private val sound: AudioCopy?,
+    private val cancelled: () -> Boolean,
+    private val timeoutMessage: String,
+) {
+    private val info = MediaCodec.BufferInfo()
+    private var track = -1
+    private var encoded = false
+
+    fun drain(wait: Boolean = false) {
+        var quiet = if (wait) System.nanoTime() else 0L
+        while (!encoded) {
+            val index = encoder.dequeueOutputBuffer(info, if (wait) 10_000 else 0)
+            when {
+                index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                    track = muxer.addTrack(encoder.outputFormat)
+                    sound?.format?.let { sound.track = muxer.addTrack(it) }
+                    muxer.start()
+                }
+                index >= 0 -> {
+                    try {
+                        if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && track >= 0) {
+                            muxer.writeSampleData(track, encoder.getOutputBuffer(index)!!, info)
+                            sound?.copyUntil(muxer, info.presentationTimeUs)
+                        }
+                    } finally {
+                        encoder.releaseOutputBuffer(index, false)
+                    }
+                    encoded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                }
+                else -> {
+                    if (!wait || cancelled()) return
+                    check(System.nanoTime() - quiet < TimeUnit.SECONDS.toNanos(10)) { timeoutMessage }
+                    continue
+                }
+            }
+            if (wait) quiet = System.nanoTime()
+        }
+    }
+
+    fun finish(): Boolean {
+        drain(wait = true)
+        if (!encoded) return false
+        if (track >= 0) sound?.copyUntil(muxer, Long.MAX_VALUE)
+        muxer.stop()
+        return true
+    }
+}
+
 internal fun transcode(
     context: Context, uri: String, out: File, cancelled: () -> Boolean,
     plan: (visibleWidth: Int, visibleHeight: Int, fps: Int) -> VideoPlan = ::proxyPlan, rotation: Int = 0, sound: AudioCopy? = null,
@@ -596,36 +648,8 @@ internal fun transcode(
         val matrix = FloatArray(16)
         var inputDone = false
         var decodeDone = false
-        var muxTrack = -1
-        var encoded = false
         var heard = System.nanoTime()
-        fun drain(wait: Boolean): Boolean {
-            var quiet = System.nanoTime()
-            while (true) {
-                val index = encoder.dequeueOutputBuffer(info, if (wait) 10_000 else 0)
-                when {
-                    index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        muxTrack = muxer.addTrack(encoder.outputFormat)
-                        sound?.format?.let { sound.track = muxer.addTrack(it) }
-                        muxer.start()
-                        quiet = System.nanoTime()
-                    }
-                    index >= 0 -> {
-                        quiet = System.nanoTime()
-                        if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && muxTrack >= 0) {
-                            muxer.writeSampleData(muxTrack, encoder.getOutputBuffer(index)!!, info)
-                            sound?.copyUntil(muxer, info.presentationTimeUs)
-                        }
-                        encoder.releaseOutputBuffer(index, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { encoded = true; return true }
-                    }
-                    else -> if (!wait) return false else {
-                        if (cancelled()) return false
-                        check(System.nanoTime() - quiet < TimeUnit.SECONDS.toNanos(10)) { "the encoder did not finish the preview copy" }
-                    }
-                }
-            }
-        }
+        val output = VideoOutput(encoder, muxer, sound, cancelled, "the encoder did not finish the preview copy")
         while (!decodeDone) {
             if (cancelled()) return false
             if (hold()) heard = System.nanoTime()
@@ -656,12 +680,9 @@ internal fun transcode(
                 }
                 if (decodeDone) encoder.signalEndOfInputStream()
             }
-            drain(false)
+            output.drain()
         }
-        if (!encoded && !drain(true)) return false
-        if (muxTrack >= 0) sound?.copyUntil(muxer, Long.MAX_VALUE)
-        muxer.stop()
-        return true
+        return output.finish()
     } finally {
         runCatching { decoder?.stop() }; decoder?.release()
         decoderSurface?.release()
@@ -694,36 +715,8 @@ internal fun transcodeJoined(
         muxer = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val info = MediaCodec.BufferInfo()
         val matrix = FloatArray(16)
-        var muxTrack = -1
-        var encoded = false
         val totalUs = startsUs.last().coerceAtLeast(1)
-        fun drain(wait: Boolean): Boolean {
-            var quiet = System.nanoTime()
-            while (true) {
-                val index = encoder.dequeueOutputBuffer(info, if (wait) 10_000 else 0)
-                when {
-                    index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        muxTrack = muxer.addTrack(encoder.outputFormat)
-                        sound?.format?.let { sound.track = muxer.addTrack(it) }
-                        muxer.start()
-                        quiet = System.nanoTime()
-                    }
-                    index >= 0 -> {
-                        quiet = System.nanoTime()
-                        if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && muxTrack >= 0) {
-                            muxer.writeSampleData(muxTrack, encoder.getOutputBuffer(index)!!, info)
-                            sound?.copyUntil(muxer, info.presentationTimeUs)
-                        }
-                        encoder.releaseOutputBuffer(index, false)
-                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { encoded = true; return true }
-                    }
-                    else -> if (!wait) return false else {
-                        if (cancelled()) return false
-                        check(System.nanoTime() - quiet < TimeUnit.SECONDS.toNanos(10)) { "the encoder did not finish the joined video" }
-                    }
-                }
-            }
-        }
+        val output = VideoOutput(encoder, muxer, sound, cancelled, "the encoder did not finish the joined video")
         var lastUs = -1L
         for ((index, input) in inputs.withIndex()) {
             val extractor = MediaExtractor()
@@ -767,7 +760,7 @@ internal fun transcodeJoined(
                             progress((at.toFloat() / totalUs).coerceIn(0f, 0.99f))
                         }
                     }
-                    drain(false)
+                    output.drain()
                 }
             } finally {
                 runCatching { decoder?.stop() }; decoder?.release()
@@ -776,10 +769,7 @@ internal fun transcodeJoined(
         }
         check(lastUs >= 0) { "no frames were decoded" }
         encoder.signalEndOfInputStream()
-        if (!encoded && !drain(true)) return false
-        if (muxTrack >= 0) sound?.copyUntil(muxer, Long.MAX_VALUE)
-        muxer.stop()
-        return true
+        return output.finish()
     } finally {
         surface?.release()
         frames?.release()

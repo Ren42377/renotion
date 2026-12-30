@@ -776,27 +776,30 @@ internal fun drain(codec: MediaCodec, mux: Mux, stop: AtomicBoolean, ptsShift: L
                 track = mux.addTrack(format)
             }
             index >= 0 -> {
-                if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                    if (!first) { first = true; shift = info.presentationTimeUs }
-                    if (trace) android.util.Log.i("AMAac", "packet pts=${info.presentationTimeUs} shift=$shift size=${info.size}")
-                    val timestamp = if (audioTime != null) audioTime.map(info.presentationTimeUs)
-                        else (info.presentationTimeUs - shift).takeIf { it >= 0 }
-                    if (timestamp != null && timestamp < totalUs) {
-                        info.presentationTimeUs = timestamp
-                        val output = codec.getOutputBuffer(index)!!
-                        val cropped = if (videoCrop != null && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) {
-                            val bytes = ByteArray(info.size)
-                            output.duplicate().apply { position(info.offset); limit(info.offset + info.size) }.get(bytes)
-                            runCatching { cropAvcParameterSets(bytes, videoCrop.first, videoCrop.second) }.getOrNull()
-                        } else null
-                        if (cropped != null) {
-                            info.offset = 0
-                            info.size = cropped.size
+                try {
+                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        if (!first) { first = true; shift = info.presentationTimeUs }
+                        if (trace) android.util.Log.i("AMAac", "packet pts=${info.presentationTimeUs} shift=$shift size=${info.size}")
+                        val timestamp = if (audioTime != null) audioTime.map(info.presentationTimeUs)
+                            else (info.presentationTimeUs - shift).takeIf { it >= 0 }
+                        if (timestamp != null && timestamp < totalUs) {
+                            info.presentationTimeUs = timestamp
+                            val output = codec.getOutputBuffer(index)!!
+                            val cropped = if (videoCrop != null && info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0) {
+                                val bytes = ByteArray(info.size)
+                                output.duplicate().apply { position(info.offset); limit(info.offset + info.size) }.get(bytes)
+                                runCatching { cropAvcParameterSets(bytes, videoCrop.first, videoCrop.second) }.getOrNull()
+                            } else null
+                            if (cropped != null) {
+                                info.offset = 0
+                                info.size = cropped.size
+                            }
+                            mux.write(track, cropped?.let(ByteBuffer::wrap) ?: output, info)
                         }
-                        mux.write(track, cropped?.let(ByteBuffer::wrap) ?: output, info)
                     }
+                } finally {
+                    codec.releaseOutputBuffer(index, false)
                 }
-                codec.releaseOutputBuffer(index, false)
                 if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
                     if (track >= 0) mux.end(track)
                     return

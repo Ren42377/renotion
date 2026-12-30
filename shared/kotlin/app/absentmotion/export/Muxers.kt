@@ -26,34 +26,49 @@ internal interface SampleSink {
 internal class Interleaver(private val emit: (track: Int, data: ByteArray, timeUs: Long, key: Boolean) -> Unit) {
     private class Sample(val data: ByteArray, val timeUs: Long, val key: Boolean)
 
-    private val queues = ArrayList<ArrayDeque<Sample>>()
-    private val ended = ArrayList<Boolean>()
-    private val bytes = ArrayList<Long>()
+    private class Track {
+        val samples = ArrayDeque<Sample>()
+        var ended = false
+        var bytes = 0L
+    }
+    private val tracks = ArrayList<Track>()
 
     fun addTrack() {
-        queues += ArrayDeque<Sample>()
-        ended += false
-        bytes += 0L
+        tracks.add(Track())
     }
 
     fun add(track: Int, data: ByteArray, timeUs: Long, key: Boolean) {
-        queues[track].addLast(Sample(data, timeUs, key))
-        bytes[track] += data.size.toLong()
+        val queue = tracks[track]
+        queue.samples.addLast(Sample(data, timeUs, key))
+        queue.bytes += data.size
         flush(all = false)
     }
 
     fun end(track: Int) {
-        ended[track] = true
+        tracks[track].ended = true
         flush(all = false)
     }
 
-    fun queued(track: Int): Long = bytes[track]
+    fun queued(track: Int): Long = tracks[track].bytes
 
     fun flush(all: Boolean) {
-        while (all || queues.indices.none { queues[it].isEmpty() && !ended[it] }) {
-            val next = queues.indices.filter { queues[it].isNotEmpty() }.minByOrNull { queues[it].first().timeUs } ?: return
-            val sample = queues[next].removeFirst()
-            bytes[next] -= sample.data.size.toLong()
+        while (true) {
+            var next = -1
+            var earliest = Long.MAX_VALUE
+            for (index in tracks.indices) {
+                val queue = tracks[index]
+                val head = queue.samples.firstOrNull()
+                if (head == null) {
+                    if (!all && !queue.ended) return
+                } else if (next < 0 || head.timeUs < earliest) {
+                    next = index
+                    earliest = head.timeUs
+                }
+            }
+            if (next < 0) return
+            val queue = tracks[next]
+            val sample = queue.samples.removeFirst()
+            queue.bytes -= sample.data.size
             emit(next, sample.data, sample.timeUs, sample.key)
         }
     }
