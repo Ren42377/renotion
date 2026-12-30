@@ -88,7 +88,7 @@
     <string name="export_save_gif">‏GIF محفوظ کریں</string>
     <string name="export_save_image">تصویر محفوظ کریں</string>
     <string name="export_saving">محفوظ ہو رہا ہے…</string>
-    <string name="keep_absentmotion_open_and_your_screen">ایکسپورٹ مکمل ہونے تک Renotion کھلا اور اسکرین آن رکھیں۔</string>
+    <string name="keep_renotion_open_and_your_screen">ایکسپورٹ مکمل ہونے تک Renotion کھلا اور اسکرین آن رکھیں۔</string>
     <string name="gif">GIF</string>
     <string name="export">ایکسپورٹ</string>
     <string name="also_keep_a_copy_as_a">ایک کاپی ٹیمپلیٹ کے طور پر بھی رکھیں</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">یہ پروجیکٹ کھولا نہیں جا سکا</string>
     <string name="restore">بحال کریں</string>
     <string name="discard">مسترد کریں</string>
-    <string name="absentmotion_closed_unexpectedly">‏Renotion غیر متوقع طور پر بند ہو گیا</string>
+    <string name="renotion_closed_unexpectedly">‏Renotion غیر متوقع طور پر بند ہو گیا</string>
     <string name="restore_this_version">یہ ورژن بحال کریں؟</string>
     <string name="no_earlier_versions_yet_a_version">ابھی کوئی پرانا ورژن نہیں۔ پروجیکٹ ہر بار کھلنے یا بند ہونے پر، اور ایڈٹنگ کے دوران ہر دو منٹ میں ایک ورژن محفوظ کیا جاتا ہے۔</string>
     <string name="still_working">ابھی کام جاری ہے…</string>
@@ -739,7 +739,7 @@
     <string name="about_version">ورژن %1$s</string>
     <string name="about_licence_line">مفت اور اوپن سورس، Apache License 2.0 کے تحت لائسنس یافتہ۔</string>
     <string name="about_independent_note">‏Renotion ایک آزاد پروجیکٹ ہے۔ یہ کسی دوسرے ایپ بنانے والے سے وابستہ نہیں، نہ ان کی توثیق یا سرپرستی حاصل ہے؛ دیگر مصنوعات کے نام ان کے مالکان کے ہیں۔</string>
-    <string name="about_compatibility_note">‏AbsentMotion، Alight Motion سے ایکسپورٹ کی گئی scene XML فائلیں اور .amproj پیکجز کھول سکتا ہے، اور scene XML اسی فارمیٹ میں ایکسپورٹ کرتا ہے۔ یہ اپنے پیکجز .absproj کے طور پر محفوظ کرتا ہے۔</string>
+    <string name="about_compatibility_note">‏Renotion، Alight Motion سے ایکسپورٹ کی گئی scene XML فائلیں اور .amproj پیکجز کھول سکتا ہے، اور scene XML اسی فارمیٹ میں ایکسپورٹ کرتا ہے۔ یہ اپنے پیکجز .absproj کے طور پر محفوظ کرتا ہے۔</string>
     <string name="about_loading">لوڈ ہو رہا ہے…</string>
     <string name="about_licence_unreadable">لائسنس کا متن پڑھا نہیں جا سکا۔</string>
     <string name="template_use_title">ٹیمپلیٹ استعمال کریں</string>

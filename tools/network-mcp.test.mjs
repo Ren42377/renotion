@@ -17,7 +17,7 @@ test('Wi-Fi profile accepts only private IPv4 endpoints',()=>{
 })
 
 test('bounded mDNS parser reads a compressed service record and rejects cycles',()=>{
-  const host=Buffer.from('\x0fAbsentMotion-ab\x0a_renmotion\x04_tcp\x05local\x00','binary')
+  const host=Buffer.from('\x0bRenotion-ab\x0a_renmotion\x04_tcp\x05local\x00','binary')
   const packet=Buffer.concat([Buffer.from('000084000000000200000000','hex'),host,
     Buffer.from('00210001000000780007000000009a9d00c00c0010000100000078004443','hex'),Buffer.from('id='+'a'.repeat(64))])
   const data=records(packet)

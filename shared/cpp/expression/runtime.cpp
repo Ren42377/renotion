@@ -105,7 +105,7 @@ JSValue bootstrap(JSContext* ctx) {
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_app_absentmotion_model_ExpressionNative_rewrite(JNIEnv* env,jobject,jbyteArray script) {
+Java_app_renotion_model_ExpressionNative_rewrite(JNIEnv* env,jobject,jbyteArray script) {
     auto n = env->GetArrayLength(script);
     if (n < 1 || n > 16384) return nullptr;
     std::vector<unsigned char> input(n), output(256 * 1024);
@@ -115,7 +115,7 @@ Java_app_absentmotion_model_ExpressionNative_rewrite(JNIEnv* env,jobject,jbyteAr
 }
 
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_app_absentmotion_model_ExpressionNative_render(JNIEnv* env,jobject,jobject reader,jbyteArray model,jbyteArray times) {
+Java_app_renotion_model_ExpressionNative_render(JNIEnv* env,jobject,jobject reader,jbyteArray model,jbyteArray times) {
     auto method = env->GetMethodID(env->GetObjectClass(reader),"read","(ID)[B");
     if (!method) return nullptr;
     auto rt = JS_NewRuntime();

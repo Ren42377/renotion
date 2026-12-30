@@ -1,8 +1,8 @@
 <resources>
-    <string name="mcp_widget_name">AbsentMotion · MCP</string>
+    <string name="mcp_widget_name">Renotion · MCP</string>
     <string name="mcp_widget_description">Pantau sesi lokal, buka editor, atau putuskan MCP.</string>
     <string name="mw_editor">Editor</string>
-    <string name="mw_open">Buka AbsentMotion</string>
+    <string name="mw_open">Buka Renotion</string>
     <string name="mw_manage">Kelola MCP</string>
     <string name="mw_setup">Atur MCP</string>
     <string name="mw_short">MCP</string>

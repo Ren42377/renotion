@@ -23,7 +23,7 @@ if (toolVerificationOff && gradle.startParameter.taskNames.any { it.contains("Re
 }
 
 android {
-    namespace = "app.absentmotion"
+    namespace = "app.renotion"
 
     packaging {
         jniLibs { useLegacyPackaging = true }

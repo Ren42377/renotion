@@ -88,7 +88,7 @@
     <string name="export_save_gif">Сохранить GIF</string>
     <string name="export_save_image">Сохранить изображение</string>
     <string name="export_saving">Сохранение…</string>
-    <string name="keep_absentmotion_open_and_your_screen">Держите Renotion открытым, а экран включённым, пока экспорт не завершится.</string>
+    <string name="keep_renotion_open_and_your_screen">Держите Renotion открытым, а экран включённым, пока экспорт не завершится.</string>
     <string name="gif">GIF</string>
     <string name="export">Экспорт</string>
     <string name="also_keep_a_copy_as_a">Также сохранить копию как шаблон</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">Не удалось открыть этот проект</string>
     <string name="restore">Восстановить</string>
     <string name="discard">Отклонить</string>
-    <string name="absentmotion_closed_unexpectedly">Renotion неожиданно закрылось</string>
+    <string name="renotion_closed_unexpectedly">Renotion неожиданно закрылось</string>
     <string name="restore_this_version">Восстановить эту версию?</string>
     <string name="no_earlier_versions_yet_a_version">Ранних версий пока нет. Версия сохраняется при каждом открытии и закрытии проекта, а также каждые две минуты во время редактирования.</string>
     <string name="still_working">Ещё работаем…</string>
@@ -755,7 +755,7 @@
     <string name="about_version">Версия %1$s</string>
     <string name="about_licence_line">Бесплатно и с открытым исходным кодом, лицензия Apache 2.0.</string>
     <string name="about_independent_note">Renotion — независимый проект. Он не связан с другими разработчиками приложений, не поддерживается и не спонсируется ими; названия других продуктов принадлежат их владельцам.</string>
-    <string name="about_compatibility_note">AbsentMotion открывает XML-файлы сцен и пакеты .amproj, экспортированные из Alight Motion, и экспортирует сцену XML в том же формате. Свои пакеты он сохраняет как .absproj.</string>
+    <string name="about_compatibility_note">Renotion открывает XML-файлы сцен и пакеты .amproj, экспортированные из Alight Motion, и экспортирует сцену XML в том же формате. Свои пакеты он сохраняет как .absproj.</string>
     <string name="about_loading">Загрузка…</string>
     <string name="about_licence_unreadable">Не удалось прочитать текст лицензии.</string>
     <string name="template_use_title">Использовать шаблон</string>

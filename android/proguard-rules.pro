@@ -4,7 +4,7 @@
     native <methods>;
 }
 # QuickJS looks these up through GetMethodID.
--keepclassmembers class app.absentmotion.model.ExpressionProgram {
+-keepclassmembers class app.renotion.model.ExpressionProgram {
     byte[] read(int,double);
     byte[] pixels(int,double,double,double,double,double,boolean);
 }

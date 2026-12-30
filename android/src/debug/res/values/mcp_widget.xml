@@ -1,8 +1,8 @@
 <resources>
-    <string name="mcp_widget_name">AbsentMotion · MCP</string>
+    <string name="mcp_widget_name">Renotion · MCP</string>
     <string name="mcp_widget_description">Monitor the local session, open the editor or disconnect MCP.</string>
     <string name="mw_editor">Editor</string>
-    <string name="mw_open">Open AbsentMotion</string>
+    <string name="mw_open">Open Renotion</string>
     <string name="mw_manage">MCP settings</string>
     <string name="mw_setup">Set up MCP</string>
     <string name="mw_short">MCP</string>

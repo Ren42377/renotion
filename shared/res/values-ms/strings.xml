@@ -88,7 +88,7 @@
     <string name="export_save_gif">Simpan GIF</string>
     <string name="export_save_image">Simpan imej</string>
     <string name="export_saving">Menyimpan…</string>
-    <string name="keep_absentmotion_open_and_your_screen">Pastikan Renotion dibuka dan skrin kekal hidup sehingga eksport selesai.</string>
+    <string name="keep_renotion_open_and_your_screen">Pastikan Renotion dibuka dan skrin kekal hidup sehingga eksport selesai.</string>
     <string name="gif">GIF</string>
     <string name="export">Eksport</string>
     <string name="also_keep_a_copy_as_a">Juga simpan salinan sebagai templat</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">Tidak dapat membuka projek ini</string>
     <string name="restore">Pulihkan</string>
     <string name="discard">Buang</string>
-    <string name="absentmotion_closed_unexpectedly">Renotion ditutup secara tidak dijangka</string>
+    <string name="renotion_closed_unexpectedly">Renotion ditutup secara tidak dijangka</string>
     <string name="restore_this_version">Pulihkan versi ini?</string>
     <string name="no_earlier_versions_yet_a_version">Belum ada versi terdahulu. Versi disimpan setiap kali projek dibuka atau ditutup, dan setiap dua minit semasa anda menyunting.</string>
     <string name="still_working">Masih memproses…</string>
@@ -731,7 +731,7 @@
     <string name="about_version">Versi %1$s</string>
     <string name="about_licence_line">Percuma dan sumber terbuka, dilesenkan di bawah Apache License 2.0.</string>
     <string name="about_independent_note">Renotion ialah projek bebas. Ia tidak bergabung dengan, disokong oleh atau ditaja oleh mana-mana pembuat aplikasi lain; nama produk lain milik pemiliknya masing-masing.</string>
-    <string name="about_compatibility_note">AbsentMotion boleh membuka fail XML scene dan pakej .amproj yang dieksport daripada Alight Motion, dan ia mengeksport XML scene dalam format yang sama. Ia menyimpan pakejnya sendiri sebagai .absproj.</string>
+    <string name="about_compatibility_note">Renotion boleh membuka fail XML scene dan pakej .amproj yang dieksport daripada Alight Motion, dan ia mengeksport XML scene dalam format yang sama. Ia menyimpan pakejnya sendiri sebagai .absproj.</string>
     <string name="about_loading">Memuatkan…</string>
     <string name="about_licence_unreadable">Teks lesen tidak dapat dibaca.</string>
     <string name="template_use_title">Guna Templat</string>

@@ -122,27 +122,27 @@ int64_t micros(const Track& t, int64_t ticks, double start) {
 
 extern "C" {
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_open(JNIEnv* env, jobject, jstring path) {
+JNIEXPORT jlong JNICALL Java_app_renotion_ffamp_FfampNative_open(JNIEnv* env, jobject, jstring path) {
     std::string error;
     auto reader = Reader::open(text(env, path).c_str(), &error);
     if (!reader) { lastError = error.empty() ? "cannot open" : error; return 0; }
     return reinterpret_cast<jlong>(new Opened{std::move(reader)});
 }
 
-JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_error(JNIEnv* env, jobject) { return env->NewStringUTF(lastError.c_str()); }
+JNIEXPORT jstring JNICALL Java_app_renotion_ffamp_FfampNative_error(JNIEnv* env, jobject) { return env->NewStringUTF(lastError.c_str()); }
 
-JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_close(JNIEnv*, jobject, jlong h) { delete opened(h); }
+JNIEXPORT void JNICALL Java_app_renotion_ffamp_FfampNative_close(JNIEnv*, jobject, jlong h) { delete opened(h); }
 
-JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_container(JNIEnv* env, jobject, jlong h) { return env->NewStringUTF(opened(h)->reader->format()); }
+JNIEXPORT jstring JNICALL Java_app_renotion_ffamp_FfampNative_container(JNIEnv* env, jobject, jlong h) { return env->NewStringUTF(opened(h)->reader->format()); }
 
-JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_tracks(JNIEnv*, jobject, jlong h) { return jint(opened(h)->reader->tracks().size()); }
+JNIEXPORT jint JNICALL Java_app_renotion_ffamp_FfampNative_tracks(JNIEnv*, jobject, jlong h) { return jint(opened(h)->reader->tracks().size()); }
 
-JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_mime(JNIEnv* env, jobject, jlong h, jint t) {
+JNIEXPORT jstring JNICALL Java_app_renotion_ffamp_FfampNative_mime(JNIEnv* env, jobject, jlong h, jint t) {
     const Track* track = trackOf(h, t);
     return env->NewStringUTF(track ? android::mime(*track).c_str() : "");
 }
 
-JNIEXPORT jlongArray JNICALL Java_app_absentmotion_ffamp_FfampNative_track(JNIEnv* env, jobject, jlong h, jint t) {
+JNIEXPORT jlongArray JNICALL Java_app_renotion_ffamp_FfampNative_track(JNIEnv* env, jobject, jlong h, jint t) {
     const Track* k = trackOf(h, t);
     if (!k) return nullptr;
     uint32_t largest = 0;
@@ -159,7 +159,7 @@ JNIEXPORT jlongArray JNICALL Java_app_absentmotion_ffamp_FfampNative_track(JNIEn
     return out;
 }
 
-JNIEXPORT jobjectArray JNICALL Java_app_absentmotion_ffamp_FfampNative_csd(JNIEnv* env, jobject, jlong h, jint t) {
+JNIEXPORT jobjectArray JNICALL Java_app_renotion_ffamp_FfampNative_csd(JNIEnv* env, jobject, jlong h, jint t) {
     const Track* k = trackOf(h, t);
     auto parts = k ? android::codecConfig(*k) : std::vector<std::vector<uint8_t>>();
     jobjectArray out = env->NewObjectArray(jsize(parts.size()), env->FindClass("[B"), nullptr);
@@ -172,7 +172,7 @@ JNIEXPORT jobjectArray JNICALL Java_app_absentmotion_ffamp_FfampNative_csd(JNIEn
     return out;
 }
 
-JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_table(JNIEnv* env, jobject, jlong h, jint t, jlongArray pts, jintArray sizes, jbooleanArray syncs) {
+JNIEXPORT void JNICALL Java_app_renotion_ffamp_FfampNative_table(JNIEnv* env, jobject, jlong h, jint t, jlongArray pts, jintArray sizes, jbooleanArray syncs) {
     const Track* k = trackOf(h, t);
     if (!k) return;
     const size_t n = k->samples.size();
@@ -190,7 +190,7 @@ JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_table(JNIEnv* env
     env->SetBooleanArrayRegion(syncs, 0, jsize(n), keys.data());
 }
 
-JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_read(JNIEnv* env, jobject, jlong h, jint t, jint index, jobject buffer, jint offset) {
+JNIEXPORT jint JNICALL Java_app_renotion_ffamp_FfampNative_read(JNIEnv* env, jobject, jlong h, jint t, jint index, jobject buffer, jint offset) {
     const Track* k = trackOf(h, t);
     if (!k || !buffer || offset < 0 || index < 0 || size_t(index) >= k->samples.size()) return -1;
     auto* base = static_cast<uint8_t*>(env->GetDirectBufferAddress(buffer));
@@ -212,7 +212,7 @@ JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_read(JNIEnv* env,
 }
 
 // BlockAdditional is a separate compressed VP9 image, not part of the colour packet.
-JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_readAlpha(JNIEnv* env, jobject, jlong h, jint track, jint index, jobject buffer) {
+JNIEXPORT jint JNICALL Java_app_renotion_ffamp_FfampNative_readAlpha(JNIEnv* env, jobject, jlong h, jint track, jint index, jobject buffer) {
     const Track* t = trackOf(h, track);
     if (!t || index < 0 || size_t(index) >= t->samples.size()) return -1;
     auto* data = static_cast<uint8_t*>(env->GetDirectBufferAddress(buffer));
@@ -224,7 +224,7 @@ JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_readAlpha(JNIEnv*
     return jint(alpha.size());
 }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoOpen(JNIEnv*, jobject, jlong h, jint t) {
+JNIEXPORT jlong JNICALL Java_app_renotion_ffamp_FfampNative_videoOpen(JNIEnv*, jobject, jlong h, jint t) {
     const Track* k = trackOf(h, t);
     if (!k) return 0;
     std::string error;
@@ -236,9 +236,9 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoOpen(JNIEnv
     return reinterpret_cast<jlong>(new Video{opened(h), k, std::move(soft), {}, {}, std::move(later), start, {}});
 }
 
-JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_videoName(JNIEnv* env, jobject, jlong v) { return env->NewStringUTF(reinterpret_cast<Video*>(v)->soft->name()); }
+JNIEXPORT jstring JNICALL Java_app_renotion_ffamp_FfampNative_videoName(JNIEnv* env, jobject, jlong v) { return env->NewStringUTF(reinterpret_cast<Video*>(v)->soft->name()); }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_proResPicture(
+JNIEXPORT jlong JNICALL Java_app_renotion_ffamp_FfampNative_proResPicture(
         JNIEnv* env, jobject, jlong v, jint index, jintArray coefficients, jint step, jintArray shape) {
     auto* d = reinterpret_cast<Video*>(v);
     if (!d || index < 0 || size_t(index) >= d->track->samples.size() ||
@@ -280,7 +280,7 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_proResPicture(
     return reinterpret_cast<jlong>(result);
 }
 
-JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_videoFeed(JNIEnv*, jobject, jlong v, jint index) {
+JNIEXPORT jint JNICALL Java_app_renotion_ffamp_FfampNative_videoFeed(JNIEnv*, jobject, jlong v, jint index) {
     auto* d = reinterpret_cast<Video*>(v);
     std::vector<android::SoftPicture> out;
     if (index < 0) d->soft->drain(out);
@@ -295,7 +295,7 @@ JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_videoFeed(JNIEnv*
     return jint(d->ready.size());
 }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoTake(JNIEnv* env, jobject, jlong v, jobject buffer, jintArray shape) {
+JNIEXPORT jlong JNICALL Java_app_renotion_ffamp_FfampNative_videoTake(JNIEnv* env, jobject, jlong v, jobject buffer, jintArray shape) {
     auto* d = reinterpret_cast<Video*>(v);
     if (d->ready.empty()) return INT64_MIN;
     const android::SoftPicture& p = d->ready.front();
@@ -314,15 +314,15 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoTake(JNIEnv
     return stamp;
 }
 
-JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_videoReset(JNIEnv*, jobject, jlong v) {
+JNIEXPORT void JNICALL Java_app_renotion_ffamp_FfampNative_videoReset(JNIEnv*, jobject, jlong v) {
     auto* d = reinterpret_cast<Video*>(v);
     d->soft->reset();
     d->ready.clear();
 }
 
-JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_videoClose(JNIEnv*, jobject, jlong v) { delete reinterpret_cast<Video*>(v); }
+JNIEXPORT void JNICALL Java_app_renotion_ffamp_FfampNative_videoClose(JNIEnv*, jobject, jlong v) { delete reinterpret_cast<Video*>(v); }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_audioOpen(JNIEnv*, jobject, jlong h, jint t) {
+JNIEXPORT jlong JNICALL Java_app_renotion_ffamp_FfampNative_audioOpen(JNIEnv*, jobject, jlong h, jint t) {
     const Track* k = trackOf(h, t);
     if (!k) return 0;
     std::string error;
@@ -331,7 +331,7 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_audioOpen(JNIEnv
     return reinterpret_cast<jlong>(new Audio{std::move(decoder)});
 }
 
-JNIEXPORT jlongArray JNICALL Java_app_absentmotion_ffamp_FfampNative_audioShape(JNIEnv* env, jobject, jlong a) {
+JNIEXPORT jlongArray JNICALL Java_app_renotion_ffamp_FfampNative_audioShape(JNIEnv* env, jobject, jlong a) {
     auto& d = *reinterpret_cast<Audio*>(a)->decoder;
     const jlong values[4] = {d.sampleRate(), d.channels(), d.length(), jlong(d.layout())};
     jlongArray out = env->NewLongArray(4);
@@ -340,7 +340,7 @@ JNIEXPORT jlongArray JNICALL Java_app_absentmotion_ffamp_FfampNative_audioShape(
     return out;
 }
 
-JNIEXPORT jboolean JNICALL Java_app_absentmotion_ffamp_FfampNative_audioRead(JNIEnv* env, jobject, jlong a, jlong start, jint frames, jfloatArray out) {
+JNIEXPORT jboolean JNICALL Java_app_renotion_ffamp_FfampNative_audioRead(JNIEnv* env, jobject, jlong a, jlong start, jint frames, jfloatArray out) {
     if (!a || !out || frames < 0) return JNI_FALSE;
     auto& d = *reinterpret_cast<Audio*>(a)->decoder;
     if (env->GetArrayLength(out) < jlong(frames) * jlong(d.channels())) return JNI_FALSE;
@@ -350,7 +350,7 @@ JNIEXPORT jboolean JNICALL Java_app_absentmotion_ffamp_FfampNative_audioRead(JNI
     return JNI_TRUE;
 }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* env, jobject, jobject yPlane, jobject uPlane, jobject vPlane, jobject alphaPlane, jint yRow, jint uvRow, jint width, jint height, jintArray coefficients, jint step) {
+JNIEXPORT jlong JNICALL Java_app_renotion_ffamp_FfampNative_picture(JNIEnv* env, jobject, jobject yPlane, jobject uPlane, jobject vPlane, jobject alphaPlane, jint yRow, jint uvRow, jint width, jint height, jintArray coefficients, jint step) {
     if ((step != 1 && step != 2) || width % step || height % step) return 0;
     auto* y = static_cast<const uint8_t*>(env->GetDirectBufferAddress(yPlane));
     auto* u = static_cast<const uint8_t*>(env->GetDirectBufferAddress(uPlane));
@@ -396,21 +396,21 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* 
     return reinterpret_cast<jlong>(buffer);
 }
 
-JNIEXPORT jobject JNICALL Java_app_absentmotion_ffamp_FfampNative_pictureBuffer(JNIEnv* env, jobject, jlong picture) {
+JNIEXPORT jobject JNICALL Java_app_renotion_ffamp_FfampNative_pictureBuffer(JNIEnv* env, jobject, jlong picture) {
     return AHardwareBuffer_toHardwareBuffer(env, reinterpret_cast<AHardwareBuffer*>(picture));
 }
 
-JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_pictureRelease(JNIEnv*, jobject, jlong picture) { AHardwareBuffer_release(reinterpret_cast<AHardwareBuffer*>(picture)); }
+JNIEXPORT void JNICALL Java_app_renotion_ffamp_FfampNative_pictureRelease(JNIEnv*, jobject, jlong picture) { AHardwareBuffer_release(reinterpret_cast<AHardwareBuffer*>(picture)); }
 
-JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_audioClose(JNIEnv*, jobject, jlong a) { delete reinterpret_cast<Audio*>(a); }
+JNIEXPORT void JNICALL Java_app_renotion_ffamp_FfampNative_audioClose(JNIEnv*, jobject, jlong a) { delete reinterpret_cast<Audio*>(a); }
 
-JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_merge(JNIEnv* env, jobject, jstring video, jstring audio, jstring output, jobject progress) {
+JNIEXPORT jstring JNICALL Java_app_renotion_ffamp_FfampNative_merge(JNIEnv* env, jobject, jstring video, jstring audio, jstring output, jobject progress) {
     std::string error;
     const bool ok = merge(text(env, video), text(env, audio), text(env, output), stepper(env, progress), &error);
     return problem(env, ok, error);
 }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_clearOpen(JNIEnv* env, jobject, jstring path, jint width, jint height, jint fps) {
+JNIEXPORT jlong JNICALL Java_app_renotion_ffamp_FfampNative_clearOpen(JNIEnv* env, jobject, jstring path, jint width, jint height, jint fps) {
     EncodeSpec spec;
     spec.width = width;
     spec.height = height;
@@ -438,7 +438,7 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_clearOpen(JNIEnv
     return reinterpret_cast<jlong>(made.release());
 }
 
-JNIEXPORT jboolean JNICALL Java_app_absentmotion_ffamp_FfampNative_clearFrame(JNIEnv* env, jobject, jlong h, jbyteArray rgba) {
+JNIEXPORT jboolean JNICALL Java_app_renotion_ffamp_FfampNative_clearFrame(JNIEnv* env, jobject, jlong h, jbyteArray rgba) {
     auto* c = reinterpret_cast<Clear*>(h);
     if (env->GetArrayLength(rgba) < c->bytes) return JNI_FALSE;
     jbyte* raw = env->GetByteArrayElements(rgba, nullptr);
@@ -449,16 +449,16 @@ JNIEXPORT jboolean JNICALL Java_app_absentmotion_ffamp_FfampNative_clearFrame(JN
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
-JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_clearFinish(JNIEnv* env, jobject, jlong h) {
+JNIEXPORT jstring JNICALL Java_app_renotion_ffamp_FfampNative_clearFinish(JNIEnv* env, jobject, jlong h) {
     auto* c = reinterpret_cast<Clear*>(h);
     std::string error;
     const bool ok = c->encoder->finish() && c->drain() && c->writer->finish(&error);
     return problem(env, ok, error);
 }
 
-JNIEXPORT void JNICALL Java_app_absentmotion_ffamp_FfampNative_clearClose(JNIEnv*, jobject, jlong h) { delete reinterpret_cast<Clear*>(h); }
+JNIEXPORT void JNICALL Java_app_renotion_ffamp_FfampNative_clearClose(JNIEnv*, jobject, jlong h) { delete reinterpret_cast<Clear*>(h); }
 
-JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_rewrap(JNIEnv* env, jobject, jstring input, jstring output, jobject progress) {
+JNIEXPORT jstring JNICALL Java_app_renotion_ffamp_FfampNative_rewrap(JNIEnv* env, jobject, jstring input, jstring output, jobject progress) {
     std::string error;
     const bool ok = rewrap(text(env, input), text(env, output), stepper(env, progress), &error);
     return problem(env, ok, error);

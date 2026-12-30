@@ -12,7 +12,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/mcp_widget" />
         </receiver>
-        <service android:name="app.absentmotion.mcp.McpService" android:exported="false"
+        <service android:name="app.renotion.mcp.McpService" android:exported="false"
             android:stopWithTask="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started independent editor sessions for approved local and Wi-Fi clients with notification disconnect" />

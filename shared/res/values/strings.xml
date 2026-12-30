@@ -88,7 +88,7 @@
     <string name="export_save_gif">Save GIF</string>
     <string name="export_save_image">Save image</string>
     <string name="export_saving">Saving…</string>
-    <string name="keep_absentmotion_open_and_your_screen">Keep Renotion open and your screen on until the export has finished.</string>
+    <string name="keep_renotion_open_and_your_screen">Keep Renotion open and your screen on until the export has finished.</string>
     <string name="gif">GIF</string>
     <string name="export">Export</string>
     <string name="also_keep_a_copy_as_a">Also keep a copy as a Template</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">Could not open this project</string>
     <string name="restore">Restore</string>
     <string name="discard">Discard</string>
-    <string name="absentmotion_closed_unexpectedly">Renotion closed unexpectedly</string>
+    <string name="renotion_closed_unexpectedly">Renotion closed unexpectedly</string>
     <string name="restore_this_version">Restore this version?</string>
     <string name="no_earlier_versions_yet_a_version">No earlier versions yet. A version is kept each time the project is opened or closed, and every two minutes while you edit.</string>
     <string name="still_working">Still working…</string>
@@ -739,7 +739,7 @@
     <string name="about_version">Version %1$s</string>
     <string name="about_licence_line">Free and open source, licensed under the Apache License 2.0.</string>
     <string name="about_independent_note">Renotion is an independent project. It is not affiliated with, endorsed by or sponsored by any other app maker; names of other products belong to their owners.</string>
-    <string name="about_compatibility_note">AbsentMotion can open scene XML files and .amproj packages exported from Alight Motion, and it exports scene XML in the same format. It saves its own packages as .absproj.</string>
+    <string name="about_compatibility_note">Renotion can open scene XML files and .amproj packages exported from Alight Motion, and it exports scene XML in the same format. It saves its own packages as .absproj.</string>
     <string name="about_loading">Loading…</string>
     <string name="about_licence_unreadable">The license text could not be read.</string>
     <string name="template_use_title">Use Template</string>

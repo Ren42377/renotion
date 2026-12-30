@@ -211,7 +211,7 @@ test('MCP session, paired TLS transport, reply framing, PNG and asset boundaries
   assert.equal(JSON.parse((await call('ren_status')).content[0].text).screen, 'home')
   assert.deepEqual(JSON.parse(await readFile(join(home, 'adb.log'), 'utf8')),
     ['-s','127.0.0.1:12345','shell','dumpsys','-t','3','activity','service',
-      'com.ren42377.renotion/app.absentmotion.mcp.McpService'])
+      'com.ren42377.renotion/app.renotion.mcp.McpService'])
   assert.equal(requests.length, previous + 2)
   frozen = false
   const saved = await readFile(file,'utf8')

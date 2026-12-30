@@ -88,7 +88,7 @@
     <string name="export_save_gif">Guardar GIF</string>
     <string name="export_save_image">Guardar imagen</string>
     <string name="export_saving">Guardando…</string>
-    <string name="keep_absentmotion_open_and_your_screen">Mantén Renotion abierto y la pantalla encendida hasta que termine la exportación.</string>
+    <string name="keep_renotion_open_and_your_screen">Mantén Renotion abierto y la pantalla encendida hasta que termine la exportación.</string>
     <string name="gif">GIF</string>
     <string name="export">Exportar</string>
     <string name="also_keep_a_copy_as_a">Guardar también una copia como plantilla</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">No se pudo abrir este proyecto</string>
     <string name="restore">Restaurar</string>
     <string name="discard">Descartar</string>
-    <string name="absentmotion_closed_unexpectedly">Renotion se cerró inesperadamente</string>
+    <string name="renotion_closed_unexpectedly">Renotion se cerró inesperadamente</string>
     <string name="restore_this_version">¿Restaurar esta versión?</string>
     <string name="no_earlier_versions_yet_a_version">Aún no hay versiones anteriores. Se guarda una versión cada vez que se abre o se cierra el proyecto y cada dos minutos mientras editas.</string>
     <string name="still_working">Trabajando…</string>
@@ -747,7 +747,7 @@
     <string name="about_version">Versión %1$s</string>
     <string name="about_licence_line">Gratis y de código abierto, con licencia Apache 2.0.</string>
     <string name="about_independent_note">Renotion es un proyecto independiente. No está afiliado, respaldado ni patrocinado por ningún otro creador de aplicaciones; los nombres de otros productos pertenecen a sus propietarios.</string>
-    <string name="about_compatibility_note">AbsentMotion puede abrir archivos XML de escena y paquetes .amproj exportados desde Alight Motion, y exporta XML de escena en el mismo formato. Guarda sus propios paquetes como .absproj.</string>
+    <string name="about_compatibility_note">Renotion puede abrir archivos XML de escena y paquetes .amproj exportados desde Alight Motion, y exporta XML de escena en el mismo formato. Guarda sus propios paquetes como .absproj.</string>
     <string name="about_loading">Cargando…</string>
     <string name="about_licence_unreadable">No se pudo leer el texto de la licencia.</string>
     <string name="template_use_title">Usar plantilla</string>

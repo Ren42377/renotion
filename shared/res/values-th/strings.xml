@@ -88,7 +88,7 @@
     <string name="export_save_gif">บันทึก GIF</string>
     <string name="export_save_image">บันทึกรูปภาพ</string>
     <string name="export_saving">กำลังบันทึก…</string>
-    <string name="keep_absentmotion_open_and_your_screen">เปิด Renotion ค้างไว้และเปิดหน้าจอไว้จนกว่าจะส่งออกเสร็จ</string>
+    <string name="keep_renotion_open_and_your_screen">เปิด Renotion ค้างไว้และเปิดหน้าจอไว้จนกว่าจะส่งออกเสร็จ</string>
     <string name="gif">GIF</string>
     <string name="export">ส่งออก</string>
     <string name="also_keep_a_copy_as_a">เก็บสำเนาเป็นเทมเพลตด้วย</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">เปิดโปรเจกต์นี้ไม่ได้</string>
     <string name="restore">กู้คืน</string>
     <string name="discard">ทิ้ง</string>
-    <string name="absentmotion_closed_unexpectedly">Renotion ปิดโดยไม่คาดคิด</string>
+    <string name="renotion_closed_unexpectedly">Renotion ปิดโดยไม่คาดคิด</string>
     <string name="restore_this_version">กู้คืนเวอร์ชันนี้หรือไม่?</string>
     <string name="no_earlier_versions_yet_a_version">ยังไม่มีเวอร์ชันก่อนหน้า ระบบจะเก็บเวอร์ชันทุกครั้งที่เปิดหรือปิดโปรเจกต์ และทุกสองนาทีขณะแก้ไข</string>
     <string name="still_working">กำลังดำเนินการ…</string>
@@ -731,7 +731,7 @@
     <string name="about_version">เวอร์ชัน %1$s</string>
     <string name="about_licence_line">ฟรีและโอเพนซอร์ส เผยแพร่ภายใต้สัญญาอนุญาต Apache License 2.0</string>
     <string name="about_independent_note">Renotion เป็นโปรเจกต์อิสระ ไม่มีความเกี่ยวข้อง ไม่ได้รับการรับรอง และไม่ได้รับการสนับสนุนจากผู้พัฒนาแอปอื่นใด ชื่อผลิตภัณฑ์อื่นเป็นของผู้เป็นเจ้าของ</string>
-    <string name="about_compatibility_note">AbsentMotion สามารถเปิดไฟล์ scene XML และแพ็กเกจ .amproj ที่ส่งออกจาก Alight Motion ได้ และส่งออก scene XML ในรูปแบบเดียวกัน แพ็กเกจของแอปจะถูกบันทึกเป็น .absproj</string>
+    <string name="about_compatibility_note">Renotion สามารถเปิดไฟล์ scene XML และแพ็กเกจ .amproj ที่ส่งออกจาก Alight Motion ได้ และส่งออก scene XML ในรูปแบบเดียวกัน แพ็กเกจของแอปจะถูกบันทึกเป็น .absproj</string>
     <string name="about_loading">กำลังโหลด…</string>
     <string name="about_licence_unreadable">อ่านข้อความใบอนุญาตไม่ได้</string>
     <string name="template_use_title">ใช้เทมเพลต</string>

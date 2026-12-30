@@ -88,7 +88,7 @@
     <string name="export_save_gif">I-save ang GIF</string>
     <string name="export_save_image">I-save ang larawan</string>
     <string name="export_saving">Sine-save…</string>
-    <string name="keep_absentmotion_open_and_your_screen">Panatilihing bukas ang Renotion at naka-on ang screen hanggang matapos ang pag-export.</string>
+    <string name="keep_renotion_open_and_your_screen">Panatilihing bukas ang Renotion at naka-on ang screen hanggang matapos ang pag-export.</string>
     <string name="gif">GIF</string>
     <string name="export">I-export</string>
     <string name="also_keep_a_copy_as_a">Magtabi rin ng kopya bilang Template</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">Hindi mabuksan ang proyektong ito</string>
     <string name="restore">I-restore</string>
     <string name="discard">Itapon</string>
-    <string name="absentmotion_closed_unexpectedly">Biglang nagsara ang Renotion</string>
+    <string name="renotion_closed_unexpectedly">Biglang nagsara ang Renotion</string>
     <string name="restore_this_version">I-restore ang bersyong ito?</string>
     <string name="no_earlier_versions_yet_a_version">Wala pang naunang bersyon. Nagtatabi ng bersyon tuwing binubuksan o isinasara ang proyekto, at tuwing dalawang minuto habang nag-e-edit ka.</string>
     <string name="still_working">Ginagawa pa rin…</string>
@@ -739,7 +739,7 @@
     <string name="about_version">Bersyon %1$s</string>
     <string name="about_licence_line">Libre at open source, lisensyado sa ilalim ng Apache License 2.0.</string>
     <string name="about_independent_note">Ang Renotion ay isang independiyenteng proyekto. Wala itong kaugnayan, pag-endorso o pag-sponsor mula sa ibang gumagawa ng app; pag-aari ng mga may-ari nito ang mga pangalan ng ibang produkto.</string>
-    <string name="about_compatibility_note">Mabubuksan ng AbsentMotion ang mga scene XML file at .amproj package na na-export mula sa Alight Motion, at nag-e-export ito ng scene XML sa parehong format. Ini-save nito ang sariling mga package bilang .absproj.</string>
+    <string name="about_compatibility_note">Mabubuksan ng Renotion ang mga scene XML file at .amproj package na na-export mula sa Alight Motion, at nag-e-export ito ng scene XML sa parehong format. Ini-save nito ang sariling mga package bilang .absproj.</string>
     <string name="about_loading">Naglo-load…</string>
     <string name="about_licence_unreadable">Hindi mabasa ang teksto ng lisensya.</string>
     <string name="template_use_title">Gamitin ang template</string>

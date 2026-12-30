@@ -228,6 +228,13 @@ jobs:
           ccache --show-stats
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
           unzip -t "$RUNNER_TEMP/unsigned.apk" 'lib/*/libamexpr.so'
+          nm="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          for lib in amengine amexpr; do
+            unzip -p "$RUNNER_TEMP/unsigned.apk" "lib/arm64-v8a/lib$lib.so" > "$RUNNER_TEMP/lib$lib.so"
+            "$nm" --dynamic --defined-only "$RUNNER_TEMP/lib$lib.so" > "$RUNNER_TEMP/$lib.symbols"
+          done
+          grep -q ' Java_app_renotion_engine_NativeEngine_nativeCreate$' "$RUNNER_TEMP/amengine.symbols"
+          grep -q ' Java_app_renotion_model_ExpressionNative_render$' "$RUNNER_TEMP/amexpr.symbols"
           if [[ "$VARIANT" == release ]]; then
             python3 tools/apk_check.py --unsigned "$RUNNER_TEMP/unsigned.apk"
             mappings=android/build/outputs/mapping/fossRelease
@@ -240,7 +247,7 @@ jobs:
             unzip -p "$RUNNER_TEMP/unsigned.apk" assets/dexopt/baseline.prof > "$RUNNER_TEMP/baseline.prof"
             test -s "$RUNNER_TEMP/baseline.prof"
             analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
-            "$analyzer" dex code --class app.absentmotion.engine.NativeEngine "$RUNNER_TEMP/unsigned.apk" > "$RUNNER_TEMP/native.txt"
+            "$analyzer" dex code --class app.renotion.engine.NativeEngine "$RUNNER_TEMP/unsigned.apk" > "$RUNNER_TEMP/native.txt"
             for method in nativeCreate nativeRenderScene nativeRenderFrame nativeSetScene; do
               grep -Fq "$method(" "$RUNNER_TEMP/native.txt"
             done

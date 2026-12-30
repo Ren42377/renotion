@@ -1,6 +1,6 @@
 ---
 name: ren-motion
-description: Use the Ren Motion MCP connector with AbsentMotion Android from stdio AI clients on Android, Windows, Linux or macOS. For setup, Wi-Fi discovery, pairing, shared projects, vector animation, effects, AI tools, audio, Openverse, export or file transfers. Indonesian phrases include sambungkan MCP, buka proyek yang sama, lacak objek and unduh hasil.
+description: Use the Ren Motion MCP connector with Renotion Android from stdio AI clients on Android, Windows, Linux or macOS. For setup, Wi-Fi discovery, pairing, shared projects, vector animation, effects, AI tools, audio, Openverse, export or file transfers. Indonesian phrases include sambungkan MCP, buka proyek yang sama, lacak objek and unduh hasil.
 ---
 
 Use the ren_motion connector running on the computer or phone. Work only in the independent AI editor. Respond in the user's language and report the result, the project, and any outstanding manual step. Never operate the phone screen or navigate the user's editor.

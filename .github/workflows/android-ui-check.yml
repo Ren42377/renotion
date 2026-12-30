@@ -153,12 +153,12 @@ jobs:
           for mode in no yes; do
             adb shell cmd uimode night "$mode"
             adb shell am force-stop "$pkg"
-            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true \
+            adb shell am start -W -n "$pkg/app.renotion.MainActivity" --es onboarding done --ez gl true \
               | tee "$report/start-home-$mode.txt"
             grep -q 'Status: ok' "$report/start-home-$mode.txt"
             capture_screen "home-$mode" 'content-desc="New project"'
             adb shell am force-stop "$pkg"
-            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true \
+            adb shell am start -W -n "$pkg/app.renotion.MainActivity" --es onboarding done --ez gl true \
               --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-editor-$mode.txt"
             grep -q 'Status: ok' "$report/start-editor-$mode.txt"
             capture_screen "editor-before-$mode" 'Renotion Motion Smoke'
@@ -177,7 +177,7 @@ jobs:
           adb shell wm size 1920x1080
           adb shell wm density 160
           adb shell am force-stop "$pkg"
-          adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true --ez desklayout true \
+          adb shell am start -W -n "$pkg/app.renotion.MainActivity" --es onboarding done --ez gl true --ez desklayout true \
             --es xml "/data/user/0/$pkg/files/smoke.xml" | tee "$report/start-desktop-layout.txt"
           grep -q 'Status: ok' "$report/start-desktop-layout.txt"
           capture_screen desktop-layout 'Renotion Motion Smoke'

@@ -88,7 +88,7 @@
     <string name="export_save_gif">حفظ GIF</string>
     <string name="export_save_image">حفظ الصورة</string>
     <string name="export_saving">جارٍ الحفظ…</string>
-    <string name="keep_absentmotion_open_and_your_screen">أبقِ Renotion مفتوحًا وأبقِ الشاشة قيد التشغيل حتى ينتهي التصدير.</string>
+    <string name="keep_renotion_open_and_your_screen">أبقِ Renotion مفتوحًا وأبقِ الشاشة قيد التشغيل حتى ينتهي التصدير.</string>
     <string name="gif">GIF</string>
     <string name="export">تصدير</string>
     <string name="also_keep_a_copy_as_a">الاحتفاظ بنسخة كقالب أيضًا</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">تعذّر فتح هذا المشروع</string>
     <string name="restore">استعادة</string>
     <string name="discard">تجاهل</string>
-    <string name="absentmotion_closed_unexpectedly">أُغلق Renotion بشكل غير متوقع</string>
+    <string name="renotion_closed_unexpectedly">أُغلق Renotion بشكل غير متوقع</string>
     <string name="restore_this_version">استعادة هذه النسخة؟</string>
     <string name="no_earlier_versions_yet_a_version">لا توجد نسخ سابقة بعد. تُحفظ نسخة في كل مرة يُفتح فيها المشروع أو يُغلق، وكل دقيقتين أثناء التحرير.</string>
     <string name="still_working">لا يزال يعمل…</string>
@@ -771,7 +771,7 @@
     <string name="about_version">الإصدار %1$s</string>
     <string name="about_licence_line">مجاني ومفتوح المصدر، ومرخّص بموجب رخصة Apache الإصدار 2.0.</string>
     <string name="about_independent_note">‏Renotion مشروع مستقل، وهو غير تابع لأي صانع تطبيقات آخر ولا يحظى بتأييده أو رعايته؛ وأسماء المنتجات الأخرى ملك لأصحابها.</string>
-    <string name="about_compatibility_note">يمكن لـ AbsentMotion فتح ملفات scene XML وحزم .amproj المصدّرة من Alight Motion، ويصدّر scene XML بالصيغة نفسها. ويحفظ حزمه الخاصة بامتداد .absproj.</string>
+    <string name="about_compatibility_note">يمكن لـ Renotion فتح ملفات scene XML وحزم .amproj المصدّرة من Alight Motion، ويصدّر scene XML بالصيغة نفسها. ويحفظ حزمه الخاصة بامتداد .absproj.</string>
     <string name="about_loading">جارٍ التحميل…</string>
     <string name="about_licence_unreadable">تعذرت قراءة نص الترخيص.</string>
     <string name="template_use_title">استخدام القالب</string>

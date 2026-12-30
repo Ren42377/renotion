@@ -22,7 +22,7 @@ function tool(name, description, properties = {}, required = []) {
 }
 const tools = [
   tool('ren_devices','List connection profiles on this computer without revealing credentials.'),
-  tool('ren_discover','Find AbsentMotion servers announced on this local network. Addresses are unverified until paired.'),
+  tool('ren_discover','Find Renotion servers announced on this local network. Addresses are unverified until paired.'),
   tool('ren_connect','Use a profile for this client and make it the default for new processes. Optional host is a private IPv4 address, optionally with :port. Keep the same profile if IP changed.', { profile:string, host:string, port:{type:'integer',minimum:1,maximum:65535} }),
   tool('ren_disconnect','Close only this client session. Save edits first. Does not revoke other clients.'),
   tool('ren_pair','First connection only. Open Pair device on the phone. Compare the codes, confirm there and check ren_status.',{device:string}),
@@ -127,7 +127,7 @@ function wake(token) {
 function inspectService() {
   if (!termux || !adbSerial || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,150}$/.test(adbSerial)) return
   signalAndroid('adb', ['-s', adbSerial, 'shell', 'dumpsys', '-t', '3', 'activity', 'service',
-    androidPackage + '/app.absentmotion.mcp.McpService'])
+    androidPackage + '/app.renotion.mcp.McpService'])
 }
 
 // Only send an existing token after checking the pinned leaf. New pairing is
@@ -157,13 +157,13 @@ async function exchange(profile,id,action,args,signal,discovered) {
         if (adbSerial) after(2600, inspectService)
       }
     })
-    after(8500, () => fail(Error('TLS handshake timed out before sending the command. Android may have suspended AbsentMotion. Check MCP access and both connector and APK versions.')))
-    socket.on('error', e => fail(e.code === 'ECONNREFUSED' ? Error('AbsentMotion offline. Enable MCP in Settings.') : e))
+    after(8500, () => fail(Error('TLS handshake timed out before sending the command. Android may have suspended Renotion. Check MCP access and both connector and APK versions.')))
+    socket.on('error', e => fail(e.code === 'ECONNREFUSED' ? Error('Renotion offline. Enable MCP in Settings.') : e))
     socket.once('secureConnect', () => {
       clearTimers()
       if (socket.destroyed || signal?.aborted) return
       const raw = socket.getPeerCertificate().raw
-      if (!raw || (!pair && hash(raw) !== id.pin)) return fail(Error('Unrecognised AbsentMotion certificate. Confirm the selected phone, then open MCP → Pasangkan perangkat and use ren_repair. Existing pairing is unchanged.'))
+      if (!raw || (!pair && hash(raw) !== id.pin)) return fail(Error('Unrecognised Renotion certificate. Confirm the selected phone, then open MCP → Pasangkan perangkat and use ren_repair. Existing pairing is unchanged.'))
       if (pair) { id.pin = hash(raw); id.code = hash(raw, id.token).slice(0, 10) }
       const header = Buffer.alloc(4)
       header.writeUInt32BE(request.length)
@@ -394,7 +394,7 @@ async function call(name, args, signal) {
     value.assetFolders = roots
     value.profile = active
     value.downloadFolder = downloads
-    if (!value.connection?.version && value.protocol===2) value.compatibility='Single-client APK. Update AbsentMotion debug for Wi-Fi, multiple editors and downloads.'
+    if (!value.connection?.version && value.protocol===2) value.compatibility='Single-client APK. Update Renotion debug for Wi-Fi, multiple editors and downloads.'
     if (value.protocol !== 2) value.compatibility = 'Legacy APK. Update the MCP debug build for independent collaboration. Do not edit if mode is not independent.'
   }
   if (value.actions) for (const key of Object.keys(value.actions)) if (manual.test(key)) delete value.actions[key]

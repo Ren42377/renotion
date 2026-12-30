@@ -88,7 +88,7 @@
     <string name="export_save_gif">GIF’i kaydet</string>
     <string name="export_save_image">Görseli kaydet</string>
     <string name="export_saving">Kaydediliyor…</string>
-    <string name="keep_absentmotion_open_and_your_screen">Dışa aktarma tamamlanana kadar Renotion\'ı açık tutun ve ekranınızı kapatmayın.</string>
+    <string name="keep_renotion_open_and_your_screen">Dışa aktarma tamamlanana kadar Renotion\'ı açık tutun ve ekranınızı kapatmayın.</string>
     <string name="gif">GIF</string>
     <string name="export">Dışa aktar</string>
     <string name="also_keep_a_copy_as_a">Ayrıca Şablon olarak bir kopya sakla</string>
@@ -131,7 +131,7 @@
     <string name="could_not_open_this_project">Bu proje açılamadı</string>
     <string name="restore">Geri yükle</string>
     <string name="discard">Vazgeç</string>
-    <string name="absentmotion_closed_unexpectedly">Renotion beklenmedik şekilde kapandı</string>
+    <string name="renotion_closed_unexpectedly">Renotion beklenmedik şekilde kapandı</string>
     <string name="restore_this_version">Bu sürüm geri yüklensin mi?</string>
     <string name="no_earlier_versions_yet_a_version">Henüz daha eski sürüm yok. Proje her açıldığında veya kapatıldığında ve siz düzenlerken her iki dakikada bir sürüm saklanır.</string>
     <string name="still_working">Hâlâ çalışıyor…</string>
@@ -739,7 +739,7 @@
     <string name="about_version">Sürüm %1$s</string>
     <string name="about_licence_line">Ücretsiz ve açık kaynak, Apache Lisansı 2.0 ile lisanslanmıştır.</string>
     <string name="about_independent_note">Renotion bağımsız bir projedir. Başka hiçbir uygulama üreticisiyle bağlantılı değildir, onlar tarafından onaylanmamış veya desteklenmemiştir; diğer ürünlerin adları sahiplerine aittir.</string>
-    <string name="about_compatibility_note">AbsentMotion, Alight Motion\'dan dışa aktarılan sahne XML dosyalarını ve .amproj paketlerini açabilir ve sahne XML\'ini aynı biçimde dışa aktarır. Kendi paketlerini .absproj olarak kaydeder.</string>
+    <string name="about_compatibility_note">Renotion, Alight Motion\'dan dışa aktarılan sahne XML dosyalarını ve .amproj paketlerini açabilir ve sahne XML\'ini aynı biçimde dışa aktarır. Kendi paketlerini .absproj olarak kaydeder.</string>
     <string name="about_loading">Yükleniyor…</string>
     <string name="about_licence_unreadable">Lisans metni okunamadı.</string>
     <string name="template_use_title">Şablonu kullan</string>

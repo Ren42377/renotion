@@ -13,7 +13,7 @@
                 <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_notification"
                     android:tint="#FFFF8F66" android:importantForAccessibility="no"/>
                 <TextView android:id="@+id/mw_name" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="7dp" android:text="AbsentMotion" android:textSize="15sp" android:textStyle="bold"
+                    android:layout_marginStart="7dp" android:text="Renotion" android:textSize="15sp" android:textStyle="bold"
                     android:textColor="#FFF2F3F5" android:maxLines="1" android:ellipsize="end"/>
             </LinearLayout>
             <ImageView android:id="@+id/mw_refresh" android:layout_width="42dp" android:layout_height="42dp"

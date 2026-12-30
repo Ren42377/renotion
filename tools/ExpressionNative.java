@@ -1,4 +1,4 @@
-package app.absentmotion.model;
+package app.renotion.model;
 
 import java.nio.charset.StandardCharsets;
 

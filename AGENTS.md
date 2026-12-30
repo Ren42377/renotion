@@ -1,4 +1,4 @@
-# Panduan kerja AbsentMotion-Ren
+# Panduan kerja Renotion
 
 Aturan ini berlaku untuk seluruh proyek, termasuk setelah kode sumber AbsentMotion ditambahkan.
 
