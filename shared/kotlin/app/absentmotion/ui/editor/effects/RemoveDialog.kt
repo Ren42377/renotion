@@ -70,6 +70,7 @@ import app.absentmotion.ai.Stroke
 import app.absentmotion.ai.Tap
 import app.absentmotion.ai.aiEstimate
 import app.absentmotion.ai.aiRam
+import app.absentmotion.ai.frameToView
 import app.absentmotion.ai.imageEstimateText
 import app.absentmotion.ai.matteSeconds
 import app.absentmotion.ai.selectionAlpha
