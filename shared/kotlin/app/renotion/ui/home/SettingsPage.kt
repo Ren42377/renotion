@@ -37,6 +37,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -216,14 +220,13 @@ private fun summary(section: SettingsSection): String =
 @Composable
 private fun SettingsBubble(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Am.Card)
-            .border(1.dp, Am.HomeLine.copy(alpha = 0.45f), RoundedCornerShape(22.dp)),
+        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow),
     ) { content() }
 }
 
 @Composable
 private fun BubbleDivider() {
-    Box(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp).height(1.dp).background(Am.HomeLine.copy(alpha = 0.65f)))
+    HorizontalDivider(Modifier.padding(start = 66.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
@@ -243,10 +246,14 @@ private fun Main(
             app.renotion.mcp.McpSettings()
             Appear(1) { WideTile(SettingsSection.Customization, swatches = true) { onOpen(SettingsSection.Customization) } }
             Appear(2) {
-                SettingsBubble {
-                    primarySections.forEachIndexed { idx, section ->
-                        if (idx > 0) BubbleDivider()
-                        SectionRow(section) { onOpen(section) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    listOf(primarySections.take(3), primarySections.drop(3)).forEach { group ->
+                        SettingsBubble {
+                            group.forEachIndexed { index, section ->
+                                if (index > 0) BubbleDivider()
+                                SectionRow(section) { onOpen(section) }
+                            }
+                        }
                     }
                 }
             }
@@ -261,12 +268,12 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
     val context = LocalContext.current
     val version = app.renotion.platform.appVersion().trim()
     val notes = remember { WhatsNewNotes.currentName(context) != null }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Am.Card).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.primaryContainer).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppLogo(56.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("Renotion", color = Am.HomeInk, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("Renotion", color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleLarge)
                 if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version.keptLeftToRight()), color = Am.HomeDim, fontSize = 14.sp)
             }
         }
@@ -309,18 +316,16 @@ private fun WideTile(section: SettingsSection, swatches: Boolean = false, onClic
 
 @Composable
 private fun SectionRow(section: SettingsSection, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Badge(section.icon, section.tint, 34)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(section.title), color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (section == SettingsSection.Language) Text(summary(section), color = Am.HomeDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
-    }
+    val supporting: (@Composable () -> Unit)? =
+        if (section == SettingsSection.Language) ({ Text(summary(section)) }) else null
+    ListItem(
+        headlineContent = { Text(stringResource(section.title), style = MaterialTheme.typography.titleSmall) },
+        supportingContent = supporting,
+        leadingContent = { Badge(section.icon, section.tint, 36) },
+        trailingContent = { Icon(icon("chev"), null, Modifier.size(18.dp)) },
+        modifier = Modifier.clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    )
 }
 
 @Composable

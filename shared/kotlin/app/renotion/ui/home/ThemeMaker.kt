@@ -123,7 +123,7 @@ internal fun themeJson(name: String, colors: Map<String, Color>, devices: Map<St
 internal fun ThemeMaker(settings: AppSettings, onClose: () -> Unit) {
     val context = LocalContext.current
     val starts = remember { settings.themes.filter { it.first != Themes.SYSTEM } }
-    val colors = remember { mutableStateMapOf<String, Color>().apply { putAll(Themes.palette(context, settings.theme, settings.systemDark).toMap()) } }
+    val colors = remember { mutableStateMapOf<String, Color>().apply { putAll(settings.baseLook().toMap()) } }
     var name by remember { mutableStateOf(if (settings.theme == Themes.CUSTOM) Themes.custom(context)?.name.orEmpty() else "") }
     var devices by remember { mutableStateOf(if (settings.theme == Themes.CUSTOM) Themes.custom(context)?.devices.orEmpty() else emptyMap()) }
     fun json() = themeJson(name, colors, devices - Themes.device)

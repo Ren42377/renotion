@@ -5,6 +5,10 @@ Based on AbsentMotion by the AbsentMotion authors, https://github.com/Comett1225
 
 Anyone who redistributes AbsentMotion or builds on it must keep this NOTICE file and show the credit above where their app lists licences or credits.
 
+Material Symbols Rounded by Google, licensed under Apache License 2.0.
+https://github.com/google/material-design-icons
+The Android vector drawables adapt the original SVG assets.
+
 Expression prelude, arithmetic rewriting and noise adapted from EffectCraft
 https://github.com/storytold/effectcraft/tree/f34b176a0ced3c852ecc5be9addffcfdbbdc1573/crates/expr
 

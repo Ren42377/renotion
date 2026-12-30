@@ -1,0 +1,30 @@
+package app.renotion.ui.home
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class HomeNavigationTest {
+    @Test fun navigationUsesTheAvailableWindow() {
+        assertEquals(HomeNavigation.BottomVertical, homeNavigation(599.dp, 900.dp))
+        assertEquals(HomeNavigation.BottomHorizontal, homeNavigation(600.dp, 900.dp))
+        assertEquals(HomeNavigation.BottomHorizontal, homeNavigation(839.dp, 900.dp))
+        assertEquals(HomeNavigation.BottomHorizontal, homeNavigation(840.dp, 479.dp))
+        assertEquals(HomeNavigation.Rail, homeNavigation(840.dp, 480.dp))
+    }
+
+    @Test fun slideUsesMeasuredTargetsInBothDirections() {
+        val leading = Rect(12f, 8f, 82f, 64f)
+        val trailing = Rect(94f, 8f, 184f, 64f)
+        val targets = listOf(leading, trailing)
+        assertEquals(0, homeNavTarget(targets, Offset(50f, 25f)))
+        assertEquals(1, homeNavTarget(targets, Offset(140f, 25f)))
+        assertNull(homeNavTarget(targets, Offset(88f, 25f)))
+        assertNull(homeNavTarget(targets, Offset(50f, 70f)))
+        assertEquals(1, homeNavTarget(targets.reversed(), Offset(50f, 25f)))
+        assertNull(homeNavTarget(listOf(leading, null), Offset(140f, 25f)))
+    }
+}

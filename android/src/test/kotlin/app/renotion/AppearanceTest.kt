@@ -1,6 +1,8 @@
 package app.renotion
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import app.renotion.fonts.FontName
 import app.renotion.ui.theme.Accents
 import app.renotion.ui.theme.Palette
@@ -18,6 +20,28 @@ class AppearanceTest {
 
     @Test fun theDefaultAccentLeavesEveryPaletteExactlyAsItWas() {
         for ((_, palette) in Palette.BuiltIn) assertSame(palette, Accents.apply(palette, null))
+    }
+
+    @Test fun systemColorsReachHomeAndEditorWithoutChangingTrackColors() {
+        for (dark in listOf(false, true)) {
+            val colors = if (dark) darkColorScheme(primary = Color(0xFF9CD68F)) else lightColorScheme(primary = Color(0xFF346632))
+            val system = systemPaletteFrom(colors, dark)
+            assertEquals(colors.primary, system.HomeAccent)
+            assertEquals(colors.primary, system.Accent)
+            assertEquals(colors.onPrimary, system.OnAccent)
+            assertEquals(colors.surface, system.HomeBg)
+            assertEquals(colors.surfaceContainer, system.TopBar)
+            assertEquals(colors.onSurface, system.OnDark)
+            assertEquals(Palette.Renotion.AudioBar, system.AudioBar)
+            assertEquals(Palette.Renotion.TextBar, system.TextBar)
+            assertEquals(Palette.Renotion.LayerBar, system.LayerBar)
+            val chosen = 0xFF6750A4.toInt()
+            val withAccent = Accents.apply(system, chosen)
+            assertEquals(Color(chosen), withAccent.Accent)
+            assertEquals(Color(chosen), withAccent.HomeAccent)
+            assertEquals(system.HomeBg, withAccent.HomeBg)
+            assertSame(colors, Palette.from(withAccent.toMap(), withAccent).systemColors)
+        }
     }
 
     @Test fun textOnTheAccentPicksBlackOrWhiteForContrast() {

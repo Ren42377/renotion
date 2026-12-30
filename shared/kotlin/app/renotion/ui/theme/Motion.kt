@@ -436,7 +436,7 @@ fun FollowSystemTheme(settings: app.renotion.library.AppSettings) {
     val dark = app.renotion.platform.systemDarkLive()
     LaunchedEffect(dark) {
         while (ThemeFade.busy) kotlinx.coroutines.delay(500)
-        if (settings.systemDark != dark) ThemeFade.change { settings.systemDark = dark }
+        settings.refreshSystemAppearance(dark)
     }
 }
 

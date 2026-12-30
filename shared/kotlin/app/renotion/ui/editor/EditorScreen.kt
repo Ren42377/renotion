@@ -341,7 +341,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
             val shown = remember { state.bodyShown }
             SideEffect { state.bodyShown = true }
             Column(Modifier.fillMaxSize()) {
-                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade(skip = shown).tutorialGuard(any = true))
+                EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(EditorHeaderHeight).enterFade(skip = shown).tutorialGuard(any = true))
                 Box(Modifier.fillMaxWidth().weight(1f).tutorialTarget("preview")) {
                     Preview(state, Modifier.fillMaxSize())
                     (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
@@ -350,7 +350,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
-                Box(Modifier.fillMaxWidth().height(46.dp).enterFade(skip = shown).tutorialTarget("playbar")) {
+                Box(Modifier.fillMaxWidth().height(PlaybackBarHeight).enterFade(skip = shown).tutorialTarget("playbar")) {
                     PlayBar(state, Modifier.fillMaxSize().tutorialGuard(any = true))
                     LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                 }
@@ -371,7 +371,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
 
 internal fun lowerPanelHeight(available: Dp, wanted: Dp): Dp = minOf(wanted, maxOf(available - EditorBars - MinPreview, MinLower))
 
-private val EditorBars = 88.dp
+private val EditorBars = EditorHeaderHeight + PlaybackBarHeight
 private val MinPreview = 120.dp
 private val MinLower = 140.dp
 

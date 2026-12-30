@@ -72,6 +72,7 @@ data class Palette(
     val PressHome: Color,
     val SelectionBorder: Color? = null,
     val SelectionHandle: Color? = null,
+    internal val systemColors: androidx.compose.material3.ColorScheme? = null,
 ) {
     fun toMap(): Map<String, Color> = linkedMapOf(
         "TopBar" to TopBar,
@@ -273,6 +274,7 @@ data class Palette(
             PressHome = colours["PressHome"] ?: base.PressHome,
             SelectionBorder = colours["SelectionBorder"]?.takeIf { it != (colours["Accent"] ?: base.Accent) },
             SelectionHandle = colours["SelectionHandle"]?.takeIf { it != (colours["OnDark"] ?: base.OnDark) },
+            systemColors = base.systemColors,
         )
 
         val Renotion = Palette(

@@ -98,16 +98,12 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
     var parentMenuOpen by remember { mutableStateOf(false) }
     var effectsMenuOpen by remember { mutableStateOf(false) }
     var copyingEffects by remember { mutableStateOf(false) }
-    val color = when {
-        layer == null -> Am.TimelineBg
-        inPanel -> Am.Button
-        else -> Am.TopBar
-    }
+    val color = if (inPanel) Am.Field else Am.TopBar
     fun act(action: () -> Unit) {
         focus.clearFocus()
         action()
     }
-    val cell = Modifier.width(40.dp).fillMaxHeight()
+    val cell = Modifier.width(if (app.renotion.platform.PlatformFeatures.desktop) 40.dp else 48.dp).fillMaxHeight()
     if (copyingEffects && layer != null) {
         val catalog by state.engine.effects.collectAsState()
         app.renotion.ui.editor.panels.CopyEffectsDialog(
@@ -134,7 +130,7 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
                 stringResource(state.panel.title),
                 Modifier.weight(1f).enterFade(),
                 color = Am.OnDark,
-                fontSize = 15.sp,
+                style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
                 textAlign = if (railEffects) androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Left,
                 maxLines = 1,
             )
@@ -192,7 +188,18 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
             val wideCell = Modifier.width(52.dp).fillMaxHeight()
             val nativeCell = (if (prominent) wideCell else cell).then(exportTarget).tutorialGuard()
             if (NativeGlass.button?.invoke(ChromeIcons.Share.name, exportLabel, prominent, color, nativeCell, export) != true) {
-                if (splitBar) {
+                if (!app.renotion.platform.PlatformFeatures.desktop) {
+                    androidx.compose.material3.FilledIconButton(
+                        onClick = export,
+                        modifier = wideCell.then(exportTarget).tutorialGuard(),
+                        shape = androidx.compose.material3.MaterialTheme.shapes.medium,
+                    ) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Icon(androidx.compose.ui.res.painterResource(R.drawable.symbol_download), exportLabel)
+                            HoldName(exportLabel)
+                        }
+                    }
+                } else if (splitBar) {
                     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                     Box(wideCell.then(exportTarget).tutorialGuard().clickable(press, null, onClick = export), contentAlignment = Alignment.Center) {
                         Box(Modifier.size(40.dp, 28.dp).pressScale(press).background(Am.Accent, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {

@@ -152,7 +152,7 @@ internal fun TextEditor(state: EditorState, ui: TextEditUi = remember { TextEdit
     val screen = androidx.compose.ui.platform.LocalConfiguration.current
     val wanted = if (isTablet(screen.smallestScreenWidthDp)) maxOf(280, screen.screenHeightDp * 2 / 5).dp else 280.dp
     BoxWithConstraints(if (embedded) Modifier.fillMaxSize().background(Am.Panel) else Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding().displayCutoutPadding()) {
-        val restPreview = maxHeight - 42.dp - 46.dp - lowerPanelHeight(maxHeight, wanted)
+        val restPreview = maxHeight - EditorHeaderHeight - PlaybackBarHeight - lowerPanelHeight(maxHeight, wanted)
         val previewHeight = minOf(restPreview, maxHeight - 42.dp - 60.dp - imeNow).coerceAtLeast(0.dp)
         if (ui.browser && !embedded) {
             Box(Modifier.fillMaxSize().imePadding().enterFade(rise = 12.dp)) { TextFontBrowser(state, ui) }

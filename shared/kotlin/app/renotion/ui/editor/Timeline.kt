@@ -400,9 +400,14 @@ fun Timeline(state: EditorState, modifier: Modifier = Modifier) {
         onDispose { if (DeskTimelineControls.slide === view.slider) DeskTimelineControls.slide = null }
     }
 
+    val timelineLabel = stringResource(R.string.theme_group_timeline)
     TimelineSurface(
         view,
         modifier
+            .semantics {
+                contentDescription = timelineLabel
+                if (!state.playing) stateDescription = TimelineMath.timecode(state.playheadFrame, state.scene.fps)
+            }
             .then(if (deskLayout) Modifier else app.renotion.platform.wheel { delta, at, zoom ->
                 if (zoom) return@wheel view.zoomBy(1.1f.pow(-delta.y))
                 view.startWheelScrub(); state.playing = false

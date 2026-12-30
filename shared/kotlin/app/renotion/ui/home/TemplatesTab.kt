@@ -29,6 +29,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -95,7 +99,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
     val savedPresets by produceState(emptyList<SavedPreset>(), version, rev, app.renotion.ui.export.PresetSharing.revision) { value = withContext(Dispatchers.IO) { presets.list() } }
     val shownTemplates = remember(savedTemplates, query) { savedTemplates.filter { matchesSearch(query, it.title) } }
     val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
-    val wide = LocalWide.current || LocalTablet.current
+    val wide = LocalWide.current || LocalTablet.current || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
 
     Column(modifier.fillMaxSize()) {
         if (presetsOnly) {
@@ -103,9 +107,9 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
             PresetTools(savedPresets.isNotEmpty()) { rev++ }
         } else {
         Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-        Row(Modifier.padding(start = 16.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 12.dp)) {
-            SubChip(stringResource(R.string.template_my_templates), sub == 0, wide) { sub = 0; menu = null }
-            SubChip(stringResource(R.string.template_my_presets), sub == 1, wide) { sub = 1; menu = null }
+        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubChip(stringResource(R.string.template_my_templates), sub == 0) { sub = 0; menu = null }
+            SubChip(stringResource(R.string.template_my_presets), sub == 1) { sub = 1; menu = null }
         }
         }
         Spacer(Modifier.height(13.dp))
@@ -122,13 +126,10 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                         modifier = itemModifier,
                     )
                 }
-                if (wide) LazyVerticalGrid(
-                    GridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp),
+                LazyVerticalGrid(
+                    if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) { gridItems(shownTemplates, key = { it.id }) { templateCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
-                else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp)) {
-                    items(shownTemplates, key = { it.id }) { templateCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) }
-                }
             } else {
                 if (savedPresets.isEmpty()) EmptyText(stringResource(R.string.template_no_presets))
                 else if (shownPresets.isEmpty()) NoMatches(query, R.string.search_no_presets, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
@@ -154,13 +155,11 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                             )
                         }
                     }
-                    if (wide) LazyVerticalGrid(
-                        GridCells.Adaptive(340.dp), Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+                    LazyVerticalGrid(
+                        if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) { gridItems(shownPresets, key = { it.id }) { presetCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
-                    else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp)) {
-                        items(shownPresets, key = { it.id }) { presetCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) }
-                    }
                 }
             }
         }
@@ -197,22 +196,17 @@ private fun EmptyText(text: String) {
 }
 
 @Composable
-private fun SubChip(text: String, selected: Boolean, crisp: Boolean, onClick: () -> Unit) = Chip(text, selected, crisp, onClick)
-
-@Composable
-internal fun Chip(text: String, selected: Boolean, crisp: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(if (crisp) 8.dp else 14.dp)
-    Box(
-        Modifier.height(if (crisp) 36.dp else 40.dp).then(if (crisp) Modifier.border(1.dp, Am.NavyLine, shape) else Modifier.shadow(3.dp, shape)).clip(shape)
-            .background(animatedColor(if (selected) Am.Navy else Am.Card)).clickable(onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = animatedColor(if (selected) Am.OnNavy else Grey), fontWeight = FontWeight.Medium, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, if (crisp) 15.sp else 18.sp, 0.5.sp)) }
+private fun SubChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected, onClick = onClick, label = { Text(text) }, modifier = Modifier.heightIn(min = 48.dp),
+        leadingIcon = if (selected) ({ Icon(painterResource(R.drawable.symbol_check), null, Modifier.size(18.dp)) }) else null,
+    )
 }
 
 @Composable
 private fun Card(modifier: Modifier, onClick: (() -> Unit)?, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(
-        modifier.padding(bottom = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card)
+        modifier.padding(bottom = 12.dp).fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically, content = content,
     )
@@ -232,7 +226,7 @@ private fun TemplateCard(
             DurationBadge(scene.totalTime)
         }
         Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp, bottom = 8.dp)) {
-            Text(t.title, color = Am.Navy, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             Row {
                 Fact(if (ratio != null) HomeIcons.Aspect else HomeIcons.Resolution, ratio ?: "${scene.width}x${scene.height}")

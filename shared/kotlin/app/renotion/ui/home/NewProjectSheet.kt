@@ -1,7 +1,28 @@
 package app.renotion.ui.home
 
-import app.renotion.platform.BackHandler
 import app.renotion.ui.AppDialog
+import app.renotion.ui.theme.Scrims
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Button
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -55,7 +76,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,7 +92,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,13 +113,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import app.renotion.library.AppSettings
@@ -113,10 +129,6 @@ import app.renotion.library.ProjectStore
 import app.renotion.model.Scene
 import app.renotion.ui.theme.Am
 import app.renotion.ui.adaptive.LocalAdaptiveSpace
-import app.renotion.ui.adaptive.scrimTap
-import app.renotion.ui.theme.LocalPresence
-import app.renotion.ui.theme.presence
-import app.renotion.ui.theme.presenceScrim
 import app.renotion.ui.theme.withUiFont
 import kotlin.math.roundToInt
 import androidx.annotation.StringRes
@@ -130,7 +142,6 @@ private val DimText get() = Am.HomeDim
 private val ListColor get() = Am.Navy
 private val ListLine get() = Am.NavyLine
 private val FieldShape = RoundedCornerShape(10.dp)
-private val SheetWidth = 384.dp
 internal const val MIN_SIDE = 32
 internal const val MAX_SIDE = 4096
 
@@ -291,6 +302,7 @@ internal class DefaultNames(private val context: Context) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewProjectSheet(
     store: ProjectStore,
@@ -301,25 +313,26 @@ fun NewProjectSheet(
     onClose: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
-    BackHandler(onBack = onClose)
     val context = LocalContext.current
     val form = remember(opening) { Form(settings.newProject, existingTitles, DefaultNames(context), initialElement) }
+    val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
-    val card = app.renotion.ui.editor.LocalTablet.current
+    var failed by remember { mutableStateOf(false) }
+    val close: () -> Unit = { if (!creating) onClose() }
     val create: () -> Unit = create@{
         if (creating) return@create
         creating = true
+        failed = false
         settings.newProject = form.choice()
         val scene = form.scene()
         scope.launch {
             val id = try {
                 withContext(Dispatchers.IO) { store.create(scene) }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                creating = false
                 throw e
             } catch (e: Exception) {
-                Toast.makeText(context, context.getString(R.string.home_create_project_failed), Toast.LENGTH_LONG).show()
+                failed = true
                 creating = false
                 return@launch
             }
@@ -327,54 +340,72 @@ fun NewProjectSheet(
             onOpen(id)
         }
     }
-    val presence = LocalPresence.current
-    val dismiss = { if (presence?.leaving != true) onClose() }
-    app.renotion.ui.editor.panels.NativeOverlayLayer {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().presenceScrim(Color.Black.copy(alpha = 0.7f)).scrimTap(dismiss))
-            BoxWithConstraints(
-                if (card) Modifier.align(Alignment.Center).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime)).padding(24.dp).widthIn(max = 420.dp).presence(scaleFrom = 0.96f)
-                else Modifier.align(Alignment.BottomCenter).widthIn(max = 420.dp).presence(slide = 1f, fade = false),
+    val colors = MaterialTheme.colorScheme
+    if (LocalConfiguration.current.screenWidthDp >= 600) {
+        Dialog(
+            onDismissRequest = close,
+            properties = DialogProperties(dismissOnBackPress = !creating, dismissOnClickOutside = Scrims.closes && !creating,
+                usePlatformDefaultWidth = false),
+        ) {
+            Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime)).padding(24.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density * minOf(1f, maxWidth / SheetWidth), density.fontScale)) {
-                    SheetBody(form, settings, card, onClose, create)
+                Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+                    color = colors.surfaceContainerHigh,
+                ) {
+                    ProjectForm(form, settings, scroll, creating, failed, close, create)
                 }
             }
+        }
+    } else {
+        val enter = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
+        ModalBottomSheet(
+            onDismissRequest = close,
+            sheetState = enter,
+            sheetGesturesEnabled = !creating,
+            containerColor = colors.surfaceContainerLow,
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !creating, shouldDismissOnClickOutside = Scrims.closes && !creating),
+        ) {
+            ProjectForm(form, settings, scroll, creating, failed, close, create)
         }
     }
 }
 
 @Composable
-private fun SheetBody(form: Form, settings: AppSettings, card: Boolean, onClose: () -> Unit, onCreate: () -> Unit) {
-    val wide = LocalAdaptiveSpace.current?.wide == true
-    val pinned = card && HomeChrome.systemBar
-    Column(
-        if (card) Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Am.SheetBg)
-            .then(if (pinned) Modifier else Modifier.verticalScroll(rememberScrollState()))
-        else Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).background(Am.SheetBg)
-            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).verticalScroll(rememberScrollState()),
-    ) {
-        if (card) Row(Modifier.padding(start = 20.dp, top = 12.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                Icon(HomeIcons.Close, stringResource(R.string.cancel), Modifier.size(22.dp), tint = Am.Navy)
-                HoldName(stringResource(R.string.cancel))
+private fun ProjectForm(
+    form: Form,
+    settings: AppSettings,
+    scroll: androidx.compose.foundation.ScrollState,
+    creating: Boolean,
+    failed: Boolean,
+    onClose: () -> Unit,
+    onCreate: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.home_new_project), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+            IconButton(onClick = onClose, enabled = !creating) {
+                Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel))
             }
-            Text(stringResource(R.string.home_new_project), Modifier.padding(start = 4.dp), color = Am.Navy, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        if (pinned) Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { ProjectFields(form, settings, card) }
-        else ProjectFields(form, settings, card)
-        Spacer(Modifier.height(12.dp))
-        AccentPill(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project), Modifier.padding(horizontal = 32.dp).fillMaxWidth(), onClick = onCreate)
-        Spacer(Modifier.height(if (card) 32.dp else 28.dp))
-        if (!card) {
-            Box(
-                Modifier.align(Alignment.CenterHorizontally).size(60.dp).clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(HomeIcons.Close, stringResource(R.string.cancel), Modifier.size(24.dp), tint = Am.Navy)
-                HoldName(stringResource(R.string.cancel))
-            }
+        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
+            ProjectFields(form, settings, card = true)
+        }
+        if (failed) {
+            val message = stringResource(R.string.home_create_project_failed)
+            Text(message, Modifier.padding(horizontal = 24.dp).semantics {
+                error(message)
+                liveRegion = LiveRegionMode.Polite
+            }, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+        }
+        Button(onClick = onCreate, enabled = !creating,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project))
         }
     }
 }
@@ -386,7 +417,7 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
     val identity: @Composable ColumnScope.() -> Unit = {
         Spacer(Modifier.height(if (card) 12.dp else 30.dp))
         TypeToggle(form)
-        Spacer(Modifier.height(35.dp))
+        Spacer(Modifier.height(12.dp))
         NameField(form)
         Spacer(Modifier.height(10.dp))
         if (pages == null) AspectRow(form) else BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -428,47 +459,41 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TypeToggle(form: Form) {
-    val shift by androidx.compose.animation.core.animateFloatAsState(if (form.element) 1f else 0f, androidx.compose.animation.core.tween(220), label = "type")
-    BoxWithConstraints(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(44.dp).background(Am.Card, FieldShape).padding(3.dp)) {
-        val gap = 6.dp
-        val half = (maxWidth - gap) / 2
-        Box(Modifier.offset { IntOffset(((half + gap) * shift).roundToPx(), 0) }.width(half).fillMaxHeight().shadow(3.dp, FieldShape).background(Am.Navy, FieldShape))
-        Row(Modifier.fillMaxSize().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Segment(stringResource(R.string.newproject_segment_project), { 1f - shift }, !form.element, Modifier.weight(1f)) { form.switchType(false) }
-            Segment(stringResource(R.string.newproject_segment_asset), { shift }, form.element, Modifier.weight(1f)) { form.switchType(true) }
-        }
-    }
-}
-
-@Composable
-private fun Segment(text: String, selected: () -> Float, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.fillMaxHeight().clip(FieldShape).selectable(selected = chosen, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
-        contentAlignment = Alignment.Center,
+    Row(
+        Modifier.padding(horizontal = 24.dp).fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        Text(text, color = androidx.compose.ui.graphics.lerp(Am.Navy, Am.OnNavyAccent, selected()), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        ToggleButton(
+            checked = !form.element, onCheckedChange = { if (it) form.switchType(false) },
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+        ) { Text(stringResource(R.string.newproject_segment_project)) }
+        ToggleButton(
+            checked = form.element, onCheckedChange = { if (it) form.switchType(true) },
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+        ) { Text(stringResource(R.string.newproject_segment_asset)) }
     }
 }
 
 @Composable
 private fun NameField(form: Form) {
-    Box(Modifier.padding(horizontal = 32.dp).fillMaxWidth().height(40.dp)) {
-        BasicTextField(
-            form.name, { form.name = it },
-            Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(start = 4.dp, end = 40.dp),
-            textStyle = TextStyle(color = Ink, fontSize = 16.sp).withUiFont(), singleLine = true, cursorBrush = SolidColor(Am.Navy),
-        )
-        Box(Modifier.align(Alignment.TopStart).offset(y = 31.dp).padding(horizontal = 4.dp).fillMaxWidth().height(1.dp).background(Am.HomeMid))
-        Box(
-            Modifier.align(Alignment.CenterEnd).offset(x = 12.dp).size(48.dp).clickable { form.name = "" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(HomeIcons.ClearCircle, stringResource(R.string.newproject_clear_title), Modifier.size(24.dp), tint = Ink)
-            HoldName(stringResource(R.string.newproject_clear_title))
-        }
-    }
+    OutlinedTextField(
+        value = form.name,
+        onValueChange = { form.name = it },
+        modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+        label = { Text(stringResource(R.string.home_sort_name)) },
+        singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+        trailingIcon = {
+            if (form.name.isNotEmpty()) IconButton(onClick = { form.name = "" }) {
+                Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.newproject_clear_title))
+            }
+        },
+    )
 }
 
 @Composable

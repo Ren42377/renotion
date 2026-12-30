@@ -760,13 +760,22 @@ internal fun ActionRow(label: String, value: String? = null, chevron: Boolean = 
 internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     val bubble = LocalSettingsBubble.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = if (bubble) 52.dp else 44.dp).alpha(if (enabled) 1f else 0.35f).deskPress()
+        Modifier.fillMaxWidth().heightIn(min = if (bubble) 52.dp else 48.dp).deskPress()
             .toggleable(value = checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
             .padding(horizontal = if (bubble) 18.dp else 15.dp, vertical = if (bubble) 8.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), color = Am.HomeInk, fontSize = if (bubble) 15.sp else if (DESK) 14.sp else 12.sp, fontWeight = if (bubble) FontWeight.Medium else if (DESK) FontWeight.Normal else FontWeight.Bold)
-        ThinSwitch(checked, Modifier.clearAndSetSemantics {}, enabled = enabled, offTrack = Am.SwitchOff, onTrack = Am.HomeAccent.copy(alpha = 0.5f), onThumb = Am.HomeAccent, onChange = onChange)
+        val colors = androidx.compose.material3.MaterialTheme.colorScheme
+        Text(label, Modifier.weight(1f).padding(end = 12.dp),
+            color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.54f),
+            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+        )
+        if (app.renotion.platform.PlatformFeatures.desktop) {
+            ThinSwitch(checked, Modifier.clearAndSetSemantics {}, enabled = enabled, offTrack = Am.SwitchOff,
+                onTrack = Am.HomeAccent.copy(alpha = 0.5f), onThumb = Am.HomeAccent, onChange = onChange)
+        } else {
+            androidx.compose.material3.Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        }
     }
 }
 
@@ -825,7 +834,24 @@ private fun ThemeRow(settings: AppSettings) {
     }
     PickerRow(R.string.theme_select) { wide ->
         PickerBox(settings.themeLabel.text(), null, open, { open = true }, { open = false }, wide) {
-            for ((id, label) in settings.themes) ThemeItem(label.text(), id == settings.theme) { open = false; if (id != settings.theme) app.renotion.ui.theme.ThemeFade.change { settings.theme = id } }
+            for ((id, label) in settings.themes) {
+                val selected = id == settings.theme
+                val choose: () -> Unit = {
+                    open = false
+                    if (!selected) app.renotion.ui.theme.ThemeFade.change { settings.theme = id }
+                }
+                if (app.renotion.platform.PlatformFeatures.desktop) ThemeItem(label.text(), selected, choose)
+                else Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = choose)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(label.text(), Modifier.weight(1f), color = Am.OnNavy)
+                    androidx.compose.material3.RadioButton(selected = selected, onClick = null,
+                        colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = Am.OnNavy, unselectedColor = Am.OnNavy))
+                }
+            }
             Box(Modifier.fillMaxWidth().height(1.dp).background(ListLineColor))
             ThemeItem(stringResource(R.string.settings_import_theme), false) { open = false; picker.launch() }
             ThemeItem(stringResource(R.string.theme_create), false) { open = false; making = true }
@@ -915,7 +941,7 @@ private fun AccentRow(settings: AppSettings) {
     var picking by remember { mutableStateOf(false) }
     val current = settings.accent
     val preset = Accents.Presets.indexOf(current)
-    val ownColour = remember(settings.theme, settings.systemDark) { settings.themeAccent }
+    val ownColour = settings.themeAccent
     val label = when {
         current == null -> stringResource(R.string.accent_default)
         preset >= 0 -> stringResource(AccentNames[preset])

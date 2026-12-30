@@ -12,8 +12,8 @@ class EditorLayoutTest {
 
     @Test fun aShortWindowStillLeavesRoomForThePreview() {
         val lower = lowerPanelHeight(400.dp, 280.dp)
-        assertEquals(192.dp, lower)
-        assertEquals(120.dp, 400.dp - 88.dp - lower)
+        assertEquals(176.dp, lower)
+        assertEquals(120.dp, 400.dp - EditorHeaderHeight - PlaybackBarHeight - lower)
     }
 
     @Test fun aTinyWindowKeepsAUsableLowerArea() {

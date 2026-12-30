@@ -31,6 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -150,7 +154,7 @@ fun LookStep(settings: AppSettings, onContinue: () -> Unit) {
     val cardWidth = if (LocalAdaptiveSpace.current?.wide == true) 900.dp else 520.dp
     Column(Modifier.fillMaxSize().enterFade()) {
         Heading(stringResource(R.string.theme_select))
-        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().weight(1f).selectableGroup().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             SystemLook(settings, Modifier.widthIn(max = cardWidth).fillMaxWidth())
             Row(Modifier.widthIn(max = cardWidth).fillMaxWidth().weight(1f, fill = false), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 LookCard(settings, app.renotion.ui.theme.Themes.DEFAULT, app.renotion.ui.theme.Palette.Renotion, R.string.theme_light, Modifier.weight(1f))
@@ -173,32 +177,36 @@ fun LookStep(settings: AppSettings, onContinue: () -> Unit) {
 @Composable
 private fun SystemLook(settings: AppSettings, modifier: Modifier) {
     val chosen = settings.theme == app.renotion.ui.theme.Themes.SYSTEM
-    val shape = RoundedCornerShape(16.dp)
-    val ring by androidx.compose.animation.animateColorAsState(if (chosen) Am.HomeAccent else Am.HomeLine, app.renotion.ui.theme.Motion.fast(), label = "look ring")
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
+    val ring by androidx.compose.animation.animateColorAsState(if (chosen) colors.primary else colors.outlineVariant, app.renotion.ui.theme.Motion.fast(), label = "look ring")
     Row(
-        modifier.clip(shape).border(2.dp, ring, shape)
+        modifier.clip(shape).background(if (chosen) colors.secondaryContainer else colors.surfaceContainerLow).border(1.dp, ring, shape)
             .selectable(chosen, role = Role.RadioButton) { if (!chosen) app.renotion.ui.theme.ThemeFade.change { settings.theme = app.renotion.ui.theme.Themes.SYSTEM } }
             .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(stringResource(R.string.theme_system), Modifier.weight(1f), color = Am.HomeInk, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        Box(Modifier.size(20.dp)) { if (chosen) Icon(PanelIcons.Check, null, Modifier.size(20.dp), tint = Am.HomeAccent) }
+        Text(stringResource(R.string.theme_system), Modifier.weight(1f),
+            color = if (chosen) colors.onSecondaryContainer else colors.onSurface, style = MaterialTheme.typography.titleMedium)
+        Box(Modifier.size(20.dp)) { if (chosen) Icon(painterResource(R.drawable.symbol_check), null, Modifier.size(20.dp), tint = colors.onSecondaryContainer) }
     }
 }
 
 @Composable
 private fun LookCard(settings: AppSettings, id: String, p: app.renotion.ui.theme.Palette, label: Int, modifier: Modifier) {
     val chosen = settings.theme == id
-    val shape = RoundedCornerShape(16.dp)
-    val ring by androidx.compose.animation.animateColorAsState(if (chosen) Am.HomeAccent else Am.HomeLine, app.renotion.ui.theme.Motion.fast(), label = "look ring")
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.large
+    val ring by androidx.compose.animation.animateColorAsState(if (chosen) colors.primary else colors.outlineVariant, app.renotion.ui.theme.Motion.fast(), label = "look ring")
     Column(
-        modifier.clip(shape).border(2.dp, ring, shape)
+        modifier.clip(shape).background(if (chosen) colors.secondaryContainer else colors.surfaceContainerLow).border(1.dp, ring, shape)
             .selectable(chosen, role = Role.RadioButton) { if (!chosen) app.renotion.ui.theme.ThemeFade.change { settings.theme = id } }.padding(10.dp),
     ) {
         HomeSketch(p, Modifier.weight(1f, fill = false).align(Alignment.CenterHorizontally).aspectRatio(0.6f).clip(RoundedCornerShape(12.dp)))
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(label), Modifier.weight(1f), color = Am.HomeInk, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            if (chosen) Icon(PanelIcons.Check, null, Modifier.size(20.dp), tint = Am.HomeAccent)
+            Text(stringResource(label), Modifier.weight(1f),
+                color = if (chosen) colors.onSecondaryContainer else colors.onSurface, style = MaterialTheme.typography.titleMedium)
+            if (chosen) Icon(painterResource(R.drawable.symbol_check), null, Modifier.size(20.dp), tint = colors.onSecondaryContainer)
         }
     }
 }
@@ -424,7 +432,7 @@ private fun LanguageRow(language: AppLanguage, chosen: Boolean, ui: Locale, onCl
 @Composable
 private fun Heading(text: String) = Text(
     text, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 10.dp),
-    color = Am.Navy, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold,
+    color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.headlineMedium,
 )
 
 @Composable
@@ -432,7 +440,7 @@ private fun Label(text: String) = Text(text, Modifier.padding(bottom = 4.dp), co
 
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Am.Card).padding(16.dp)) { content() }
+    Column(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp)) { content() }
 }
 
 @Composable
@@ -442,18 +450,15 @@ private fun Footer(content: @Composable () -> Unit) {
 
 @Composable
 private fun FilledButton(label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(52.dp).alpha(if (enabled) 1f else 0.55f).clip(RoundedCornerShape(14.dp)).background(Am.Navy)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = Am.OnNavy, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        shape = MaterialTheme.shapes.medium,
+    ) { Text(label, textAlign = TextAlign.Center) }
 }
 
 @Composable
 private fun PlainButton(label: String, visible: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().height(46.dp).alpha(if (visible) (if (enabled) 1f else 0.45f) else 0f).clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = visible && enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = Am.Navy, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
+    if (!visible) return
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text(label, textAlign = TextAlign.Center)
+    }
 }

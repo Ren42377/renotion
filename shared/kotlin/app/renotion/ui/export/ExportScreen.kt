@@ -84,6 +84,17 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -292,6 +303,7 @@ private sealed interface Phase {
     data object Idle : Phase
     class Running(val kind: ExportKind, val job: Job, val clock: ExportClock, @StringRes val title: Int = runningTitle(kind), @StringRes val reserve: Int? = null) : Phase {
         var progress by mutableFloatStateOf(0f)
+        var progressReported by mutableStateOf(false)
     }
     class Done(val kind: ExportKind, val result: ExportResult, val staged: app.renotion.export.StagedExport? = null, val saved: Boolean = false) : Phase
 }
@@ -608,7 +620,14 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
         note = null
         val background = chosen in BackgroundKinds
         Log.i("AMExport", "start ${chosen.name.lowercase()} estimated ${timeMs ?: -1} ms, drawing ${drawMs ?: -1.0} ms per frame")
-        val report: (Float) -> Unit = { done -> (phase as? Phase.Running)?.let { it.clock.add(done); it.progress = (done * 100).toInt() / 100f }; ExportRun.progress = done }
+        val report: (Float) -> Unit = { done ->
+            (phase as? Phase.Running)?.let {
+                it.clock.add(done)
+                it.progress = (done * 100).toInt() / 100f
+                it.progressReported = true
+            }
+            ExportRun.progress = done
+        }
         val job = app.renotion.platform.exportScope(scope).launch {
             var outcome: Boolean? = null
             var gifBytes: Long? = null
@@ -778,7 +797,7 @@ internal fun ExportScreen(scene: Scene, frame: Int, engine: EngineThread, appSet
     val card = !DESK && app.renotion.ui.editor.isTablet(androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp)
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val twoPane = card && cfg.screenWidthDp > cfg.screenHeightDp && cfg.screenWidthDp - 48 >= app.renotion.ui.adaptive.WideFrom.value
-    val bar: @Composable () -> Unit = { ExportBar(enabled = phase == Phase.Idle, blocked = blocked, pill = card, group = group, onClick = ::start) }
+    val bar: @Composable () -> Unit = { ExportBar(enabled = phase == Phase.Idle, blocked = blocked, group = group, onClick = ::start) }
 
     val framing = page == ExportKind.FrameAs
     val closeFrame = { if (phase is Phase.Done) phase = Phase.Idle; closePage() }
@@ -1084,20 +1103,23 @@ private fun ExportSwitch(checked: Boolean, onChange: (Boolean) -> Unit, thumb: C
 }
 
 @Composable
-internal fun ExportBar(enabled: Boolean, blocked: UiText?, pill: Boolean, group: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().background(Am.Card).windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime)).padding(start = 15.dp, end = 15.dp, top = 12.dp, bottom = 15.dp)) {
-        if (pill) Box(
-            Modifier.fillMaxWidth().height(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(animatedColor(if (blocked == null) Am.Accent else lerp(Navy, Am.Card, 0.8f)))
-                .clickable(enabled = enabled, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Text(blocked?.text() ?: stringResource(if (group) R.string.export_group else R.string.export), Modifier.padding(horizontal = 12.dp), color = if (blocked == null) Am.OnAccent else Navy, fontWeight = FontWeight.Medium, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, 16.sp, 0.5.sp)) }
-        else Box(
-            Modifier.fillMaxWidth().height(50.dp).shadow(4.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))
-                .background(animatedColor(if (blocked == null) Navy else lerp(Navy, Am.Card, 0.8f)))
-                .clickable(enabled = enabled, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Text(blocked?.text() ?: stringResource(if (group) R.string.export_group else R.string.export), Modifier.padding(horizontal = 10.dp), color = if (blocked == null) Am.OnNavyAccent else Navy, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, if (blocked == null) 21.sp else 18.sp, 0.5.sp)) }
+internal fun ExportBar(enabled: Boolean, blocked: UiText?, group: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val action = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    Box(Modifier.fillMaxWidth().background(colors.surfaceContainerHigh)
+        .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime)).padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        if (blocked == null) Button(onClick = onClick, enabled = enabled, modifier = action,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Icon(painterResource(R.drawable.symbol_download), null, Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(if (group) R.string.export_group else R.string.export))
+        } else FilledTonalButton(onClick = onClick, enabled = enabled, modifier = action,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text(blocked.text(), textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -1106,19 +1128,25 @@ private fun OptionCard(
     selected: Boolean, enabled: Boolean, icon: ImageVector?, title: String, note: String?, right: ImageVector?,
     onSelect: () -> Unit, onRight: () -> Unit, modifier: Modifier, below: (@Composable () -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Am.Card)) {
-        Row(Modifier.fillMaxWidth().height(70.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).fillMaxSize().clickable(onClick = onSelect).alpha(if (enabled) 1f else Dimmed), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) { Radio(selected) }
+    val theme = MaterialTheme
+    val colors = theme.colorScheme
+    val ink = if (selected) colors.onSecondaryContainer else colors.onSurface
+    Column(modifier.fillMaxWidth().clip(theme.shapes.large)
+        .background(animatedColor(if (selected) colors.secondaryContainer else colors.surfaceContainerLow)),
+    ) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 70.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).heightIn(min = 70.dp).selectable(selected, role = Role.RadioButton, onClick = onSelect)
+                    .alpha(if (enabled) 1f else Dimmed).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) { RadioButton(selected = selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = ink)) }
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = Navy) else GifBadge()
+                    if (icon != null) Icon(icon, null, Modifier.size(22.dp), tint = ink) else GifBadge()
                 }
-                Column(Modifier.padding(start = 16.dp)) {
-                    Text(title, color = Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp, maxLines = 1)
-                    if (note != null) Text(note, color = NoteGrey, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.padding(start = 12.dp, end = 4.dp)) {
+                    Text(title, color = ink, style = theme.typography.titleMedium, maxLines = 2)
+                    if (note != null) Text(note, color = ink, style = theme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Box(Modifier.width(38.dp).fillMaxSize().then(if (right != null) Modifier.clickable(onClick = onRight) else Modifier), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).then(if (right != null) Modifier.clickable(onClick = onRight) else Modifier), contentAlignment = Alignment.Center) {
                 if (right != null) {
                     Icon(right, stringResource(if (right == ExportIcons.Info) R.string.export_info else R.string.settings), Modifier.size(24.dp).alpha(if (enabled || right == ExportIcons.Info) 1f else Dimmed), tint = Am.HomeDim)
                     HoldName(stringResource(if (right == ExportIcons.Info) R.string.export_info else R.string.settings))
@@ -1129,17 +1157,6 @@ private fun OptionCard(
             Box(Modifier.fillMaxWidth().height(2.dp).background(Am.SheetBg))
             it()
         }
-    }
-}
-
-@Composable
-private fun Radio(selected: Boolean) {
-    val on by animateFloatAsState(if (selected) 1f else 0f, Motion.fast(), label = "radio")
-    Canvas(Modifier.size(28.dp)) {
-        val r = size.minDimension / 2
-        drawCircle(Navy, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
-        drawCircle(Navy, r, alpha = on)
-        drawCircle(Am.OnNavyAccent, r - 4.dp.toPx(), alpha = on)
     }
 }
 
@@ -1590,12 +1607,10 @@ private fun BoxScope.RunningPanel(p: Phase.Running, heat: ThermalLevel, note: Ui
     Column(Modifier.align(Alignment.Center).presence(), horizontalAlignment = Alignment.CenterHorizontally) {
         RunningTitle(p, Am.OnScrim, 18.sp)
         Spacer(Modifier.height(15.dp))
-        Box(Modifier.width(220.dp).height(7.dp).clip(RoundedCornerShape(5.dp)).background(Am.OnScrim.copy(alpha = 0.2f))) {
-            Box(Modifier.fillMaxWidth(p.progress.coerceIn(0f, 1f)).fillMaxHeight().background(Am.OnScrimAccent))
-        }
-        Spacer(Modifier.height(5.dp))
-        Row(Modifier.width(220.dp)) {
-            Text("$percent%", Modifier.weight(1f), color = Am.OnScrim, fontSize = 13.sp)
+        RunningProgress(p, Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(horizontal = 16.dp), Am.OnScrimAccent, Am.OnScrim.copy(alpha = 0.2f))
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
+            if (p.progressReported) Text("$percent%", Modifier.weight(1f), color = Am.OnScrim, fontSize = 13.sp)
             Text(leftText(left), color = Am.OnScrim, fontSize = 13.sp)
         }
         Box(Modifier.width(300.dp).height(96.dp).padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {
@@ -1609,6 +1624,14 @@ private fun BoxScope.RunningPanel(p: Phase.Running, heat: ThermalLevel, note: Ui
         Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 30.dp, vertical = 30.dp),
         color = Am.OnScrim, fontSize = 12.sp, textAlign = TextAlign.Center,
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RunningProgress(p: Phase.Running, modifier: Modifier, color: Color, track: Color) {
+    if (p.progressReported) LinearWavyProgressIndicator(
+        progress = { p.progress.coerceIn(0f, 1f) }, modifier = modifier, color = color, trackColor = track,
+    ) else LinearProgressIndicator(modifier = modifier, color = color, trackColor = track)
 }
 
 @Composable
@@ -1793,11 +1816,9 @@ private fun DeskExport(
                                 val left by produceState<Int?>(null, phase) { while (true) { value = phase.clock.secondsLeft(); delay(250) } }
                                 RunningTitle(phase, Navy, 20.sp, FontWeight.Bold)
                                 Spacer(Modifier.height(20.dp))
-                                Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Navy.copy(alpha = 0.12f))) {
-                                    Box(Modifier.fillMaxWidth(phase.progress.coerceIn(0f, 1f)).fillMaxHeight().background(Am.Accent))
-                                }
+                                RunningProgress(phase, Modifier.widthIn(max = 420.dp).fillMaxWidth(), Am.HomeAccent, Am.HomeLine)
                                 Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(top = 8.dp)) {
-                                    Text("$percent%", Modifier.weight(1f), color = Navy, fontSize = 14.sp)
+                                    if (phase.progressReported) Text("$percent%", Modifier.weight(1f), color = Navy, fontSize = 14.sp)
                                     Text(leftText(left), color = NoteGrey, fontSize = 14.sp)
                                 }
                                 Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().height(72.dp).padding(top = 14.dp), Alignment.TopCenter) {
@@ -2042,10 +2063,10 @@ private fun PlaceholderField(scene: Scene, engine: EngineThread, share: PresetSh
 private fun PlaceholderRow(label: String, selected: Boolean, trailing: @Composable () -> Unit = {}, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = if (DESK) 40.dp else 48.dp).clip(RoundedCornerShape(4.dp)).background(Am.Card).deskPress(4.dp)
-            .clickable(onClick = onClick).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Radio(selected)
+        RadioButton(selected = selected, onClick = null)
         Text(label, Modifier.weight(1f).padding(start = 10.dp), color = Navy, fontSize = if (DESK) 13.sp else 15.sp, lineHeight = if (DESK) 17.sp else 19.sp, style = Mixed)
         trailing()
     }

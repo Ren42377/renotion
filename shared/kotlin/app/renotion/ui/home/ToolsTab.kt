@@ -365,22 +365,23 @@ private fun ToolCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val theme = androidx.compose.material3.MaterialTheme
     val missing = engine == Engine.Missing || engine is Engine.Getting || engine is Engine.Failed
     Row(
-        modifier.fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card)
-            .deskPress(12.dp).clickable(onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 104.dp).clip(theme.shapes.large).background(theme.colorScheme.surfaceContainerLow)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(Am.Navy, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(28.dp), tint = Am.OnNavy)
+        Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(theme.colorScheme.tertiaryContainer, theme.shapes.medium), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(28.dp), tint = theme.colorScheme.onTertiaryContainer)
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, Modifier.alpha(if (missing) 0.45f else 1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(title, Modifier.alpha(if (missing) 0.45f else 1f), color = theme.colorScheme.onSurface, style = theme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth()) {
-                Text(about, if (missing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, color = Am.HomeDim, fontSize = 15.sp, lineHeight = 20.sp)
+                Text(about, if (missing) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, color = theme.colorScheme.onSurfaceVariant, style = theme.typography.bodyMedium)
                 if (missing) Text(
                     if (engine is Engine.Getting) stringResource(R.string.tools_download_progress, engine.percent)
                     else stringResource(R.string.tools_download_addon, (downloader.downloadBytes / (1024f * 1024f)).roundToInt()),

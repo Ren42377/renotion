@@ -1,6 +1,16 @@
 package app.renotion.ui.editor
 
 import androidx.compose.foundation.background
+import app.renotion.ui.tutorial.tutorialGuard
+import app.renotion.ui.HoldName
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,7 +39,7 @@ import app.renotion.editor.EditorState
 import app.renotion.ui.theme.Am
 
 @Composable
-internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, desktop: Boolean = false) {
+internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, desktop: Boolean = false, prominent: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     val settings = state.settings
     val active = state.playing || state.countInRemaining > 0
@@ -45,11 +55,30 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
         }
     } else Modifier
     Box(modifier.then(secondary)) {
-        BarButton(
-            if (active) ChromeIcons.Pause else if (settings.loopingPlay) ChromeIcons.PlayRepeat else ChromeIcons.Play,
-            stringResource(if (active) R.string.play_pause else R.string.play_play), Modifier.fillMaxSize(),
-            onLongClick = { open = true },
-        ) { state.togglePlayback() }
+        val label = stringResource(if (active) R.string.play_pause else R.string.play_play)
+        if (prominent || desktop && !app.renotion.platform.PlatformFeatures.desktop) {
+            val radius by animateDpAsState(if (active) 14.dp else 26.dp, label = "playback shape")
+            val colors = MaterialTheme.colorScheme
+            Box(
+                Modifier.fillMaxSize().padding(vertical = 2.dp)
+                    .tutorialGuard().clip(RoundedCornerShape(radius)).background(colors.primary)
+                    .combinedClickable(role = Role.Button, onClick = { state.togglePlayback() }, onLongClick = { open = true }),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!active && settings.loopingPlay) {
+                    Icon(ChromeIcons.PlayRepeat, label, Modifier.size(24.dp), tint = colors.onPrimary)
+                } else {
+                    Icon(painterResource(if (active) R.drawable.symbol_pause else R.drawable.symbol_play_arrow),
+                        label, Modifier.size(24.dp), tint = colors.onPrimary)
+                }
+                HoldName(label)
+            }
+        } else {
+            BarButton(
+                if (active) ChromeIcons.Pause else if (settings.loopingPlay) ChromeIcons.PlayRepeat else ChromeIcons.Play,
+                label, Modifier.fillMaxSize(), onLongClick = { open = true },
+            ) { state.togglePlayback() }
+        }
         if (settings.countIn != 0 || settings.playbackSpeed != 4) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp).background(Am.Accent, CircleShape))
         val colors = MenuDefaults.itemColors(textColor = Am.OnDark)
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Am.Field) {

@@ -37,6 +37,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -81,6 +82,7 @@ import app.renotion.editor.startFreehand
 import app.renotion.editor.startVectorDrawing
 import app.renotion.model.ShapeCatalog
 import app.renotion.ui.theme.Am
+import app.renotion.ui.editor.panels.buttonLabel
 import app.renotion.ui.theme.Motion
 import app.renotion.ui.theme.Swap
 import app.renotion.ui.theme.TilePress
@@ -102,6 +104,23 @@ private val Disc get() = Am.Panel
 
 @Composable
 fun AddButton(state: EditorState, modifier: Modifier = Modifier) {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        val colors = androidx.compose.material3.MaterialTheme.colorScheme
+        Box(modifier.size(73.dp).tutorialGuard(), contentAlignment = Alignment.Center) {
+            androidx.compose.material3.FloatingActionButton(
+                onClick = { state.addOpen = true },
+                shape = androidx.compose.material3.MaterialTheme.shapes.large,
+                containerColor = colors.primary, contentColor = colors.onPrimary,
+            ) {
+                val label = stringResource(R.string.add_layer)
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.symbol_add), label)
+                    HoldName(label)
+                }
+            }
+        }
+        return
+    }
     val press = remember { MutableInteractionSource() }
     Box(modifier.size(73.dp).tutorialGuard().clickable(interactionSource = press, indication = null) { state.addOpen = true }, contentAlignment = Alignment.Center) {
         Box(
@@ -210,12 +229,17 @@ internal fun Modifier.railSlide(count: Int, step: androidx.compose.ui.unit.Dp, p
 
 @Composable
 private fun TabButton(tab: Tab, active: Boolean, enabled: Boolean, modifier: Modifier, rail: Boolean = false, onClick: () -> Unit) {
-    val faded by androidx.compose.animation.animateColorAsState(if (active) Am.Accent else Am.OnDark, Motion.fast(), label = "tab tint")
-    val tint = if (rail) faded else if (active) Am.Accent else Am.OnDark
+    val colors = MaterialTheme.colorScheme
+    val target = if (active) colors.onSecondaryContainer else Am.OnDark
+    val faded by androidx.compose.animation.animateColorAsState(target, Motion.fast(), label = "tab tint")
+    val tint = if (rail) faded else target
     val press = remember { MutableInteractionSource() }
     val tap = if (rail) Modifier.clickable(press, null, enabled = enabled, onClick = onClick).pressScale(press, TilePress) else Modifier.clickable(enabled = enabled, onClick = onClick)
     Column(
-        modifier.tutorialGuard().fillMaxHeight().alpha(if (enabled) 1f else DimAlpha).then(tap),
+        modifier.tutorialGuard().fillMaxHeight().alpha(if (enabled) 1f else DimAlpha)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (active) colors.secondaryContainer else Color.Transparent)
+            .then(tap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(6.5.dp))
@@ -242,8 +266,10 @@ private fun ShapePages(state: EditorState, modifier: Modifier) = androidx.compos
                     Row {
                         for (def in row) {
                             val press = remember { MutableInteractionSource() }
+                            val label = stringResource(def.title)
                             Box(
-                                Modifier.size(cell, 61.dp).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current) {
+                                Modifier.size(cell, 61.dp).tutorialGuard().pressScale(press, TilePress)
+                                    .buttonLabel(label).clickable(press, LocalIndication.current) {
                                     state.addShape(def)
                                     state.addOpen = false
                                 },

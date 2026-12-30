@@ -145,10 +145,10 @@ internal fun DeskHome(
     var projects by remember { mutableStateOf<List<ProjectInfo>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
     var version by remember { mutableIntStateOf(0) }
-    var section by remember { mutableStateOf(DeskSection.Projects) }
+    var section by rememberSaveable { mutableStateOf(DeskSection.Projects) }
     var customizingTools by remember { mutableStateOf(false) }
     LaunchedEffect(section) { if (section != DeskSection.Tools) customizingTools = false }
-    var search by remember { mutableStateOf("") }
+    var search by rememberSaveable { mutableStateOf("") }
     val query = debounced(search)
     var creating by remember { mutableStateOf(false) }
     var opening by remember { mutableIntStateOf(0) }
@@ -256,7 +256,7 @@ private fun DeskHeader(
     val tight = maxWidth < 1000.dp
     val fixed = (if (tight) 680.dp else 662.dp + (if (compact) 72.dp else 216.dp) + (if (iconNew) 36.dp else 150.dp) + 32.dp) + (if (notes) 44.dp else 0.dp) + 30.dp
     val searchWidth = (maxWidth - fixed).coerceIn(if (tight) 110.dp else 140.dp, 300.dp)
-    Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow), Alignment.TopCenter) {
         Row(Modifier.widthIn(max = ContentMax).fillMaxWidth().height(68.dp).padding(horizontal = if (tight) 16.dp else GridPad), Arrangement.spacedBy(if (tight) 6.dp else 8.dp), Alignment.CenterVertically) {
             DeskTab(stringResource(R.string.home_tab_projects), section == DeskSection.Projects, tight) { onSection(DeskSection.Projects) }
             DeskTab(stringResource(R.string.home_tab_assets), section == DeskSection.Assets, tight) { onSection(DeskSection.Assets) }
@@ -308,6 +308,13 @@ private fun ImportMore(onImport: () -> Unit, onImportLink: () -> Unit) {
 
 @Composable
 private fun DeskTab(label: String, selected: Boolean, tight: Boolean = false, onClick: () -> Unit) {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        androidx.compose.material3.FilterChip(
+            selected = selected, onClick = onClick, modifier = Modifier.heightIn(min = 48.dp),
+            label = { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        )
+        return
+    }
     val shape = RoundedCornerShape(18.dp)
     val fill = if (selected) Am.Navy else Color.Transparent
     Box(

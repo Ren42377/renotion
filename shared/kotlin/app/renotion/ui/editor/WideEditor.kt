@@ -105,21 +105,21 @@ private val SideWidth = 340.dp
 internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: AddLibrary) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding().displayCutoutPadding()) {
         if (maxHeight > maxWidth) {
-            val dock = ((maxHeight - 88.dp) * 0.3f).coerceIn(280.dp, 360.dp)
-            RailEditorBody(state, onExit, addLibrary, (maxHeight - 88.dp - dock - 420.dp).coerceIn(200.dp, 320.dp), dock, maxHeight)
+            val dock = ((maxHeight - EditorHeaderHeight - PlaybackBarHeight) * 0.3f).coerceIn(280.dp, 360.dp)
+            RailEditorBody(state, onExit, addLibrary, (maxHeight - EditorHeaderHeight - PlaybackBarHeight - dock - 420.dp).coerceIn(200.dp, 320.dp), dock, maxHeight)
             return@BoxWithConstraints
         }
         if (railEditor(maxWidth, maxHeight)) {
-            RailEditorBody(state, onExit, addLibrary, (maxHeight - 88.dp - 260.dp).coerceIn(140.dp, 320.dp), null, maxHeight)
+            RailEditorBody(state, onExit, addLibrary, (maxHeight - EditorHeaderHeight - PlaybackBarHeight - 260.dp).coerceIn(140.dp, 320.dp), null, maxHeight)
             return@BoxWithConstraints
         }
-        val timeline = (maxHeight - 88.dp - 260.dp).coerceIn(140.dp, 320.dp)
+        val timeline = (maxHeight - EditorHeaderHeight - PlaybackBarHeight - 260.dp).coerceIn(140.dp, 320.dp)
         val textEdit = state.panel == EditorPanel.EditText && state.selectedId?.let { state.scene.layer(it) }?.kind == "text"
         val textUi = remember { TextEditUi() }
         val side = textEdit || (state.selectedId != null && !state.addOpen && !MultiSelect.active)
         val reserve = if (side) SideWidth else 0.dp
         Column(Modifier.fillMaxSize().then(if (side) Modifier else Modifier.imePadding())) {
-            EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true))
+            EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(EditorHeaderHeight).enterFade().tutorialGuard(any = true))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"), reserveEnd = reserve)
                 (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize().padding(end = reserve), reserve) }
@@ -132,7 +132,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 }
                 if (side) SidePanels(state, addLibrary, textEdit, textUi, Modifier.align(Alignment.CenterEnd))
             }
-            Box(Modifier.fillMaxWidth().height(46.dp).background(Am.TimelineBg)) {
+            Box(Modifier.fillMaxWidth().height(PlaybackBarHeight).background(Am.TimelineBg)) {
                 PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 560.dp).fillMaxSize().tutorialTarget("playbar").tutorialGuard(any = true))
                 if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).tutorialTarget("transition"), compact = true)
                 LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
@@ -250,7 +250,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(bottom = dock ?: 0.dp)) {
-                    EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).enterFade().tutorialGuard(any = true), BarPlace.Project)
+                    EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(EditorHeaderHeight).enterFade().tutorialGuard(any = true), BarPlace.Project)
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"))
                         (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
@@ -259,7 +259,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                         if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
                         HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                     }
-                    Box(Modifier.fillMaxWidth().height(46.dp).background(Am.TimelineBg)) {
+                    Box(Modifier.fillMaxWidth().height(PlaybackBarHeight).background(Am.TimelineBg)) {
                         PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 360.dp).fillMaxSize().tutorialTarget("playbar").tutorialGuard(any = true), transportOnly = true)
                         if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 44.dp).tutorialTarget("transition"), compact = true)
                         Box(
@@ -289,7 +289,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
             if (!layerSide) AddPopup(state, library = addLibrary) { content, rail -> SideFrame(dock, "add", content, rail) }
             else SideFrame(dock, "side_panel", {
                 Column(Modifier.fillMaxSize()) {
-                    EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(42.dp).tutorialGuard(any = true), BarPlace.Layer)
+                    EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(EditorHeaderHeight).tutorialGuard(any = true), BarPlace.Layer)
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                         CompositionLocalProvider(LocalSideHeight provides maxHeight) {
                             if (textEdit) TextEditor(state, textUi, embedded = true)

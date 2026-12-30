@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
         getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(devices, null)
         store = ProjectStore(this)
         app.renotion.ui.theme.Themes.device = app.renotion.ui.theme.Themes.deviceFor(false, resources.configuration.smallestScreenWidthDp)
-        settings = AppSettings(this)
+        settings = AppSettings(this, systemPalette = { dark -> androidSystemPalette(this, dark) })
         followScreenSize(resources.configuration)
         if (BuildConfig.DEBUG) app.renotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)
         app.renotion.platform.DeskDetect.refresh(this)
@@ -1024,6 +1024,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        settings.refreshSystemAppearance()
         app.renotion.i18n.AppText.install(this)
         val language = app.renotion.i18n.currentLanguage(this).tag
         if (effectLanguage.isNotEmpty() && language != effectLanguage) engine.relabelEffects(this)
@@ -1211,6 +1212,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        settings.refreshSystemAppearance()
         ownSharedHooks()
         engine.refreshMedia()
         lifecycleScope.launch { recheckVideoThumbnails(applicationContext) }

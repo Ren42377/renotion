@@ -16,7 +16,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-class AppSettings(private val context: Context) {
+class AppSettings(
+    private val context: Context,
+    private val systemPalette: ((Boolean) -> app.renotion.ui.theme.Palette)? = null,
+) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
 
@@ -48,6 +51,9 @@ class AppSettings(private val context: Context) {
 
     private var themeState by mutableStateOf(Themes.firstChoice(prefs.getString("theme", null), prefs.getInt("onboarding", 0), prefs.getBoolean("lookChosen", false)))
     private var systemDarkState by mutableStateOf(app.renotion.platform.systemDark(context))
+    private var systemLook by mutableStateOf(
+        if (themeState == Themes.SYSTEM) systemPalette?.invoke(systemDarkState) else null,
+    )
     private var customThemeState by mutableStateOf(Themes.custom(context)?.let { it.name ?: "" })
     private var accentState by mutableStateOf(prefs.getString("accent", null)?.toLongOrNull(16)?.toInt())
     private var uiFontState by mutableStateOf(prefs.getString("uiFont", null))
@@ -55,7 +61,13 @@ class AppSettings(private val context: Context) {
 
     private fun show(palette: app.renotion.ui.theme.Palette) = androidx.compose.runtime.snapshots.Snapshot.global { Am.palette = palette }
 
-    private fun look(accent: Int? = accentState) = Accents.apply(Themes.palette(context, themeState, systemDarkState), accent)
+    internal fun baseLook() = if (themeState == Themes.SYSTEM) {
+        systemLook ?: Themes.palette(context, themeState, systemDarkState)
+    } else {
+        Themes.palette(context, themeState, systemDarkState)
+    }
+
+    private fun look(accent: Int? = accentState) = Accents.apply(baseLook(), accent)
 
     init {
         if (!prefs.contains("theme")) prefs.edit().putString("theme", themeState).apply()
@@ -82,7 +94,7 @@ class AppSettings(private val context: Context) {
 
     fun restoreLook() { show(look()) }
 
-    val themeAccent: androidx.compose.ui.graphics.Color get() = Themes.palette(context, themeState, systemDarkState).HomeAccent
+    val themeAccent: androidx.compose.ui.graphics.Color get() = baseLook().HomeAccent
 
     var uiFont: String?
         get() = uiFontState
@@ -494,16 +506,23 @@ class AppSettings(private val context: Context) {
         set(value) {
             themeState = value
             prefs.edit().putString("theme", value).apply()
-            if (value == Themes.SYSTEM) systemDarkState = app.renotion.platform.systemDark(context)
+            if (value == Themes.SYSTEM) {
+                systemDarkState = app.renotion.platform.systemDark(context)
+                systemLook = systemPalette?.invoke(systemDarkState)
+            }
             show(look())
         }
 
-    var systemDark: Boolean
-        get() = systemDarkState
-        set(value) {
-            systemDarkState = value
-            if (themeState == Themes.SYSTEM) show(look())
-        }
+    fun refreshSystemAppearance(dark: Boolean = app.renotion.platform.systemDark(context)) {
+        if (themeState != Themes.SYSTEM) return
+        val palette = systemPalette?.invoke(dark)
+        if (systemDarkState == dark && systemLook?.toMap() == palette?.toMap()) return
+        systemDarkState = dark
+        systemLook = palette
+        show(look())
+    }
+
+    val systemDark: Boolean get() = systemDarkState
 
     val themes: List<Pair<String, UiText>>
         get() = listOf(Themes.SYSTEM to txt(R.string.theme_system)) + Palette.BuiltIn.map { it.first to builtInThemeName(it.first) } +

@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -39,6 +42,19 @@ internal fun AccentPill(
     text: String, modifier: Modifier = Modifier, enabled: Boolean = true, primary: Boolean = true,
     fill: Color = if (primary) Am.Accent else Am.Field, ink: Color = if (primary) Am.OnAccent else Am.OnDark, onClick: () -> Unit,
 ) {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        Button(
+            onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
+            shape = MaterialTheme.shapes.medium,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = fill, contentColor = ink,
+                disabledContainerColor = fill.copy(alpha = 0.18f), disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f),
+            ),
+        ) {
+            Text(text, textAlign = TextAlign.Center)
+        }
+        return
+    }
     Box(
         modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (enabled) fill else fill.copy(alpha = 0.4f))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 24.dp),
@@ -58,9 +74,9 @@ internal fun DialogPill(text: String, modifier: Modifier = Modifier, primary: Bo
 }
 
 @Composable
-internal fun ProjectGrid(rows: List<ListRow>, state: androidx.compose.foundation.lazy.grid.LazyGridState, card: @Composable (ProjectInfo, Int, Modifier) -> Unit) {
+internal fun ProjectGrid(rows: List<ListRow>, state: androidx.compose.foundation.lazy.grid.LazyGridState, wide: Boolean, card: @Composable (ProjectInfo, Int, Modifier) -> Unit) {
     LazyVerticalGrid(
-        if (app.renotion.ui.editor.LocalTablet.current && !app.renotion.ui.adaptive.deskLayout) GridCells.Adaptive(520.dp) else GridCells.Adaptive(340.dp), Modifier.fillMaxSize().scrollShade(state.canScrollBackward, state.canScrollForward, depth = 36.dp, color = Am.HomeBg), state,
+        if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize().scrollShade(state.canScrollBackward, state.canScrollForward, depth = 36.dp, color = Am.HomeBg), state,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
