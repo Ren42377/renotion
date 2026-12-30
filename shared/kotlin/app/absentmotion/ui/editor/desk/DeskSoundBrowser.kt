@@ -25,20 +25,13 @@ import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.audio.DeviceAudio
 import app.absentmotion.audio.SoundGroup
-import app.absentmotion.audio.SoundShelf
-import app.absentmotion.audio.SoundSort
 import app.absentmotion.audio.SoundView
-import app.absentmotion.audio.shelves
 import app.absentmotion.audio.showsShelfGrid
-import app.absentmotion.audio.sortedSounds
 import app.absentmotion.editor.EditorState
 import app.absentmotion.platform.Hint
 import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.home.deskPress
 import app.absentmotion.ui.theme.Am
-import app.absentmotion.ui.theme.Presence
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, preview: SoundPreview, onAdd: (DeviceAudio) -> Unit, onReveal: (DeviceAudio) -> Unit, onClose: () -> Unit) {
@@ -47,14 +40,7 @@ internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, previe
     var shelfKey by remember { mutableStateOf<String?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
     val query = debounced(search)
-    val found by key(view.group) {
-        produceState<Pair<List<DeviceAudio>, List<SoundShelf>>?>(null, all, view, query) {
-            value = withContext(Dispatchers.Default) {
-                val matching = all.filter { matchesSearch(query, it.title, it.artist, it.name, it.album) }
-                if (view.group == SoundGroup.Songs) matching.sortedSounds(view) to emptyList() else emptyList<DeviceAudio>() to matching.shelves(view)
-            }
-        }
-    }
+    val found by soundSearchResults(all, view, query)
     val shelves = found?.second.orEmpty()
     val shelf = shelves.firstOrNull { it.key == shelfKey } ?: shelves.firstOrNull()
     fun change(next: SoundView) { view = next; state.settings.soundView = next }
@@ -72,20 +58,7 @@ internal fun DeskSoundBrowser(state: EditorState, all: List<DeviceAudio>, previe
                         Text(stringResource(SortLabels.getValue(view.sort)) + " · " + stringResource(orderLabel(view.sort, view.descending)), color = Am.OnDark, fontSize = 13.sp, maxLines = 1)
                         Icon(ExportIcons.ChevronDown, stringResource(R.string.sounds_sort), Modifier.padding(start = 4.dp).size(16.dp), tint = Am.OnDark)
                     }
-                    Presence(sortOpen) {
-                        MenuPopup(DropOrRise, { sortOpen = false }) {
-                            SoundSort.entries.forEach { sort ->
-                                MenuRow(stringResource(SortLabels.getValue(sort)), trailing = if (sort == view.sort) PanelIcons.Check else null) {
-                                    change(view.copy(sort = sort, descending = if (sort == view.sort) view.descending else sort != SoundSort.Name))
-                                    sortOpen = false
-                                }
-                            }
-                            MenuRow(stringResource(orderLabel(view.sort, !view.descending)), divider = true) {
-                                change(view.copy(descending = !view.descending))
-                                sortOpen = false
-                            }
-                        }
-                    }
+                    SoundSortMenu(sortOpen, view, ::change) { sortOpen = false }
                 }
             }
             Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 12.dp)) {

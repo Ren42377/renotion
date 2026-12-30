@@ -109,7 +109,9 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
     val sorted by produceState(emptyList<DeviceAudio>(), library.audio, view.sort, view.descending) {
         value = withContext(Dispatchers.Default) { library.audio.sortedSounds(view) }
     }
-    val shown = remember(sorted, query) { sorted.filter { matchesSearch(query, it.title, it.artist, it.name, it.album) } }
+    val shown by produceState(emptyList<DeviceAudio>(), sorted, query) {
+        value = withContext(Dispatchers.Default) { sorted.matchSounds(query) }
+    }
     val prefs = remember { context.getSharedPreferences("media", Context.MODE_PRIVATE) }
     fun granted() = context.checkSelfPermission(AudioPermission) == PackageManager.PERMISSION_GRANTED
     var allowed by remember { mutableStateOf(granted()) }
@@ -228,14 +230,7 @@ private fun SoundLibrary(
     var shelfKey by remember { mutableStateOf<String?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
     val query = debounced(search)
-    val found by key(view.group) {
-        produceState<Pair<List<DeviceAudio>, List<SoundShelf>>?>(null, all, view, query) {
-            value = withContext(Dispatchers.Default) {
-                val matching = all.filter { matchesSearch(query, it.title, it.artist, it.name, it.album) }
-                if (view.group == SoundGroup.Songs) matching.sortedSounds(view) to emptyList() else emptyList<DeviceAudio>() to matching.shelves(view)
-            }
-        }
-    }
+    val found by soundSearchResults(all, view, query)
     val shelf = found?.second?.firstOrNull { it.key == shelfKey }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         BackHandler { if (shelfKey != null) shelfKey = null else onClose() }
@@ -254,20 +249,7 @@ private fun SoundLibrary(
                             color = Am.OnDark, fontSize = 13.sp, maxLines = 1)
                         Icon(ExportIcons.ChevronDown, stringResource(R.string.sounds_sort), Modifier.padding(start = 4.dp).size(16.dp), tint = Am.OnDark)
                     }
-                    Presence(sortOpen) {
-                        MenuPopup(DropOrRise, { sortOpen = false }) {
-                            SoundSort.entries.forEach { sort ->
-                                MenuRow(stringResource(SortLabels.getValue(sort)), trailing = if (sort == view.sort) PanelIcons.Check else null) {
-                                    onView(view.copy(sort = sort, descending = if (sort == view.sort) view.descending else sort != SoundSort.Name))
-                                    sortOpen = false
-                                }
-                            }
-                            MenuRow(stringResource(orderLabel(view.sort, !view.descending)), divider = true) {
-                                onView(view.copy(descending = !view.descending))
-                                sortOpen = false
-                            }
-                        }
-                    }
+                    SoundSortMenu(sortOpen, view, onView) { sortOpen = false }
                 }
                 Box(Modifier.width(8.dp))
             }
@@ -305,6 +287,38 @@ private fun SoundLibrary(
                     items(shelf?.sounds ?: result?.first.orEmpty(), key = { it.uri }) { SoundRow(it, preview, busy, onAdd) }
                     if (empty) item(key = "none") { SoundLibraryEmpty(query) }
                 }
+            }
+        }
+    }
+}
+
+private fun List<DeviceAudio>.matchSounds(query: String) =
+    if (query.isBlank()) this else filter { matchesSearch(query, it.title, it.artist, it.name, it.album) }
+
+@Composable
+internal fun soundSearchResults(all: List<DeviceAudio>, view: SoundView, query: String) = key(view.group) {
+    produceState<Pair<List<DeviceAudio>, List<SoundShelf>>?>(null, all, view, query) {
+        value = withContext(Dispatchers.Default) {
+            val matching = all.matchSounds(query)
+            if (view.group == SoundGroup.Songs) matching.sortedSounds(view) to emptyList()
+            else emptyList<DeviceAudio>() to matching.shelves(view)
+        }
+    }
+}
+
+@Composable
+internal fun SoundSortMenu(open: Boolean, view: SoundView, onView: (SoundView) -> Unit, onClose: () -> Unit) {
+    Presence(open) {
+        MenuPopup(DropOrRise, onClose) {
+            SoundSort.entries.forEach { sort ->
+                MenuRow(stringResource(SortLabels.getValue(sort)), trailing = if (sort == view.sort) PanelIcons.Check else null) {
+                    onView(view.copy(sort = sort, descending = if (sort == view.sort) view.descending else sort != SoundSort.Name))
+                    onClose()
+                }
+            }
+            MenuRow(stringResource(orderLabel(view.sort, !view.descending)), divider = true) {
+                onView(view.copy(descending = !view.descending))
+                onClose()
             }
         }
     }
