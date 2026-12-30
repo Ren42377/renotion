@@ -1,5 +1,12 @@
 package app.renotion.ui.home
 
+import androidx.compose.animation.togetherWith
+
+import app.renotion.ui.theme.LaunchBounds
+import app.renotion.ui.theme.measureLaunch
+import app.renotion.ui.theme.expandFrom
+import app.renotion.ui.theme.pressScale
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -240,6 +247,7 @@ fun HomeScreen(
         projectMenu = null
     }
     DisposableEffect(pager) { onDispose { lastTab = tab; lastPage = pager.settledPage } }
+    val fab = remember { LaunchBounds() }
     var creating by remember { mutableStateOf(false) }
     var opening by remember { mutableIntStateOf(0) }
     var initialElement by remember { mutableStateOf(false) }
@@ -337,7 +345,7 @@ fun HomeScreen(
             }
         }
         val showFab = !HomeChrome.systemBar && !covered
-        val contentBottom = bottom + if (showFab) 76.dp else 0.dp
+        val contentBottom = bottom + if (showFab || creating && !HomeChrome.systemBar) 76.dp else 0.dp
         val cardShape = RoundedCornerShape(24.dp)
         val cardSurface = Am.HomeBg
         Row(Modifier.fillMaxSize().onGloballyPositioned { backdropOrigin = it.positionInRoot() }
@@ -422,7 +430,7 @@ fun HomeScreen(
         }
         if (showFab && projectMenu == null) NewProjectAction(
             onNew = newProject,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 16.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 16.dp).measureLaunch(fab),
             expanded = wide,
         )
         HomeImportPillHost(pills, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + if (showFab) 80.dp else 8.dp))
@@ -432,19 +440,21 @@ fun HomeScreen(
             AppDialog(
                 onDismissRequest = { deletingMany = null },
                 title = { Text(pluralStringResource(if (elements) R.plurals.home_delete_assets_title else R.plurals.home_delete_projects_title, targets.size, targets.size), color = Am.Navy) },
-                text = if (users.isEmpty()) null else { { Text(stringResource(R.string.home_delete_asset_used, users.take(6).joinToString(", ") + if (users.size > 6) ", …" else ""), color = Am.Navy) } },
+                destructive = true,
+                text = { RemovalDetails(targets.joinToString(", ", limit = 3) { it.title }, !elements, users) },
                 dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { deletingMany = null } },
-                confirmButton = { DialogPill(stringResource(R.string.delete)) { deletingMany = null; chosen = emptySet(); delete(targets.mapTo(HashSet()) { it.id }) } },
+                confirmButton = { DeleteButton(if (elements) R.string.confirm_remove_assets else R.string.confirm_remove_projects) { deletingMany = null; chosen = emptySet(); delete(targets.mapTo(HashSet()) { it.id }) } },
                 containerColor = Am.Card,
             )
         }
         if (toReport.isNotEmpty()) ImportDialog(toReport, onDismiss = onImportShown, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
         if (creating) {
             NewProjectSheet(
-                store, settings, projects.map { it.title }, initialElement, opening, onClose = { creating = false },
+                store, settings, projects.map { it.title }, initialElement, opening, source = if (HomeChrome.systemBar) Rect.Zero else fab.rect, onClose = { creating = false },
                 onOpen = { id -> lastScroll.fill(0); version++; onOpen(id) },
             )
         }
+        app.renotion.ui.theme.ProjectReturn()
         Presence(settingsOpen) {
             SettingsPage(settings, onRestored = { version++ }, backdrop = backdrop, backdropOrigin = { backdropOrigin }) { settingsOpen = false }
         }
@@ -542,10 +552,15 @@ private fun SelectionBar(
 ) {
     Row(Modifier.fillMaxWidth().height(57.dp), verticalAlignment = Alignment.CenterVertically) {
         BarButton(HomeIcons.Close, stringResource(R.string.action_close), Modifier.size(50.dp), onClick = onClose)
-        Text(
-            pluralStringResource(R.plurals.home_selected, count, count), Modifier.weight(1f), color = Am.Navy, fontWeight = FontWeight.Medium, maxLines = 1,
-            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 18.sp, 1.sp),
-        )
+        androidx.compose.animation.AnimatedContent(count, modifier = Modifier.weight(1f),
+            transitionSpec = {
+                (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(145)) { it } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(125))) togetherWith
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(85))
+            }, label = "selection count") { n ->
+            Text(pluralStringResource(R.plurals.home_selected, n, n), color = Am.Navy, fontWeight = FontWeight.Medium,
+                maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(12.sp, 18.sp, 1.sp))
+        }
         BarButton(app.renotion.ui.editor.ChromeIcons.SelectAll, stringResource(R.string.home_select_all), onClick = onSelectAll)
         BarButton(HomeIcons.Export, stringResource(R.string.export), enabled = single && healthy, onClick = onExport)
         BarButton(HomeIcons.Duplicate, stringResource(R.string.home_duplicate), enabled = healthy, onClick = onDuplicate)
@@ -666,9 +681,10 @@ private fun ProjectsPane(
         AppDialog(
             onDismissRequest = { deleting = null },
             title = { Text(stringResource(if (target.isElement) R.string.home_delete_asset_title else R.string.home_delete_project_title), color = Am.Navy) },
-            text = if (users.isEmpty()) null else { { Text(stringResource(R.string.home_delete_asset_used, users.take(6).joinToString(", ") + if (users.size > 6) ", …" else ""), color = Am.Navy) } },
+            destructive = true,
+            text = { RemovalDetails(target.title, !target.isElement, users) },
             dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { deleting = null } },
-            confirmButton = { DialogPill(stringResource(R.string.delete)) { deleting = null; onDelete(target.id) } },
+            confirmButton = { DeleteButton(if (target.isElement) R.string.home_delete_asset else R.string.confirm_remove_project) { deleting = null; onDelete(target.id) } },
             containerColor = Am.Card,
         )
     }
@@ -846,28 +862,41 @@ private fun ProjectCard(
     selected: Boolean = false,
     onChoose: () -> Unit = {},
 ) {
+    val project = app.renotion.ui.theme.LocalProjectLaunch.current
+    val thumbBounds = remember { LaunchBounds() }
+    val contact = remember { MutableInteractionSource() }
     val pick = remember { HoldPick() }
     val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismissMenu)
     DisposableEffect(info.id) { onDispose { dismiss() } }
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
     Box(
-        modifier.padding(bottom = 12.dp).fillMaxWidth().heightIn(min = 96.dp)
+        modifier.padding(bottom = 8.dp).fillMaxWidth().heightIn(min = 84.dp).pressScale(contact, 0.985f)
             .clip(shape).background(animatedColor(if (selected) colors.secondaryContainer else colors.surfaceContainerLow))
             .border(1.dp, animatedColor(if (selected) colors.primary else colors.outlineVariant), shape)
             .semantics { if (selecting) this.selected = selected }
-            .combinedClickable(onLongClick = onChoose, onClick = if (selecting) onChoose else onOpen),
+            .combinedClickable(interactionSource = contact, indication = androidx.compose.foundation.LocalIndication.current,
+                onLongClick = onChoose, onClick = {
+                    if (selecting) onChoose() else {
+                        project?.apply {
+                            id = info.id
+                            source = thumbBounds.rect
+                            image = thumbs[info.id]?.image
+                        }
+                        onOpen()
+                    }
+                }),
     ) {
-        Thumbnail(info, version, thumbs, Modifier.padding(8.dp))
-        Column(Modifier.padding(start = 104.dp, top = 16.dp, end = 52.dp, bottom = 12.dp)) {
+        Thumbnail(info, version, thumbs, Modifier.align(Alignment.CenterStart).padding(8.dp).measureLaunch(thumbBounds))
+        Column(Modifier.align(Alignment.CenterStart).padding(start = 86.dp, top = 7.dp, end = 48.dp, bottom = 7.dp)) {
             Text(
                 info.title, color = if (selected) colors.onSecondaryContainer else colors.onSurface,
                 style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(3.dp))
             if (info.damaged) Text(stringResource(R.string.damaged_restore_a_version), color = Am.Accent, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2)
             else remember(info.width, info.height, info.sizeBytes, info.fps) { facts(info) }.forEachIndexed { i, row ->
-                if (i > 0) Spacer(Modifier.height(4.dp))
+                if (i > 0) Spacer(Modifier.height(2.dp))
                 FlowRow { row.forEach { (icon, text) -> Fact(icon, text) } }
             }
         }
@@ -966,10 +995,10 @@ internal fun Modifier.holdToPick(pick: HoldPick, vibrate: Boolean, open: () -> U
 
 @Composable
 private fun Fact(icon: ImageVector, text: String) {
-    Row(Modifier.widthIn(min = 85.dp).heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.widthIn(min = 76.dp).heightIn(min = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(16.dp), tint = Grey)
         Spacer(Modifier.width(6.dp))
-        Text(text, color = FactText, fontSize = 12.sp, maxLines = 1)
+        Text(text, color = FactText, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 1)
     }
 }
 
@@ -1017,7 +1046,7 @@ internal fun rememberProjectThumb(info: ProjectInfo, version: Int, cache: Bounde
 private fun Thumbnail(info: ProjectInfo, version: Int, cache: BoundedCache<String, Thumb>, modifier: Modifier) {
     val limit = with(LocalDensity.current) { 80.dp.roundToPx() }.coerceAtLeast(1)
     val bitmap = rememberProjectThumb(info, version, cache, limit)
-    Box(modifier.size(80.dp).clip(RoundedCornerShape(8.dp)).background(Am.HomePanel)) {
+    Box(modifier.size(68.dp).clip(RoundedCornerShape(8.dp)).background(Am.HomePanel)) {
         bitmap?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         if (!info.damaged) DurationBadge(info.durationMs)
     }
@@ -1102,10 +1131,12 @@ internal fun RefMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val originX = if (androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl) 0f else 1f
+    var pivot by remember { mutableStateOf(TransformOrigin(originX, 0f)) }
+    val placement = remember { MenuPosition { pivot = it } }
     Presence(expanded) {
-        Popup(popupPositionProvider = MenuPosition, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        Popup(popupPositionProvider = placement, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
             app.renotion.ui.editor.panels.NativeOverlayLayer {
-                Surface(Modifier.presence(scaleFrom = 0.94f, origin = TransformOrigin(originX, 0f)), color = color, shape = shape, shadowElevation = 8.dp) {
+                Surface(Modifier.presence(scaleFrom = 0.94f, origin = pivot), color = color, shape = shape, shadowElevation = 8.dp) {
                     Column(modifier.heightIn(max = maxHeight).verticalScroll(scroll ?: rememberScrollState()), content = content)
                 }
             }
@@ -1113,7 +1144,7 @@ internal fun RefMenu(
     }
 }
 
-private object MenuPosition : PopupPositionProvider {
+private class MenuPosition(val update: (TransformOrigin) -> Unit) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val preferredX = if (layoutDirection == LayoutDirection.Rtl) anchorBounds.left else anchorBounds.right - popupContentSize.width
         val x = preferredX.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
@@ -1124,6 +1155,27 @@ private object MenuPosition : PopupPositionProvider {
             above >= 0 -> above
             else -> anchorBounds.bottom.coerceIn(0, maxY)
         }
+        update(TransformOrigin(
+            ((anchorBounds.center.x - x).toFloat() / popupContentSize.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+            ((anchorBounds.center.y - y).toFloat() / popupContentSize.height.coerceAtLeast(1)).coerceIn(0f, 1f),
+        ))
         return IntOffset(x, y)
+    }
+}
+
+@Composable
+internal fun DeleteButton(label: Int, action: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    AccentPill(stringResource(label), Modifier.fillMaxWidth(), enabled = true, primary = true,
+        fill = colors.error, ink = colors.onError, onClick = action)
+}
+
+@Composable
+internal fun RemovalDetails(name: String?, history: Boolean = false, users: List<String> = emptyList()) {
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (name != null) Text(stringResource(if (history) R.string.confirm_remove_history else R.string.confirm_remove_named, name))
+        if (users.isNotEmpty()) Text(stringResource(R.string.home_delete_asset_used,
+            users.take(6).joinToString(", ") + if (users.size > 6) ", …" else ""))
+        Text(stringResource(R.string.confirm_remove_warning))
     }
 }

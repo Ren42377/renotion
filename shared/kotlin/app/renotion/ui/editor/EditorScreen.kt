@@ -63,6 +63,7 @@ import app.renotion.editor.ungroupSelected
 import app.renotion.ui.editor.panels.FullColorPicker
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Motion
+import app.renotion.ui.theme.expandFrom
 import androidx.compose.animation.core.tween
 import app.renotion.ui.theme.Presence
 import app.renotion.ui.theme.Swap
@@ -337,6 +338,7 @@ private fun SlideOver(open: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: AddLibrary) {
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding().displayCutoutPadding().imePadding()) {
+            val previewAnchor = remember { app.renotion.ui.theme.LaunchBounds() }
             val available = maxHeight
             val shown = remember { state.bodyShown }
             SideEffect { state.bodyShown = true }
@@ -344,14 +346,20 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(EditorHeaderHeight).enterFade(skip = shown).tutorialGuard(any = true))
                 Box(Modifier.fillMaxWidth().weight(1f).tutorialTarget("preview")) {
                     Preview(state, Modifier.fillMaxSize())
+                    app.renotion.ui.theme.ProjectTransition(state.projectId, Modifier.fillMaxSize())
                     (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
-                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true)) }
+                    Presence(state.previewPanelOpen) {
+                        val progress = app.renotion.ui.theme.LocalPresence.current?.progress
+                        PreviewModePanel(state, Modifier.align(Alignment.CenterEnd)
+                            .expandFrom(previewAnchor.rect) { progress?.value ?: 1f }
+                            .presence().tutorialGuard(any = true))
+                    }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
                 }
                 Box(Modifier.fillMaxWidth().height(PlaybackBarHeight).enterFade(skip = shown).tutorialTarget("playbar")) {
-                    PlayBar(state, Modifier.fillMaxSize().tutorialGuard(any = true))
+                    PlayBar(state, Modifier.fillMaxSize().tutorialGuard(any = true), previewAnchor = previewAnchor)
                     LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
                 }
                 val screen = LocalConfiguration.current

@@ -1,5 +1,11 @@
 package app.renotion.ui.home
 
+import app.renotion.ui.theme.LocalToolLaunch
+import app.renotion.ui.theme.LaunchBounds
+import app.renotion.ui.theme.measureLaunch
+import app.renotion.ui.theme.expandFrom
+import app.renotion.ui.theme.enterOnce
+
 import app.renotion.ui.AppDialog
 import android.content.ClipboardManager
 import android.net.Uri
@@ -240,9 +246,13 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
             }
         }
     }
+    val seenTools = remember { mutableSetOf<Any>() }
     val cardFor: @Composable (String, Modifier) -> Unit = { id, m ->
+        val source = remember(id) { LaunchBounds() }
+        val launch = LocalToolLaunch.current
         val tool = toolInfo(id)
-        ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), engine = engine.takeIf { id == "downloader" }, modifier = m) {
+        ToolCard(tool.icon, stringResource(tool.title), stringResource(tool.about), engine = engine.takeIf { id == "downloader" }, modifier = m.measureLaunch(source).enterOnce(seenTools, id, order.indexOf(id).coerceAtLeast(0))) {
+            launch.capture(source)
             when (id) {
                 "downloader" -> when {
                     engine is Engine.Getting -> Unit
@@ -400,6 +410,8 @@ internal fun ToolSheet(
     title: String, onBack: () -> Unit, bounded: Boolean = false, closeButton: Boolean = false, scrollable: Boolean = true, bottom: @Composable ColumnScope.() -> Unit = {},
     side: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
+    val launch = LocalToolLaunch.current
+    val source = remember { launch.take() }
     val fade = app.renotion.ui.theme.rememberWindowFade(onBack)
     Dialog(fade::close, sheetDialogProperties()) {
         app.renotion.ui.editor.panels.NativeOverlayLayer {
@@ -424,7 +436,7 @@ internal fun ToolSheet(
                 }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().windowFade(fade)) {
+        BoxWithConstraints(Modifier.fillMaxSize().expandFrom(source) { fade.alpha.value }.windowFade(fade)) {
             if (maxWidth > maxHeight && maxWidth - 48.dp >= app.renotion.ui.adaptive.WideFrom) {
                 val twoColumns = side != null && maxWidth - 48.dp >= FramedTwoColumns
                 app.renotion.ui.adaptive.AdaptiveWindow(

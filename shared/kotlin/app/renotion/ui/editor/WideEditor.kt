@@ -77,6 +77,7 @@ import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Presence
 import app.renotion.ui.theme.enterFade
 import app.renotion.ui.theme.presence
+import app.renotion.ui.theme.expandFrom
 import app.renotion.ui.theme.scrimClose
 import app.renotion.ui.theme.windowFadeIn
 import app.renotion.ui.tutorial.tutorialGuard
@@ -118,14 +119,21 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
         val textUi = remember { TextEditUi() }
         val side = textEdit || (state.selectedId != null && !state.addOpen && !MultiSelect.active)
         val reserve = if (side) SideWidth else 0.dp
+        val previewAnchor = remember { app.renotion.ui.theme.LaunchBounds() }
         Column(Modifier.fillMaxSize().then(if (side) Modifier else Modifier.imePadding())) {
             EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(EditorHeaderHeight).enterFade().tutorialGuard(any = true))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"), reserveEnd = reserve)
+                app.renotion.ui.theme.ProjectTransition(state.projectId, Modifier.fillMaxSize().padding(end = reserve))
                 (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize().padding(end = reserve), reserve) }
                 MasterMeter(state, reserve)
                 Box(Modifier.fillMaxSize().padding(end = reserve)) {
-                    Presence(state.previewPanelOpen) { PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).presence(slideX = 0.4f).tutorialGuard(any = true)) }
+                    Presence(state.previewPanelOpen) {
+                        val progress = app.renotion.ui.theme.LocalPresence.current?.progress
+                        PreviewModePanel(state, Modifier.align(Alignment.CenterEnd)
+                            .expandFrom(previewAnchor.rect) { progress?.value ?: 1f }
+                            .presence().tutorialGuard(any = true))
+                    }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))
                     HistoryNotes(state, Modifier.align(Alignment.BottomCenter))
@@ -133,7 +141,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 if (side) SidePanels(state, addLibrary, textEdit, textUi, Modifier.align(Alignment.CenterEnd))
             }
             Box(Modifier.fillMaxWidth().height(PlaybackBarHeight).background(Am.TimelineBg)) {
-                PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 560.dp).fillMaxSize().tutorialTarget("playbar").tutorialGuard(any = true))
+                PlayBar(state, Modifier.align(Alignment.Center).widthIn(max = 560.dp).fillMaxSize().tutorialTarget("playbar").tutorialGuard(any = true), previewAnchor = previewAnchor)
                 if (!state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).tutorialTarget("transition"), compact = true)
                 LevelMeter(state, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.1.dp))
             }
@@ -253,6 +261,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                     EditorTopBar(state, onExit, Modifier.fillMaxWidth().height(EditorHeaderHeight).enterFade().tutorialGuard(any = true), BarPlace.Project)
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         Preview(state, Modifier.fillMaxSize().tutorialTarget("preview"))
+                        app.renotion.ui.theme.ProjectTransition(state.projectId, Modifier.fillMaxSize())
                         (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
                         if (dock == null) MasterMeter(state, 0.dp)
                         AnimateButton(state, Modifier.align(Alignment.BottomEnd))

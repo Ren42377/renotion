@@ -62,6 +62,7 @@ fun AppDialog(
     titleContentColor: Color = Am.Navy,
     textContentColor: Color = Am.HomeInk,
     properties: DialogProperties = DialogProperties(),
+    destructive: Boolean = false,
     onClose: (() -> Unit)? = null,
 ) {
     val dismiss by rememberUpdatedState(onDismissRequest)
@@ -69,7 +70,7 @@ fun AppDialog(
     Dialog(onDismissRequest, DialogProperties(dismissOnBackPress = properties.dismissOnBackPress, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
         app.renotion.ui.editor.panels.NativeOverlayLayer {
         val shown = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { shown.animateTo(1f, Motion.press(pressed = false)) }
+        LaunchedEffect(Unit) { shown.animateTo(1f, Motion.enter()) }
         BoxWithConstraints(
             Modifier.fillMaxSize().pointerInput(outside) { detectTapGestures(onLongPress = {}) { if (outside && Scrims.closes) dismiss() } }.padding(24.dp),
             contentAlignment = Alignment.Center,
@@ -77,13 +78,13 @@ fun AppDialog(
             val shape = MaterialTheme.shapes.extraLarge
             Column(
                 modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight)
-                    .graphicsLayer { alpha = shown.value.coerceIn(0f, 1f); val s = 0.9f + 0.1f * shown.value; scaleX = s; scaleY = s }
+                    .graphicsLayer { alpha = shown.value.coerceIn(0f, 1f); val s = 0.95f + 0.05f * shown.value; scaleX = s; scaleY = s }
                     .shadow(6.dp, shape).clip(shape).background(containerColor)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(start = 22.dp, end = 22.dp, top = if (title != null || onClose != null) 18.dp else 22.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (title != null || onClose != null) Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
+                if (title != null || onClose != null) Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = if (destructive) Alignment.CenterStart else Alignment.Center) {
                     if (onClose != null) Box(
                         Modifier.align(Alignment.CenterStart).size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClose),
                         contentAlignment = Alignment.Center,
@@ -91,7 +92,7 @@ fun AppDialog(
                     if (title != null) Box(Modifier.padding(horizontal = if (onClose != null) 44.dp else 0.dp).semantics { heading() }) {
                         CompositionLocalProvider(
                             LocalContentColor provides titleContentColor,
-                            LocalTextStyle provides LocalTextStyle.current.copy(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
+                            LocalTextStyle provides LocalTextStyle.current.copy(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, textAlign = if (destructive) TextAlign.Start else TextAlign.Center),
                         ) { title() }
                     }
                 }

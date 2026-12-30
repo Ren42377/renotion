@@ -3423,4 +3423,12 @@
     <string name="style_move_transform">Move &amp; Transform</string>
     <string name="style_options">Paste Style Options</string>
     <string name="style_locked">Target layers are locked</string>
+    <string name="confirm_remove_project">Delete project</string>
+    <string name="confirm_remove_projects">Delete projects</string>
+    <string name="confirm_remove_assets">Delete assets</string>
+    <string name="confirm_remove_template">Delete template</string>
+    <string name="confirm_remove_preset">Delete preset</string>
+    <string name="confirm_remove_history">“%1$s” and its version history will be permanently deleted.</string>
+    <string name="confirm_remove_named">“%1$s” will be permanently deleted.</string>
+    <string name="confirm_remove_warning">This cannot be undone.</string>
 </resources>

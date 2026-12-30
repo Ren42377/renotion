@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,10 +58,10 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier)
     val selected = state.selectedId != null || MultiSelect.ids.isNotEmpty()
     val hasCamera = remember(state.scene) { state.scene.layers.any { it.kind == "camera" } }
     val cameraToggle = state.cameraMode || hasCamera
-    BoxWithConstraints(modifier.width(55.dp).fillMaxHeight().background(Am.TopBar).pointerInput(Unit) {}) {
-    val tight = maxHeight < 127.dp + 36.dp * 8
+    BoxWithConstraints(modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp).width(80.dp).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer).pointerInput(Unit) {}) {
+    val tight = maxHeight < 127.dp + 48.dp * 8
     Column(Modifier.fillMaxSize().then(if (tight) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
-        val cell = if (tight) Modifier.height(36.dp) else Modifier.weight(1f)
+        val cell = if (tight) Modifier.height(48.dp) else Modifier.weight(1f)
         ModeCell(cell, true, { state.pixelMode = !state.pixelMode }, stringResource(R.string.a11y_pixel_preview)) { PixelIcon(state.pixelMode) }
         ModeCell(cell, true, { state.gridMode = !state.gridMode }, stringResource(R.string.camera_grid)) { GridIcon(state.gridMode) }
         val solo = selected || state.soloMode != 0
@@ -68,15 +69,15 @@ internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier)
         ModeCell(cell, cameraToggle, { state.cameraMode = !state.cameraMode }, stringResource(R.string.camerapanel_tab_camera_view)) { CameraIcon(state.cameraMode, cameraToggle) }
         val quality = state.settings.previewQuality
         ModeCell(cell, true, { state.settings.previewQuality = PreviewQuality.entries[(quality.ordinal + 1) % PreviewQuality.entries.size] }) {
-            Text(stringResource(quality.label), color = if (quality == PreviewQuality.Full) Color.White else Am.Accent, fontSize = deskSp(10f), maxLines = 1)
+            Text(stringResource(quality.label), color = if (quality == PreviewQuality.Full) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary, fontSize = deskSp(10f), maxLines = 1)
         }
         val proxies = state.settings.useProxies
         ModeCell(cell, true, { state.settings.useProxies = !proxies }, stringResource(R.string.preview_use_proxies)) {
-            Text(stringResource(if (proxies) R.string.preview_proxy else R.string.preview_original), color = if (proxies) Am.Accent else Color.White, fontSize = deskSp(10f), maxLines = 1)
+            Text(stringResource(if (proxies) R.string.preview_proxy else R.string.preview_original), color = if (proxies) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer, fontSize = deskSp(10f), maxLines = 1)
         }
         val fullBlur = state.settings.fullMotionBlur
         ModeCell(cell, true, { state.settings.fullMotionBlur = !fullBlur }) {
-            Text(stringResource(if (fullBlur) R.string.preview_full_blur else R.string.preview_fast_blur), color = if (fullBlur) Am.Accent else Color.White, fontSize = deskSp(10f),
+            Text(stringResource(if (fullBlur) R.string.preview_full_blur else R.string.preview_fast_blur), color = if (fullBlur) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer, fontSize = deskSp(10f),
                 lineHeight = 11.sp, maxLines = 2, textAlign = TextAlign.Center)
         }
         PreRenderCell(state, cell)
@@ -96,21 +97,22 @@ private fun ModeCell(modifier: Modifier, enabled: Boolean, onClick: () -> Unit, 
 
 @Composable
 private fun ZoomBlock(state: EditorState) {
-    Column(Modifier.fillMaxWidth().height(127.dp).padding(5.dp).clip(RoundedCornerShape(3.dp)).background(Am.PanelInset)) {
+    val ink = MaterialTheme.colorScheme.onSecondaryContainer
+    Column(Modifier.fillMaxWidth().height(127.dp).padding(5.dp).clip(RoundedCornerShape(3.dp)).background(ink.copy(alpha = 0.08f))) {
         val zoomIn = stringResource(R.string.a11y_zoom_in)
         val zoomOut = stringResource(R.string.a11y_zoom_out)
         Box(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = zoomIn }.clickable { state.zoomStep(true) }, Alignment.Center) {
             Canvas(Modifier.size(8.dp)) { units(8f) {
-                drawLine(Color.White, Offset(4f, 0.8f), Offset(4f, 7.2f), 1.2f, StrokeCap.Round)
-                drawLine(Color.White, Offset(7.2f, 4f), Offset(0.8f, 4f), 1.2f, StrokeCap.Round)
+                drawLine(ink, Offset(4f, 0.8f), Offset(4f, 7.2f), 1.2f, StrokeCap.Round)
+                drawLine(ink, Offset(7.2f, 4f), Offset(0.8f, 4f), 1.2f, StrokeCap.Round)
             } }
             HoldName(zoomIn)
         }
         Box(Modifier.height(20.dp).fillMaxWidth(), Alignment.Center) {
-            Text("${(state.canvasZoom * 100).toInt()}%", color = Color.White, fontSize = deskSp(10f), textAlign = TextAlign.Center, maxLines = 1)
+            Text("${(state.canvasZoom * 100).toInt()}%", color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = deskSp(10f), textAlign = TextAlign.Center, maxLines = 1)
         }
         Box(Modifier.weight(1f).fillMaxWidth().semantics { contentDescription = zoomOut }.clickable { state.zoomStep(false) }, Alignment.Center) {
-            Canvas(Modifier.size(8.dp)) { units(8f) { drawLine(Color.White, Offset(7.2f, 4f), Offset(0.8f, 4f), 1.2f, StrokeCap.Round) } }
+            Canvas(Modifier.size(8.dp)) { units(8f) { drawLine(ink, Offset(7.2f, 4f), Offset(0.8f, 4f), 1.2f, StrokeCap.Round) } }
             HoldName(zoomOut)
         }
     }
@@ -131,7 +133,7 @@ private fun round(width: Float) = Stroke(width, cap = StrokeCap.Round, join = St
 
 @Composable
 private fun PixelIcon(on: Boolean) {
-    val colour = if (on) Am.Accent else Color.White
+    val colour = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
     Canvas(Modifier.size(24.dp)) { units(24f) {
         for (row in 0..2) for (col in 0..2) {
             val at = Offset(3.5f + col * 6f, 3.5f + row * 6f)
@@ -143,13 +145,13 @@ private fun PixelIcon(on: Boolean) {
 
 @Composable
 private fun GridIcon(on: Boolean) {
-    val colour = if (on) Am.Accent else Color.White
+    val colour = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
     Canvas(Modifier.size(24.dp)) { units(24f) { drawPath(svg(GRID_GLYPH), colour, style = round(1.5f)) } }
 }
 
 @Composable
 private fun SoloIcon(mode: Int, enabled: Boolean) {
-    val colour = if (mode == 0) Color.White else Am.Accent
+    val colour = if (mode == 0) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary
     val top = svg("M12.5 3.4L23 8.8L12.5 14.2L2 8.8Z")
     val under = Path.combine(PathOperation.Difference, svg("M2 13.6L12.5 19L23 13.6L12.5 8.2Z"), top)
     Canvas(Modifier.size(25.dp, 22.dp).alpha(if (enabled) 1f else DimAlpha)) { units(25f) {
@@ -161,7 +163,7 @@ private fun SoloIcon(mode: Int, enabled: Boolean) {
 
 @Composable
 private fun CameraIcon(on: Boolean, enabled: Boolean) {
-    val colour = if (!enabled) DisabledTint else if (on) Am.Accent else Color.White
+    val colour = if (!enabled) DisabledTint else if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer
     val glyph = svg(if (on) VIDEO_GLYPH else VIDEO_OFF_GLYPH)
     Canvas(Modifier.size(27.dp, 23.dp)) { units(27f) {
         withTransform({ translate(13.5f, 11.5f); scale(1.1f, 1.1f, Offset.Zero); translate(-12f, -12f) }) {

@@ -1,5 +1,10 @@
 package app.renotion.ui.home
 
+import app.renotion.ui.theme.LocalLaunch
+import app.renotion.ui.theme.LaunchBounds
+import app.renotion.ui.theme.measureLaunch
+import app.renotion.ui.theme.enterOnce
+
 import app.renotion.platform.BitmapFactory
 import app.renotion.ui.AppDialog
 import androidx.compose.foundation.Image
@@ -24,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridIndexed
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -95,9 +101,11 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
     var rev by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var deletingName by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     val savedTemplates by produceState(emptyList<SavedTemplate>(), version, rev) { value = withContext(Dispatchers.IO) { templates.list() } }
     val savedPresets by produceState(emptyList<SavedPreset>(), version, rev, app.renotion.ui.export.PresetSharing.revision) { value = withContext(Dispatchers.IO) { presets.list() } }
+    val seenCards = remember { mutableSetOf<Any>() }
     val shownTemplates = remember(savedTemplates, query) { savedTemplates.filter { matchesSearch(query, it.title) } }
     val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
     val wide = LocalWide.current || LocalTablet.current || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
@@ -123,14 +131,14 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                         t, menu == t.id, { menu = if (it) t.id else null }, { onTemplate(t.id) },
                         onProject = { menu = null; onProject(t.scene) },
                         onRename = { menu = null; renaming = t.id to t.title },
-                        onDelete = { menu = null; confirm = R.string.template_delete_template to { scope.launch { withContext(Dispatchers.IO) { templates.delete(t.id) }; rev++ } } },
+                        onDelete = { menu = null; deletingName = t.title; confirm = R.string.template_delete_template to { scope.launch { withContext(Dispatchers.IO) { templates.delete(t.id) }; rev++ } } },
                         modifier = itemModifier,
                     )
                 }
                 LazyVerticalGrid(
                     if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp + bottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) { gridItems(shownTemplates, key = { it.id }) { templateCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
+                ) { gridIndexed(shownTemplates, key = { _, t -> t.id }) { index, t -> templateCard(t, Modifier.enterOnce(seenCards, t.id, index).animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
             } else {
                 if (savedPresets.isEmpty()) EmptyText(stringResource(R.string.template_no_presets), bottomPadding)
                 else if (shownPresets.isEmpty()) NoMatches(query, R.string.search_no_presets, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
@@ -138,7 +146,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                     if (savedPresets.isNotEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.weight(1f))
                         Text(
-                            stringResource(R.string.delete_all), Modifier.clickable { confirm = R.string.template_delete_all_presets to { scope.launch { withContext(Dispatchers.IO) { presets.deleteAll() }; rev++ } } }.padding(vertical = 12.dp),
+                            stringResource(R.string.delete_all), Modifier.clickable { deletingName = null; confirm = R.string.template_delete_all_presets to { scope.launch { withContext(Dispatchers.IO) { presets.deleteAll() }; rev++ } } }.padding(vertical = 12.dp),
                             color = Am.Navy, fontSize = 15.sp,
                         )
                     }
@@ -151,7 +159,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                             Menu(
                                 menu == p.id, { menu = if (it) p.id else null },
                                 stringResource(R.string.rename) to HomeIcons.Pencil to { menu = null; renaming = p.id to p.title },
-                                stringResource(R.string.delete) to HomeIcons.Delete to { menu = null; confirm = R.string.template_delete_preset to { scope.launch { withContext(Dispatchers.IO) { presets.delete(p.id) }; rev++ } } },
+                                stringResource(R.string.delete) to HomeIcons.Delete to { menu = null; deletingName = p.title; confirm = R.string.template_delete_preset to { scope.launch { withContext(Dispatchers.IO) { presets.delete(p.id) }; rev++ } } },
                                 stringResource(R.string.export_title) to HomeIcons.Export to { menu = null; app.renotion.ui.export.PresetSharing.preset = p },
                             )
                         }
@@ -183,7 +191,13 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
             onDismissRequest = { confirm = null },
             title = { Text(stringResource(title), color = Am.Navy) },
             dismissButton = { DialogPill(stringResource(R.string.cancel), primary = false) { confirm = null } },
-            confirmButton = { DialogPill(stringResource(R.string.delete)) { confirm = null; action() } },
+            destructive = true,
+            text = { RemovalDetails(deletingName) },
+            confirmButton = { DeleteButton(when (title) {
+                R.string.template_delete_template -> R.string.confirm_remove_template
+                R.string.template_delete_preset -> R.string.confirm_remove_preset
+                else -> R.string.delete_all
+            }) { confirm = null; action() } },
             containerColor = Am.Card,
         )
     }
@@ -220,7 +234,9 @@ private fun TemplateCard(
 ) {
     val scene = t.scene
     val ratio = aspectName(scene.width, scene.height)
-    Card(modifier.heightIn(min = 96.dp), onOpen) {
+    val launch = LocalLaunch.current
+    val source = remember { LaunchBounds() }
+    Card(modifier.heightIn(min = 96.dp).measureLaunch(source), { launch.capture(source); onOpen() }) {
         Box(Modifier.padding(8.dp).size(80.dp).clip(RoundedCornerShape(8.dp)).checkerboard(5.dp)) {
             val limit = with(LocalDensity.current) { 80.dp.roundToPx().coerceAtLeast(1) }
             rememberFileBitmap(t.thumbnail, t.modified, limit)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }

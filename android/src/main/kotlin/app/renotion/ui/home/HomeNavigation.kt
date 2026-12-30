@@ -37,7 +37,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import kotlin.math.abs
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -138,34 +141,32 @@ internal fun HomeBottomNavigation(
     val entries = destinations.take(pager.pageCount)
     val colors = MaterialTheme.colorScheme
     val light = Am.homeIsLight
-    val glassTint = lerp(colors.surfaceContainerHigh, colors.primaryContainer, if (light) 0.14f else 0.22f)
-    val outline = lerp(colors.outlineVariant, colors.primary, if (light) 0.16f else 0.24f)
-    val innerTint = lerp(colors.secondaryContainer, colors.primaryContainer, 0.60f)
-    val innerRim = lerp(colors.outline, colors.primary, 0.55f)
+    val glassTint = if (light) Color(0xFFF8F8F8) else Color(0xFF242424)
+    val outline = if (light) Color.Black else Color.White
+    val innerTint = outline.copy(alpha = if (light) 0.11f else 0.17f)
+    val innerRim = outline.copy(alpha = 0.28f)
+    var pull by remember { mutableFloatStateOf(0f) }
+    val resistance = remember { androidx.compose.animation.core.Animatable(0f) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
     val feedback by rememberUpdatedState(vibrate)
     Row(
         modifier.heightIn(min = HomeNavHeight)
             .shadow(5.dp, CircleShape, clip = false).clip(CircleShape)
-            .glassBackdrop(backdrop, backdropOrigin, glassTint, 0.72f, blurRadius = 13.dp)
+            .glassBackdrop(backdrop, backdropOrigin, glassTint, 0.55f, blurRadius = 19.dp)
             .drawWithCache {
-                val sheen = Brush.verticalGradient(listOf(
-                    Color.White.copy(alpha = if (light) 0.36f else 0.14f),
-                    Color.Transparent,
-                    Color.Black.copy(alpha = if (light) 0.02f else 0.13f),
-                ))
                 onDrawBehind {
-                    drawRect(sheen)
                     val rim = 1.dp.toPx()
-                    drawRoundRect(outline.copy(alpha = 0.82f), topLeft = Offset(rim / 2, rim / 2),
+                    drawRoundRect(outline.copy(alpha = 0.21f), topLeft = Offset(rim / 2, rim / 2),
                         size = Size(size.width - rim, size.height - rim), cornerRadius = CornerRadius(size.height / 2), style = Stroke(rim))
                     val inset = 5.dp.toPx()
                     val step = (size.width - 2 * inset) / entries.size
                     val progress = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, entries.lastIndex.toFloat())
                     val visual = if (rtl) entries.lastIndex - progress else progress
-                    val pill = Size((step - 4.dp.toPx()).coerceAtLeast(1f), size.height - 2 * inset)
-                    val place = Offset(inset + step * visual + (step - pill.width) / 2, inset)
+                    val edge = pull + resistance.value
+                    val stretch = abs(pager.currentPageOffsetFraction) * 0.22f + abs(edge)
+                    val pill = Size((step * (1f + stretch) - 4.dp.toPx()).coerceAtLeast(1f), (size.height - 2 * inset) / (1f + stretch * 0.55f))
+                    val place = Offset(inset + step * visual + (step - pill.width) / 2 + edge * step * 0.42f, (size.height - pill.height) / 2)
                     val round = CornerRadius(pill.height / 2)
                     drawRoundRect(innerTint, topLeft = place, size = pill, cornerRadius = round)
                     drawRoundRect(innerRim, topLeft = place, size = pill, cornerRadius = round, style = Stroke(1.2.dp.toPx()))
@@ -173,12 +174,18 @@ internal fun HomeBottomNavigation(
             }
             .pointerInput(pager, rtl, haptics) {
                 var updates: Channel<Float>? = null
+                val velocity = VelocityTracker()
+                var lastMove = 0L
+                var excess = 0f
                 var position = 0f
                 var last = 0
                 var finishDrag: ((Boolean) -> Unit)? = null
                 try {
                     detectHorizontalDragGestures(
                         onDragStart = {
+                            velocity.resetTracking()
+                            lastMove = 0L
+                            excess = 0f
                             val start = pager.settledPage
                             position = pager.currentPage + pager.currentPageOffsetFraction
                             last = position.roundToInt()
@@ -186,7 +193,16 @@ internal fun HomeBottomNavigation(
                             updates = positions
                             var destination = start
                             finishDrag = { cancelled ->
-                                destination = if (cancelled) start else position.roundToInt()
+                                val slot = ((size.width - 10.dp.toPx()) / entries.size).coerceAtLeast(1f)
+                                val speed = if (lastMove == 0L || System.nanoTime() - lastMove > 90_000_000L) 0f
+                                    else velocity.calculateVelocity().x / slot * (if (rtl) -1f else 1f)
+                                destination = if (cancelled) start else homeReleasePage(position, speed, entries.lastIndex)
+                                val release = pull
+                                pull = 0f
+                                scope.launch {
+                                    resistance.snapTo(release)
+                                    resistance.animateTo(0f, spring(dampingRatio = 1f, stiffness = 420f))
+                                }
                                 positions.close()
                                 updates = null
                             }
@@ -207,7 +223,12 @@ internal fun HomeBottomNavigation(
                         onHorizontalDrag = { change, delta ->
                             change.consume()
                             val slot = ((size.width - 10.dp.toPx()) / entries.size).coerceAtLeast(1f)
+                            velocity.addPosition(change.uptimeMillis, change.position)
+                            lastMove = System.nanoTime()
+                            val raw = position + (if (rtl) -delta else delta) / slot
                             position = homeDragPosition(position, delta, slot, rtl, entries.lastIndex)
+                            excess = if (raw == position) 0f else excess + raw - position
+                            pull = (if (rtl) -1f else 1f) * 0.12f * excess / (0.25f + abs(excess))
                             updates?.trySend(position)
                             val target = position.roundToInt()
                             if (target != last && feedback) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -224,8 +245,8 @@ internal fun HomeBottomNavigation(
     ) {
         entries.forEachIndexed { index, destination ->
             val selected = pager.settledPage == index
-            val underPill = pager.currentPage == index
-            val tint = if (underPill) colors.onPrimaryContainer else colors.onSurface
+            val strength = (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - index)).coerceIn(0f, 1f)
+            val tint = lerp(colors.onSurfaceVariant, colors.onSurface, strength)
             Column(
                 Modifier.weight(1f).heightIn(min = HomeNavHeight).clip(CircleShape)
                     .selectable(selected, role = Role.Tab) { onPage(index) }
@@ -233,7 +254,10 @@ internal fun HomeBottomNavigation(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
             ) {
-                Icon(painterResource(if (underPill) destination.selectedIcon else destination.icon), null, Modifier.size(22.dp), tint = tint)
+                Box(Modifier.size(22.dp)) {
+                    Icon(painterResource(destination.icon), null, Modifier.size(22.dp), tint = tint.copy(alpha = 1f - strength))
+                    Icon(painterResource(destination.selectedIcon), null, Modifier.size(22.dp), tint = tint.copy(alpha = strength))
+                }
                 Text(stringResource(destination.label), color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
             }
@@ -286,3 +310,6 @@ internal fun HomeNavigationRail(
         }
     }
 }
+
+internal fun homeReleasePage(position: Float, velocity: Float, last: Int): Int =
+    (position + (velocity * 0.095f).coerceIn(-0.42f, 0.42f)).roundToInt().coerceIn(0, last)

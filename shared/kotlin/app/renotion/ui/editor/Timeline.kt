@@ -916,6 +916,35 @@ private const val MOVE_EDIT = "clip-move"
 
 
 private class TimelineView(val state: EditorState, density: Density, private val scope: CoroutineScope) {
+    private var feedback by mutableStateOf<LayerFeedback?>(null)
+
+    fun toggleHeader(id: Long, lock: Boolean) {
+        val previous = state.scene.layer(id) ?: return
+        if (lock) state.toggleLock(id) else state.toggleHidden(id)
+        val current = LayerFeedback(previous, lock)
+        feedback = current
+        scope.launch {
+            current.progress.animateTo(1f, tween(140))
+            if (feedback === current) feedback = null
+        }
+    }
+
+    fun glyph(layer: Layer, normal: Painter, lock: Boolean, alternate: Painter, locks: List<Painter>): Painter {
+        val effect = feedback ?: return normal
+        if (effect.previous.id != layer.id || effect.lock != lock) return normal
+        val from = if (lock) locks.of(effect.previous) else alternate
+        if (from === normal) return normal
+        return object : Painter() {
+            override val intrinsicSize = normal.intrinsicSize
+            override fun DrawScope.onDraw() {
+                val f = effect.progress.value
+                val bounds = size
+                with(from) { draw(bounds, alpha = 1f - f) }
+                with(normal) { draw(bounds, alpha = f) }
+            }
+        }
+    }
+
     var wide = false
     var rail = false
     private val scale = density.density
@@ -1561,8 +1590,8 @@ private class TimelineView(val state: EditorState, density: Density, private val
     fun tap(hit: Hit) {
         if (state.lookOnly) return
         when (hit) {
-            is Hit.Eye -> if (MultiSelect.active) select(hit.id) else state.toggleHidden(hit.id)
-            is Hit.Lock -> state.toggleLock(hit.id)
+            is Hit.Eye -> if (MultiSelect.active) select(hit.id) else toggleHeader(hit.id, false)
+            is Hit.Lock -> toggleHeader(hit.id, true)
             is Hit.Locked -> state.hint(R.string.layer_locked_hint)
             is Hit.Header -> select(hit.id, toggle = true)
             is Hit.Bar -> select(hit.id, toggle = true)
@@ -2218,7 +2247,7 @@ private suspend fun PointerInputScope.desktopTimelineGestures(view: TimelineView
             if (lock != null) {
                 change.consume()
                 val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { while (awaitPointerEvent().changes.onEach { it.consume() }.any { it.pressed }) {} } == null
-                if (held) view.openLockMenu(lock.id) else view.state.toggleLock(lock.id)
+                if (held) view.openLockMenu(lock.id) else view.toggleHeader(lock.id, true)
                 continue
             }
             if (event.type == PointerEventType.Press && primary && down == null && !view.isCovered(at)) {
@@ -2238,7 +2267,7 @@ private suspend fun PointerInputScope.desktopTimelineGestures(view: TimelineView
                 wasSelected = plain && !MultiSelect.active && pressedId != null && pressedId == view.state.selectedId
                 if (!view.state.lookOnly && view.beginPan(at)) drag = Drag.Pan
                 else if (!resizing) when (val h = hit) {
-                    is Hit.Eye -> view.state.toggleHidden(h.id)
+                    is Hit.Eye -> view.toggleHeader(h.id, false)
                     is Hit.Locked -> view.state.hint(R.string.layer_locked_hint)
                     is Hit.Grip -> { view.selectDesktop(h.id, false, false); drag = view.beginDrag(h, Offset.Zero) }
                     is Hit.Key -> {
@@ -2441,7 +2470,8 @@ private fun DrawScope.drawTimeline(view: TimelineView, measurer: TextMeasurer, s
     val stripe = TimelineMath.frameTimeMs(2 * step, fps) * time.pxPerMs
     fun paint(row: Int, layer: Layer) {
         val rowTime = view.timeFor(layer.id, time)
-        drawRow(layer, layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, stripe, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, state.frame, pictures[layer.id], view.keyFrames(layer), appear, view.keyFrame.takeIf { layer.id == view.keyId }, view.limits[layer.id], view.headerWidth, layer.id == view.hoveredId, view.hoveredKey?.takeIf { it.first == layer.id }?.second, view.otherKeyFrames(layer), state.sourcePick?.let { layer.id in it.usable }, layer.usesMissing(state.missingMedia))
+        drawRow(layer, layer.id == state.selectedId, view.shownTop(row, layer.id), rowTime, stripe, measurer, styles, view.glyph(layer, if (layer.hidden) eyeOff else eye, false, if (layer.hidden) eye else eyeOff, locks),
+            view.glyph(layer, locks.of(layer), true, eye, locks), outline, state.scene, state.frame, pictures[layer.id], view.keyFrames(layer), appear, view.keyFrame.takeIf { layer.id == view.keyId }, view.limits[layer.id], view.headerWidth, layer.id == view.hoveredId, view.hoveredKey?.takeIf { it.first == layer.id }?.second, view.otherKeyFrames(layer), state.sourcePick?.let { layer.id in it.usable }, layer.usesMissing(state.missingMedia))
         layer.mediaFill?.takeIf { it.video }?.uri?.let { uri ->
             val done = proxies[uri]
             if (done != null) drawProxyProgress(rowTime.x(layer.startTime.toFloat()), rowTime.x(layer.endTime + 1f), view.shownTop(row, layer.id), done)
@@ -2570,9 +2600,14 @@ private fun DrawScope.drawLifted(view: TimelineView, measurer: TextMeasurer, sty
             val step = LiftShadowStep.toPx()
             for (i in 1..4) drawRect(Color.Black, Offset(-i * step, top - i * step + step), Size(size.width + 2 * i * step, rowH + 2 * i * step), alpha = LIFT_SHADOW_ALPHA * amount)
             drawRect(Am.TimelineBg, Offset(0f, top), Size(size.width, rowH), alpha = amount)
-            drawRow(layer, id == state.selectedId, top, view.timeFor(id, time), stripe, measurer, styles, if (layer.hidden) eyeOff else eye, locks.of(layer), outline, state.scene, state.frame, pictures[id], view.keyFrames(layer), appear, headerWidth = view.headerWidth, hovered = id == view.hoveredId, usable = state.sourcePick?.let { id in it.usable }, missing = layer.usesMissing(state.missingMedia))
+            drawRow(layer, id == state.selectedId, top, view.timeFor(id, time), stripe, measurer, styles, view.glyph(layer, if (layer.hidden) eyeOff else eye, false, if (layer.hidden) eye else eyeOff, locks),
+            view.glyph(layer, locks.of(layer), true, eye, locks), outline, state.scene, state.frame, pictures[id], view.keyFrames(layer), appear, headerWidth = view.headerWidth, hovered = id == view.hoveredId, usable = state.sourcePick?.let { id in it.usable }, missing = layer.usesMissing(state.missingMedia))
         }
     }
+}
+
+private class LayerFeedback(val previous: Layer, val lock: Boolean) {
+    val progress = Animatable(0f)
 }
 
 private fun List<Painter>.of(layer: Layer): Painter = this[if (layer.locked) 1 else if (layer.timingLocked) 2 else 0]

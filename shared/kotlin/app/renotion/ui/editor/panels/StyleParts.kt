@@ -96,7 +96,7 @@ internal fun ThinSwitch(
     offTrack: Color = Am.Well, onTrack: Color = Am.AccentDeep, onThumb: Color = Am.AccentLit, onChange: (Boolean) -> Unit,
 ) {
     if (NativeSwitch.draw?.invoke(on, enabled, onThumb, modifier, onChange) == true) return
-    val thumbX by animateDpAsState(if (on) 19.5.dp else 3.5.dp, Motion.fast(), label = "switch thumb")
+    val thumbX by animateDpAsState(if (on) 19.5.dp else 3.5.dp, androidx.compose.animation.core.tween(100, easing = Motion.EaseOut), label = "switch thumb")
     val press = remember { MutableInteractionSource() }
     Box(modifier.size(47.dp, 27.dp).toggleable(value = on, interactionSource = press, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onChange)) {
         Box(Modifier.matchParentSize().pressShape(press, CircleShape))

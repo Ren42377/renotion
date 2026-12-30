@@ -208,6 +208,11 @@ private fun Easing.withCyclic(crest: Float? = null, pause: Float? = null, alt: B
 @Composable
 private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, loopControls: Boolean, openLoopControls: () -> Unit, modifier: Modifier) {
     val samples = remember(easing) { NativeEngine.ease(easing.toString(), FloatArray(SAMPLES) { it / (SAMPLES - 1f) }) }
+    val preview = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(easing) {
+        preview.snapTo(0f)
+        preview.animateTo(1f, androidx.compose.animation.core.tween(850, easing = androidx.compose.animation.core.LinearEasing))
+    }
     val handles = remember(easing) { easing.handles() }
     val progress = state.keyTarget?.ref?.let { state.keyLayer?.stretchProgress(it) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -251,6 +256,17 @@ private fun Graph(state: EditorState, easing: Easing, overshoot: Boolean, loopCo
                         }
                     },
             ) {
+                val t = preview.value
+                val y = 10.dp.toPx()
+                val inset = size.width * 0.12f
+                val span = size.width - 2 * inset
+                drawLine(Am.OnDark.copy(alpha = 0.25f), Offset(inset, y), Offset(inset + span, y), 1.dp.toPx())
+                for (i in 0..10) {
+                    val v = samples[i * (samples.size - 1) / 10]
+                    if (v.isFinite()) drawCircle(Am.OnDark.copy(alpha = 0.5f), 1.6.dp.toPx(), Offset(inset + span * v, y))
+                }
+                val v = samples[(t * samples.lastIndex).toInt().coerceIn(samples.indices)]
+                if (v.isFinite()) drawCircle(Am.Accent, 3.5.dp.toPx(), Offset(inset + span * v, y))
                 if (geo != null) scale(geo.k, geo.k, Offset.Zero) { drawGraph(geo, samples, handles, progress, easing.type == "random" && "reverse" !in easing.prefixes) }
             }
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(98.px), verticalAlignment = Alignment.CenterVertically) {
@@ -392,7 +408,7 @@ private fun DrawScope.drawGraph(g: Geo, samples: FloatArray, handles: List<Easin
     for (h in handles) {
         val from = Offset(g.x(h.fromX ?: continue), g.y(h.fromY ?: continue))
         val colour = when { h.lineAccent -> Am.Accent; h.lineParam -> Yellow; else -> Am.OnDark }
-        if (!h.dashed) drawLine(colour, from, Offset(g.x(h.x), g.y(h.y)), 8f, StrokeCap.Round)
+        if (!h.dashed) drawLine(colour, from, Offset(g.x(h.x), g.y(h.y)), 10f, StrokeCap.Round)
         else if (random) drawLine(colour, from, Offset(g.x(h.x), g.y(0f)), 3.5f,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(7f, 7f)))
     }
@@ -401,10 +417,10 @@ private fun DrawScope.drawGraph(g: Geo, samples: FloatArray, handles: List<Easin
         val p = Offset(g.x(i / (samples.size - 1f)), g.y(samples[i]))
         if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
     }
-    drawPath(path, Am.Accent, style = Stroke(8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawCircle(Am.Accent, 8f, Offset(left, bottom))
-    drawCircle(Am.Accent, 8f, Offset(right, top))
-    val handleRadius = minOf(19f, 6.5.dp.toPx() / g.k)
+    drawPath(path, Am.Accent, style = Stroke(11f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawCircle(Am.Accent, 12f, Offset(left, bottom))
+    drawCircle(Am.Accent, 12f, Offset(right, top))
+    val handleRadius = minOf(25f, 8.5.dp.toPx() / g.k)
     for (h in handles) drawCircle(if (h.param) Yellow else Am.OnDark, handleRadius, Offset(g.x(h.x), g.y(h.y)))
 }
 

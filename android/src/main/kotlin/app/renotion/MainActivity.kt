@@ -1,5 +1,7 @@
 package app.renotion
 
+import app.renotion.ui.theme.TemplateTransition
+
 import app.renotion.ui.editor.editorDrop
 import app.renotion.ui.AppDialog
 import android.content.Context
@@ -326,7 +328,13 @@ class MainActivity : ComponentActivity() {
             val homePress = remember(Am.PressHome, softPress) { PressIndication(Am.PressHome, soft = softPress) }
             val systemHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val haptics = remember(systemHaptics) { app.renotion.platform.AppHaptics(applicationContext, systemHaptics) { settings.vibration } }
-            CompositionLocalProvider(app.renotion.mcp.LocalMcp provides mcp, androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
+            val origin = remember { app.renotion.ui.theme.LaunchBounds() }
+            val project = remember { app.renotion.ui.theme.ProjectLaunch() }
+            val tool = remember { app.renotion.ui.theme.LaunchBounds() }
+            CompositionLocalProvider(app.renotion.ui.theme.LocalLaunch provides origin,
+                app.renotion.ui.theme.LocalProjectLaunch provides project,
+                app.renotion.ui.theme.LocalToolLaunch provides tool,
+                app.renotion.mcp.LocalMcp provides mcp, androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
                 val first = firstRun
                 val screen = when {
                     open != null -> "editing a project"
@@ -373,14 +381,16 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         editingTemplate?.let { id ->
-                            CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(id, engine, settings, onClose = { editingTemplate = null }, onContinue = ::projectFromTemplate) }
+                            TemplateTransition(origin, { editingTemplate = null }) { close ->
+                                CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(id, engine, settings, onClose = close, onContinue = ::projectFromTemplate) }
+                            }
                         }
                         exportingFromList?.let { ExportScreen(it, 0, engine, settings, fromProjectList = true) { exportingFromList = null } }
                         app.renotion.ui.export.PresetSharing.preset?.let { app.renotion.ui.export.PresetShareScreen(it, engine, settings) { app.renotion.ui.export.PresetSharing.preset = null } }
                         LowMemoryNotice()
                     }
                 } else {
-                    Box(Modifier.fillMaxSize().enterZoom().editorDrop(open)) {
+                    Box(Modifier.fillMaxSize().then(if (project.id == open.projectId) Modifier.enterFade() else Modifier.enterZoom()).editorDrop(open)) {
                         val embed = EmbedRequest.templateId
                         if (embed != null) CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(embed, engine, settings, onClose = { endEmbed(open) }) { scene -> embedTemplate(open, scene) } }
                         else {

@@ -8,6 +8,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeNavigationTest {
+    @Test fun releaseUsesFlickDirectionAndRespectsEnds() {
+        assertEquals(0, homeReleasePage(0.32f, 0f, 2))
+        assertEquals(1, homeReleasePage(0.32f, 4f, 2))
+        assertEquals(0, homeReleasePage(0.68f, -4f, 2))
+        assertEquals(2, homeReleasePage(2f, 12f, 2))
+        assertEquals(0, homeReleasePage(0f, -12f, 2))
+    }
+
     @Test fun navigationUsesTheAvailableWindow() {
         assertEquals(HomeNavigation.BottomVertical, homeNavigation(599.dp, 900.dp))
         assertEquals(HomeNavigation.BottomHorizontal, homeNavigation(600.dp, 900.dp))

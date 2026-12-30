@@ -1,5 +1,8 @@
 package app.renotion.ui.editor
 
+import app.renotion.ui.theme.pressScale
+import app.renotion.ui.theme.measureLaunch
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,7 +15,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FlexibleBottomAppBar
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,16 +38,19 @@ internal val PlaybackBarHeight = 56.dp
 internal val EditorHeaderHeight = 48.dp
 
 @Composable
-fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Boolean = false) {
+fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Boolean = false, previewAnchor: app.renotion.ui.theme.LaunchBounds? = null) {
+    var copied by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(copied) {
+        if (copied) { kotlinx.coroutines.delay(900); copied = false }
+    }
     var clipboard by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
         val inlineHistory = !transportOnly && maxWidth >= 328.dp
         val inlineTools = transportOnly || maxWidth >= 384.dp
-        val colors = MaterialTheme.colorScheme
         FlexibleBottomAppBar(
             modifier = Modifier.fillMaxWidth(),
-            containerColor = colors.surfaceContainerHigh,
+            containerColor = app.renotion.ui.theme.Am.TimelineBg,
             expandedHeight = PlaybackBarHeight,
             contentPadding = PaddingValues(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
@@ -59,14 +64,16 @@ fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Bo
             PlaybackControl(state, Modifier.size(width = 60.dp, height = 48.dp).tutorialTarget("play"), prominent = true)
             TransportButton(R.drawable.symbol_skip_next, R.string.play_skip_forward, Modifier.tutorialTarget("skip_forward")) { state.skipForward() }
             if (inlineTools) {
-                FilledTonalIconButton(onClick = { clipboard = true }, modifier = Modifier.size(48.dp)) {
+                TransportSurface(onClick = { clipboard = true }, modifier = Modifier.size(48.dp)) {
                     val label = stringResource(R.string.play_copy_paste)
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(ChromeIcons.CopyPaste, label, Modifier.size(24.dp))
+                        app.renotion.ui.theme.IconSwap(copied) {
+                            Icon(if (it) PanelIcons.Check else ChromeIcons.CopyPaste, label, Modifier.size(24.dp))
+                        }
                         HoldName(label)
                     }
                 }
-                if (!transportOnly) FilledTonalIconButton(onClick = { state.previewPanelOpen = !state.previewPanelOpen }, modifier = Modifier.size(48.dp)) {
+                if (!transportOnly) TransportSurface(onClick = { state.previewPanelOpen = !state.previewPanelOpen }, modifier = Modifier.size(48.dp).then(if (previewAnchor != null) Modifier.measureLaunch(previewAnchor) else Modifier)) {
                     val label = stringResource(R.string.play_preview_mode)
                     val icon = when {
                         state.previewPanelOpen -> ChromeIcons.PreviewModeOpen
@@ -74,13 +81,13 @@ fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Bo
                         else -> ChromeIcons.PreviewMode
                     }
                     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                        Icon(icon, label, Modifier.size(24.dp))
+                        app.renotion.ui.theme.IconSwap(icon) { Icon(it, label, Modifier.size(24.dp)) }
                         HoldName(label)
                     }
                 }
             } else {
                 Box {
-                    FilledTonalIconButton(onClick = { more = true }, modifier = Modifier.size(48.dp)) {
+                    TransportSurface(onClick = { more = true }, modifier = Modifier.size(48.dp).then(if (previewAnchor != null) Modifier.measureLaunch(previewAnchor) else Modifier)) {
                         Icon(painterResource(R.drawable.symbol_more_vert), stringResource(R.string.home_more))
                     }
                     DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
@@ -99,18 +106,28 @@ fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Bo
             }
         }
         Box(Modifier.align(Alignment.TopEnd)) {
-            Presence(clipboard) { CopyPasteMenu(state) { clipboard = false } }
+            Presence(clipboard) { CopyPasteMenu(state, onCopied = { copied = true }) { clipboard = false } }
         }
     }
 }
 
 @Composable
 private fun TransportButton(icon: Int, text: Int, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick = onClick, modifier = modifier.size(48.dp), enabled = enabled) {
+    TransportSurface(onClick = onClick, modifier = modifier.size(48.dp), enabled = enabled) {
         val label = stringResource(text)
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), label)
             HoldName(label)
         }
     }
+}
+
+@Composable
+private fun TransportSurface(
+    onClick: () -> Unit, modifier: Modifier, enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    FilledTonalIconButton(onClick = onClick, modifier = modifier.pressScale(press, 0.94f),
+        enabled = enabled, interactionSource = press, content = content)
 }

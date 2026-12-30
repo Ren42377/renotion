@@ -76,7 +76,7 @@ internal fun systemPaletteFrom(colors: ColorScheme, dark: Boolean): Palette {
         systemColors = colors,
         TopBar = colors.surfaceContainer,
         PreviewBg = colors.surfaceContainerLowest,
-        TimelineBg = colors.surface,
+        TimelineBg = colors.surfaceContainerHigh,
         Panel = colors.surfaceContainerLow,
         PanelInset = colors.surfaceContainer,
         Button = colors.surfaceContainerHigh,

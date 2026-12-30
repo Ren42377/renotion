@@ -1,5 +1,7 @@
 package app.renotion.ui.home
 
+import app.renotion.ui.theme.enterFade
+
 import androidx.annotation.StringRes
 import app.renotion.ui.AppDialog
 import androidx.compose.animation.AnimatedContent
@@ -242,7 +244,7 @@ private fun SettingsGroup(@StringRes title: Int, links: List<SettingsLink>) {
             val bottom = if (index == links.lastIndex) 22.dp else 6.dp
             val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(shape).background(brush)
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).enterFade(5.dp, 30 * index.coerceAtMost(4)).clip(shape).background(brush)
                     .clickable(role = Role.Button, onClick = link.open).padding(horizontal = 16.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,

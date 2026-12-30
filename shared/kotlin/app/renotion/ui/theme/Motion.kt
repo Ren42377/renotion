@@ -1,6 +1,14 @@
 package app.renotion.ui.theme
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -25,6 +33,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -84,7 +93,7 @@ object Motion {
     fun <T> fast() = tween<T>(FastMs, easing = EaseOut)
 
     fun press(pressed: Boolean) = androidx.compose.animation.core.spring<Float>(
-        dampingRatio = if (pressed) 1f else 0.74f,
+        dampingRatio = if (pressed) 1f else 0.88f,
         stiffness = if (pressed) 1000f else 560f,
         visibilityThreshold = 0.001f,
     )
@@ -392,13 +401,13 @@ class PressIndication(private val tint: Color, private val hover: Boolean = fals
     }
 }
 
-const val TilePress = 0.96f
+const val TilePress = 0.97f
 
 @Composable
 fun Modifier.pressShape(source: InteractionSource, shape: Shape): Modifier = clip(shape).indication(source, LocalIndication.current)
 
 @Composable
-fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.93f): Modifier {
+fun Modifier.pressScale(source: InteractionSource, pressed: Float = 0.97f): Modifier {
     val down by source.collectIsPressedAsState()
     val s = animateFloatAsState(if (down) pressed else 1f, Motion.press(down), label = "press")
     return graphicsLayer {
@@ -476,5 +485,140 @@ fun Modifier.enterZoom(): Modifier {
         val s = 0.94f + 0.06f * p.value
         scaleX = s
         scaleY = s
+    }
+}
+
+@Composable
+internal fun <T> IconSwap(value: T, content: @Composable (T) -> Unit) {
+    androidx.compose.animation.AnimatedContent(value, transitionSpec = {
+        (fadeIn(tween(125, 25)) + androidx.compose.animation.scaleIn(tween(150), initialScale = 0.82f)) togetherWith
+            (fadeOut(tween(95)) + androidx.compose.animation.scaleOut(tween(110), targetScale = 0.85f))
+    }, contentAlignment = Alignment.Center, label = "icon") { content(it) }
+}
+
+@Composable
+internal fun RollingText(value: String, modifier: Modifier, color: Color, fontSize: androidx.compose.ui.unit.TextUnit) {
+    Row(modifier.clearAndSetSemantics { text = androidx.compose.ui.text.AnnotatedString(value) }) {
+        value.forEachIndexed { i, c ->
+            androidx.compose.runtime.key(value.length - i) {
+                androidx.compose.animation.AnimatedContent(c, transitionSpec = {
+                    (androidx.compose.animation.slideInVertically(tween(140)) { it } + fadeIn(tween(110))) togetherWith
+                        (androidx.compose.animation.slideOutVertically(tween(140)) { -it } + fadeOut(tween(110)))
+                }, modifier = Modifier.clipToBounds(), label = "digit") {
+                    androidx.compose.material3.Text(it.toString(), color = color, fontSize = fontSize, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+class LaunchBounds {
+    var rect = androidx.compose.ui.geometry.Rect.Zero
+    private var pending = androidx.compose.ui.geometry.Rect.Zero
+    private var time = 0L
+    fun capture(from: LaunchBounds = this) { pending = from.rect; time = System.nanoTime() }
+    fun take(): androidx.compose.ui.geometry.Rect {
+        val result = pending
+        pending = androidx.compose.ui.geometry.Rect.Zero
+        return if (System.nanoTime() - time < 3_000_000_000L) result else androidx.compose.ui.geometry.Rect.Zero
+    }
+}
+
+internal val LocalLaunch = compositionLocalOf { LaunchBounds() }
+internal val LocalToolLaunch = compositionLocalOf { LaunchBounds() }
+
+internal class ProjectLaunch {
+    var id: String? = null
+    var image: androidx.compose.ui.graphics.ImageBitmap? = null
+    val preview = LaunchBounds()
+    var source = androidx.compose.ui.geometry.Rect.Zero
+}
+
+internal val LocalProjectLaunch = compositionLocalOf<ProjectLaunch?> { null }
+
+@Composable
+internal fun ProjectTransition(id: String, modifier: Modifier) {
+    val launch = LocalProjectLaunch.current ?: return
+    val picture = remember(id) { launch.image?.takeIf { launch.id == id } } ?: return
+    val source = remember(id) { launch.source }
+    var target by remember { androidx.compose.runtime.mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    Box(modifier.onGloballyPositioned {
+        target = it.boundsInWindow()
+        launch.preview.rect = target
+    })
+    if (!target.isEmpty) ThumbnailFlight(picture, source, target, modifier, returning = false)
+}
+
+@Composable
+internal fun ProjectReturn() {
+    val launch = LocalProjectLaunch.current ?: return
+    val picture = remember { launch.image }
+    val from = remember { launch.preview.rect }
+    val to = remember { launch.source }
+    LaunchedEffect(Unit) {
+        launch.image = null
+        launch.id = null
+        launch.preview.rect = androidx.compose.ui.geometry.Rect.Zero
+    }
+    if (picture != null) ThumbnailFlight(picture, from, to, Modifier.fillMaxSize(), returning = true)
+}
+
+@Composable
+private fun ThumbnailFlight(
+    image: androidx.compose.ui.graphics.ImageBitmap, start: androidx.compose.ui.geometry.Rect,
+    end: androidx.compose.ui.geometry.Rect, modifier: Modifier, returning: Boolean,
+) {
+    if (start.isEmpty || end.isEmpty) return
+    val p = remember { Animatable(0f) }
+    var origin by remember { androidx.compose.runtime.mutableStateOf(Offset.Unspecified) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(if (returning) 260 else 380, easing = Motion.EaseOut)) }
+    androidx.compose.foundation.Canvas(modifier.onGloballyPositioned { origin = it.positionInWindow() }) {
+        val t = p.value
+        if (origin == Offset.Unspecified || t >= 1f) return@Canvas
+        val centre = start.center + (end.center - start.center) * t - origin
+        val w = start.width + (end.width - start.width) * t
+        val h = start.height + (end.height - start.height) * t
+        val factor = minOf(w / image.width, h / image.height)
+        val width = (image.width * factor).toInt().coerceAtLeast(1)
+        val height = (image.height * factor).toInt().coerceAtLeast(1)
+        val opacity = ((1f - t) * 5f).coerceIn(0f, 1f)
+        drawRoundRect(Am.PreviewBg, centre - Offset(w / 2, h / 2), androidx.compose.ui.geometry.Size(w, h),
+            androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()), alpha = opacity)
+        drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(centre.x.toInt() - width / 2, centre.y.toInt() - height / 2),
+            dstSize = androidx.compose.ui.unit.IntSize(width, height), alpha = opacity)
+    }
+}
+
+internal fun Modifier.measureLaunch(bounds: LaunchBounds) = onGloballyPositioned { bounds.rect = it.boundsInWindow() }
+
+@Composable
+internal fun Modifier.expandFrom(source: androidx.compose.ui.geometry.Rect, progress: () -> Float): Modifier {
+    if (source.isEmpty) return this
+    var top by remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
+    return onGloballyPositioned { top = it.positionInWindow() }.graphicsLayer {
+        val p = progress().coerceIn(0f, 1f)
+        val d = 1f - p
+        translationX = (source.center.x - top.x - size.width / 2) * d
+        translationY = (source.center.y - top.y - size.height / 2) * d
+        scaleX = p + d * (source.width / size.width.coerceAtLeast(1f)).coerceAtMost(1f)
+        scaleY = p + d * (source.height / size.height.coerceAtLeast(1f)).coerceAtMost(1f)
+        clip = p < 1f
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp * d)
+    }
+}
+
+@Composable
+internal fun TemplateTransition(origin: LaunchBounds, close: () -> Unit, content: @Composable (() -> Unit) -> Unit) {
+    val rect = remember { origin.take() }
+    val p = remember { Animatable(0f) }
+    var closing by remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(closing) {
+        if (closing) {
+            p.animateTo(0f, tween(200, easing = Motion.EaseIn))
+            close()
+        } else p.animateTo(1f, tween(340, easing = Motion.EaseOut))
+    }
+    Box(Modifier.fillMaxSize().expandFrom(rect) { p.value }.graphicsLayer { alpha = p.value }) {
+        content { closing = true }
     }
 }

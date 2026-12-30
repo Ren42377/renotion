@@ -1,5 +1,11 @@
 package app.renotion.ui.home
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+
+import app.renotion.ui.theme.expandFrom
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+
 import app.renotion.ui.AppDialog
 import app.renotion.ui.theme.Scrims
 import androidx.compose.ui.window.DialogProperties
@@ -10,13 +16,9 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -310,6 +312,7 @@ fun NewProjectSheet(
     existingTitles: List<String>,
     initialElement: Boolean,
     opening: Int,
+    source: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero,
     onClose: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
@@ -319,9 +322,18 @@ fun NewProjectSheet(
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val close: () -> Unit = { if (!creating) onClose() }
+    val morph = remember(opening) { androidx.compose.animation.core.Animatable(0f) }
+    var closing by remember(opening) { mutableStateOf(false) }
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val close: () -> Unit = { if (!creating) closing = true }
+    LaunchedEffect(closing) {
+        if (closing) {
+            morph.animateTo(0f, androidx.compose.animation.core.tween(200, easing = app.renotion.ui.theme.Motion.EaseIn))
+            onClose()
+        } else morph.animateTo(1f, androidx.compose.animation.core.tween(300, easing = app.renotion.ui.theme.Motion.EaseOut))
+    }
     val create: () -> Unit = create@{
-        if (creating) return@create
+        if (creating || closing) return@create
         creating = true
         failed = false
         settings.newProject = form.choice()
@@ -341,35 +353,41 @@ fun NewProjectSheet(
         }
     }
     val colors = MaterialTheme.colorScheme
-    if (LocalConfiguration.current.screenWidthDp >= 600) {
-        Dialog(
-            onDismissRequest = close,
-            properties = DialogProperties(dismissOnBackPress = !creating, dismissOnClickOutside = Scrims.closes && !creating,
-                usePlatformDefaultWidth = false),
-        ) {
-            Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime)).padding(24.dp),
-                contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = close,
+        properties = DialogProperties(dismissOnBackPress = !creating, dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        app.renotion.platform.InstantSheet()
+        var drag by remember { mutableFloatStateOf(0f) }
+        Box(Modifier.fillMaxSize(), contentAlignment = if (wide) Alignment.Center else Alignment.BottomCenter) {
+            Box(Modifier.fillMaxSize().pointerInput(creating, closing) {
+                detectTapGestures { if (Scrims.closes) close() }
+            })
+            Surface(
+                Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
+                    .padding(horizontal = if (wide) 24.dp else 8.dp, vertical = 8.dp)
+                    .widthIn(max = 480.dp).fillMaxWidth()
+                    .expandFrom(source) { morph.value }
+                    .graphicsLayer {
+                        alpha = (morph.value * 5f).coerceAtMost(1f)
+                        translationY = drag * morph.value
+                    },
+                shape = MaterialTheme.shapes.extraLarge,
+                color = colors.primary, contentColor = colors.onPrimary,
             ) {
-                Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
-                    color = colors.surfaceContainerHigh,
-                ) {
+                Column {
+                    Box(Modifier.fillMaxWidth().height(32.dp).pointerInput(creating, closing) {
+                        if (!creating && !closing) detectVerticalDragGestures(
+                            onDragCancel = { drag = 0f },
+                            onDragEnd = { if (drag > 48.dp.toPx()) close() else drag = 0f },
+                        ) { change, dy -> change.consume(); drag = (drag + dy).coerceAtLeast(0f) }
+                    }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp, 4.dp).background(colors.onPrimary.copy(alpha = 0.55f), CircleShape))
+                    }
                     ProjectForm(form, settings, scroll, creating, failed, close, create)
                 }
             }
-        }
-    } else {
-        val enter = rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-        ModalBottomSheet(
-            onDismissRequest = close,
-            sheetState = enter,
-            sheetGesturesEnabled = !creating,
-            containerColor = colors.surfaceContainerLow,
-            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !creating, shouldDismissOnClickOutside = Scrims.closes && !creating),
-        ) {
-            ProjectForm(form, settings, scroll, creating, failed, close, create)
         }
     }
 }
@@ -392,17 +410,20 @@ private fun ProjectForm(
                 Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel))
             }
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
-            ProjectFields(form, settings, card = true)
+        Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large)
+            .background(colors.surfaceContainerLow).verticalScroll(scroll)) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
+                ProjectFields(form, settings, card = true)
+            }
         }
         if (failed) {
             val message = stringResource(R.string.home_create_project_failed)
             Text(message, Modifier.padding(horizontal = 24.dp).semantics {
                 error(message)
                 liveRegion = LiveRegionMode.Polite
-            }, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+            }, color = colors.onPrimary, style = MaterialTheme.typography.bodyMedium)
         }
-        Button(onClick = onCreate, enabled = !creating,
+        Button(onClick = onCreate, enabled = !creating, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.onPrimary, contentColor = colors.primary),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project))

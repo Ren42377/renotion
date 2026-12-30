@@ -367,7 +367,7 @@ internal fun TransformControlsMenu(state: EditorState, onDone: (Boolean?) -> Uni
 }
 
 @Composable
-internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss: () -> Unit) {
+internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onCopied: () -> Unit = {}, onDismiss: () -> Unit) {
     val drop = with(LocalDensity.current) { 33.dp.roundToPx() }
     val phone = remember(drop) { RightEdge { it.top + drop } }
     val position = if (below) DropOrRise else phone
@@ -419,6 +419,7 @@ internal fun CopyPasteMenu(state: EditorState, below: Boolean = false, onDismiss
                 subText = stringResource(R.string.menu_with_its_style),
             ) {
                 state.copySelected()
+                onCopied()
                 onDismiss()
             }
             MenuRow(pluralStringResource(R.plurals.menu_paste_layers, maxOf(1, state.pasteCount), maxOf(1, state.pasteCount).toString()), enabled = state.canPaste, icon = ChromeIcons.Paste) {

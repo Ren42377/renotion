@@ -3345,4 +3345,12 @@
     <string name="style_options">Opsi Tempel Gaya</string>
     <string name="style_locked">Layer target terkunci</string>
     <string name="settings_computer_layout">Tata letak komputer dengan keyboard atau mouse</string>
+    <string name="confirm_remove_project">Hapus proyek</string>
+    <string name="confirm_remove_projects">Hapus proyek</string>
+    <string name="confirm_remove_assets">Hapus aset</string>
+    <string name="confirm_remove_template">Hapus template</string>
+    <string name="confirm_remove_preset">Hapus preset</string>
+    <string name="confirm_remove_history">“%1$s” dan riwayat versinya akan dihapus permanen.</string>
+    <string name="confirm_remove_named">“%1$s” akan dihapus permanen.</string>
+    <string name="confirm_remove_warning">Tindakan ini tidak bisa dibatalkan.</string>
 </resources>

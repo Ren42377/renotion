@@ -33,7 +33,9 @@ internal fun FavouriteStar(on: Boolean, onToggle: () -> Unit, contentDescription
     }
     Box(modifier.toggleable(on, role = Role.Checkbox) { onToggle() }, contentAlignment = Alignment.Center) {
         DeskTip(contentDescription) {
-            Icon(if (on) PanelIcons.StarFilled else PanelIcons.Star, contentDescription, Modifier.size(starSize).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, tint = if (on) Am.Favorite else offTint)
+            app.renotion.ui.theme.IconSwap(on) { filled ->
+                Icon(if (filled) PanelIcons.StarFilled else PanelIcons.Star, contentDescription, Modifier.size(starSize).graphicsLayer { scaleX = pop.value; scaleY = pop.value }, tint = if (filled) Am.Favorite else offTint)
+            }
         }
         if (holdName) HoldName(contentDescription)
     }

@@ -1610,7 +1610,7 @@ private fun BoxScope.RunningPanel(p: Phase.Running, heat: ThermalLevel, note: Ui
         RunningProgress(p, Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(horizontal = 16.dp), Am.OnScrimAccent, Am.OnScrim.copy(alpha = 0.2f))
         Spacer(Modifier.height(6.dp))
         Row(Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
-            if (p.progressReported) Text("$percent%", Modifier.weight(1f), color = Am.OnScrim, fontSize = 13.sp)
+            if (p.progressReported) app.renotion.ui.theme.RollingText("$percent%", Modifier.weight(1f), Am.OnScrim, 13.sp)
             Text(leftText(left), color = Am.OnScrim, fontSize = 13.sp)
         }
         Box(Modifier.width(300.dp).height(96.dp).padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {

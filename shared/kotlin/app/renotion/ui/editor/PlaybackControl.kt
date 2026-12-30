@@ -1,5 +1,7 @@
 package app.renotion.ui.editor
 
+import app.renotion.ui.theme.pressScale
+
 import androidx.compose.foundation.background
 import app.renotion.ui.tutorial.tutorialGuard
 import app.renotion.ui.HoldName
@@ -57,19 +59,22 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
     Box(modifier.then(secondary)) {
         val label = stringResource(if (active) R.string.play_pause else R.string.play_play)
         if (prominent || desktop && !app.renotion.platform.PlatformFeatures.desktop) {
+            val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val radius by animateDpAsState(if (active) 14.dp else 26.dp, label = "playback shape")
             val colors = MaterialTheme.colorScheme
             Box(
                 Modifier.fillMaxSize()
-                    .tutorialGuard().clip(RoundedCornerShape(radius)).background(colors.primary)
-                    .combinedClickable(role = Role.Button, onClick = { state.togglePlayback() }, onLongClick = { open = true }),
+                    .tutorialGuard().pressScale(press, 0.94f).clip(RoundedCornerShape(radius)).background(colors.primary)
+                    .combinedClickable(interactionSource = press, indication = androidx.compose.foundation.LocalIndication.current, role = Role.Button, onClick = { state.togglePlayback() }, onLongClick = { open = true }),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!active && settings.loopingPlay) {
-                    Icon(ChromeIcons.PlayRepeat, label, Modifier.size(24.dp), tint = colors.onPrimary)
-                } else {
-                    Icon(painterResource(if (active) R.drawable.symbol_pause else R.drawable.symbol_play_arrow),
-                        label, Modifier.size(24.dp), tint = colors.onPrimary)
+                app.renotion.ui.theme.IconSwap(if (active) 2 else if (settings.loopingPlay) 1 else 0) { mode ->
+                    if (mode == 1) {
+                        Icon(ChromeIcons.PlayRepeat, label, Modifier.size(24.dp), tint = colors.onPrimary)
+                    } else {
+                        Icon(painterResource(if (mode == 2) R.drawable.symbol_pause else R.drawable.symbol_play_arrow),
+                            label, Modifier.size(24.dp), tint = colors.onPrimary)
+                    }
                 }
                 HoldName(label)
             }

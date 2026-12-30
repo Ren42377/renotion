@@ -1,5 +1,7 @@
 package app.renotion.ui.editor
 
+import androidx.compose.foundation.selection.selectable
+
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.input.pointer.pointerInput
@@ -200,7 +202,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
                                 if (state.settings.vibration) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick)
                             }
                         }) {
-                            Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.fillMaxWidth().height(58.dp), rail = true) { selectedTab = i } }
+                            Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.fillMaxWidth().height(48.dp), rail = true) { selectedTab = i } }
                         }
                         QuickBar(state, Modifier.fillMaxWidth(), close = false)
                     }
@@ -211,8 +213,8 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
     }
     Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(PopupBar)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp)) {
-                val tabWidth = minOf(64.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
+                val tabWidth = ((maxWidth - 12.dp) / Tabs.size).coerceAtLeast(48.dp)
                 val scroll = androidx.compose.foundation.rememberScrollState()
                 Row(Modifier.fillMaxHeight().scrollShade(scroll.canScrollBackward, scroll.canScrollForward, vertical = false, depth = 36.dp).horizontalScroll(scroll).padding(start = 6.dp)) {
                     Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
@@ -264,9 +266,20 @@ private fun TabButton(tab: Tab, active: Boolean, enabled: Boolean, modifier: Mod
     val colors = MaterialTheme.colorScheme
     val target = if (active) colors.onSecondaryContainer else Am.OnDark
     val faded by androidx.compose.animation.animateColorAsState(target, Motion.fast(), label = "tab tint")
-    val tint = if (rail) faded else target
+    val tint = faded
     val press = remember { MutableInteractionSource() }
-    val tap = if (rail) Modifier.clickable(press, null, enabled = enabled, onClick = onClick).pressScale(press, TilePress) else Modifier.clickable(enabled = enabled, onClick = onClick)
+    if (!rail) {
+        val label = stringResource(tab.label)
+        Box(modifier.tutorialGuard().fillMaxHeight().pressScale(press, TilePress)
+            .clip(CircleShape).background(animatedColor(if (active) colors.secondaryContainer else Color.Transparent))
+            .selectable(active, press, LocalIndication.current, enabled, Role.Tab, onClick),
+            contentAlignment = Alignment.Center) {
+            Icon(tab.icon, label, Modifier.size(24.dp), tint = faded)
+            HoldName(label)
+        }
+        return
+    }
+    val tap = Modifier.clickable(press, null, enabled = enabled, onClick = onClick).pressScale(press, TilePress)
     Column(
         modifier.tutorialGuard().fillMaxHeight().alpha(if (enabled) 1f else DimAlpha)
             .clip(MaterialTheme.shapes.medium)
@@ -462,8 +475,8 @@ internal fun ProjectToolsPreview(modifier: Modifier = Modifier, grid: @Composabl
     Row(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PopupBar)) {
         Column(Modifier.weight(1f)) {
             Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(58.dp).clipToBounds()) {
-                    val tabWidth = minOf(64.dp, (maxWidth - 6.dp) / (Tabs.size - 1))
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).clipToBounds()) {
+                    val tabWidth = ((maxWidth - 12.dp) / Tabs.size).coerceAtLeast(48.dp)
                     Row(Modifier.fillMaxHeight().horizontalScroll(androidx.compose.foundation.rememberScrollState(Int.MAX_VALUE), enabled = false).padding(start = 6.dp)) {
                         Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == Tabs.lastIndex, enabled = true, Modifier.width(tabWidth)) {} }
                     }

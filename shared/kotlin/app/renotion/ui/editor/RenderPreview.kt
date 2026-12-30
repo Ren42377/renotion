@@ -158,7 +158,7 @@ internal fun PreRenderCell(state: EditorState, modifier: Modifier) {
             color = when (status) {
                 PreviewCache.PreRender.Rendering, PreviewCache.PreRender.Ready -> Am.Accent
                 PreviewCache.PreRender.Outdated -> Am.Warning
-                PreviewCache.PreRender.None -> Color.White
+                PreviewCache.PreRender.None -> androidx.compose.material3.MaterialTheme.colorScheme.onSecondaryContainer
             },
             fontSize = 10.sp, lineHeight = 11.sp, maxLines = 2, textAlign = TextAlign.Center,
         )
