@@ -61,6 +61,7 @@ def install_fixture(pkg):
     def put(name, data):
         adb("shell", "-T", f"run-as {pkg} sh -c 'cat > files/{name}'", data=data)
 
+    print("Preparing generated test video, PCM and 15 layers")
     adb("shell", "run-as", pkg, "mkdir", "-p", "files/media/test-benchmark")
     with tempfile.TemporaryDirectory() as directory:
         for name, source, flags in (
@@ -69,13 +70,14 @@ def install_fixture(pkg):
             ("tone.wav", "sine=frequency=440:sample_rate=48000", ["-c:a", "pcm_s16le"]),
         ):
             target = Path(directory, name)
-            subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", source,
-                            "-t", "12", *flags, str(target)], check=True)
+            subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", source,
+                            "-t", "12", *flags, str(target)], check=True, timeout=90)
             put("media/test-benchmark/" + name, target.read_bytes())
     put("benchmark.xml", project(f"file:///data/user/0/{pkg}/files/media/test-benchmark/"))
 
 
 def trial(pkg, report, number):
+    print(f"Starting trial {number}")
     adb("shell", "am", "force-stop", pkg)
     adb("logcat", "-c")
     start = adb("shell", "am", "start", "-W", "-n", f"{pkg}/app.absentmotion.MainActivity",
@@ -114,6 +116,7 @@ def trial(pkg, report, number):
         result[key + ".slowUiPct"] = p["uiSlow"] * 100 / p["uiFrames"]
         for field in ("uiP95", "renderP95", "previewFps"):
             result[key + "." + field] = p[field]
+    print(result)
     return result
 
 
