@@ -101,6 +101,8 @@ internal val AudioPermission get() = if (android.os.Build.VERSION.SDK_INT >= 33)
 internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrary) {
     val context = LocalContext.current
     val activity = LocalActivity.current
+    var openverse by remember { mutableStateOf(false) }
+    if (openverse) OpenversePanel(state, true) { openverse = false }
     val scope = LocalEditorScope.current
     var browsing by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
@@ -151,6 +153,9 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
         SearchField(search, { search = it }, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).fillMaxWidth().height(32.dp), hint = stringResource(R.string.audiotab_search_hint))
         val cells: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
             item(key = "viewAll") { ActionTile(cell, stringResource(R.string.view_all), { MediaGridIcon(Modifier.size(20.dp)) }) { browsing = true } }
+            item(key = "openverse") {
+                ActionTile(cell, "Openverse", { Icon(ChromeIcons.AudioTab, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); openverse = true }
+            }
             item(key = "files") { ActionTile(cell, stringResource(R.string.sounds_from_files), { Icon(TextIcons.Import, null, Modifier.size(20.dp), tint = Am.OnDark) }, ::fromFiles) }
             MusicLibrary.open?.let { open -> item(key = "music") { ActionTile(cell, stringResource(R.string.sounds_tab_songs), { Icon(ChromeIcons.AudioTab, null, Modifier.size(20.dp), tint = Am.OnDark) }) { preview.stop(); open() } } }
             if (app.absentmotion.platform.PlatformFeatures.linkFolders) item(key = "folder") { ActionTile(cell, app.absentmotion.platform.linkFolderLabel(), { Icon(app.absentmotion.ui.home.HomeIcons.Folder, null, Modifier.size(20.dp), tint = Am.OnDark) }) { app.absentmotion.platform.linkMediaFolder() } }
@@ -197,7 +202,7 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
 }
 
 @Composable
-private fun ActionTile(cell: Modifier, label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
+internal fun ActionTile(cell: Modifier, label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
     Box(cell, Alignment.Center) {
         val press = remember { MutableInteractionSource() }
         Column(

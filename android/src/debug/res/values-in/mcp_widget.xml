@@ -1,0 +1,25 @@
+<resources>
+    <string name="mcp_widget_name">AbsentMotion · MCP</string>
+    <string name="mcp_widget_description">Pantau sesi lokal, buka editor, atau putuskan MCP.</string>
+    <string name="mw_editor">Editor</string>
+    <string name="mw_open">Buka AbsentMotion</string>
+    <string name="mw_manage">Kelola MCP</string>
+    <string name="mw_setup">Atur MCP</string>
+    <string name="mw_short">MCP</string>
+    <string name="mw_end">Putus</string>
+    <string name="mw_end_short">Putus</string>
+    <string name="mw_refresh">Perbarui status MCP</string>
+    <string name="mw_updated">Dicek pukul %1$s</string>
+    <string name="mw_off">MCP mati</string>
+    <string name="mw_on">MCP aktif</string>
+    <string name="mw_starting">Memulai</string>
+    <string name="mw_pair">Pasangkan</string>
+    <string name="mw_pair_info">Cocokkan kode di aplikasi</string>
+    <string name="mw_off_info">Hubungkan klien MCP</string>
+    <string name="mw_preparing">Menyiapkan server lokal</string>
+    <string name="mw_ready">Menunggu perintah</string>
+    <string name="mw_scene">%1$d perangkat · %2$d tugas</string>
+    <string name="mw_preview">Merender pratinjau</string>
+    <string name="mw_saving">Menyimpan perubahan</string>
+    <string name="mw_busy">Memproses perintah</string>
+</resources>

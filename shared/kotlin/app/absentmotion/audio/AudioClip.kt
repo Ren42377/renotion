@@ -1,6 +1,8 @@
 package app.absentmotion.audio
 
 import app.absentmotion.model.finiteFloat
+import app.absentmotion.model.expressions
+import app.absentmotion.model.hasExpressions
 import app.absentmotion.model.finiteDouble
 import app.absentmotion.model.Layer
 import app.absentmotion.model.remapped
@@ -29,7 +31,7 @@ val Layer.keepPitch: Boolean get() = node["keepPitch"] == "true"
 
 val Layer.soundUri: String? get() = if (kind == "audio") node["src"] else mediaFill?.takeIf { it.video }?.uri
 
-internal class AudioClip(layer: Layer, val uri: String, private val track: LayerTrack? = null, durationMs: Double = Double.POSITIVE_INFINITY, val id: Long = layer.id) {
+internal class AudioClip(layer: Layer, val uri: String, private val track: LayerTrack? = null, durationMs: Double = Double.POSITIVE_INFINITY, val id: Long = layer.id, private val automation: ExpressionAudio? = null) {
     val startMs = track?.startMs ?: layer.startTime
     val endMs = track?.endMs ?: (layer.endTime + 1)
     private val nestedWindow = track?.linearAudioWindow()
@@ -56,7 +58,10 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
 
     private fun localT(projectMs: Double): Float = (((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat()
 
-    fun gainAt(projectMs: Double): Float = gainLayer.copy(t = localT(projectMs)).gain.coerceIn(0f, MAX_GAIN)
+    private fun automated(projectMs: Double) =
+        automation?.at(track?.timeAt(projectMs,false,false)?.ms ?: projectMs)
+
+    fun gainAt(projectMs: Double): Float = (automated(projectMs) ?: gainLayer).copy(t = localT(projectMs)).gain.coerceIn(0f, MAX_GAIN)
 
     private fun keyCut(t0: Double, dt: Double, from: Int, last: Int): Int? {
         val keys = gainKeys ?: return null
@@ -69,7 +74,7 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
     }
 
     fun fxAt(projectMs: Double): FxSpec? =
-        if (!fxKeyed) fx else effects.specAt((((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime) / length).toFloat())
+        automated(projectMs)?.audioEffects?.specAt(localT(projectMs)) ?: if (!fxKeyed) fx else effects.specAt(localT(projectMs))
 
     fun mediaAt(projectMs: Double): Double = timing.mediaMs((track?.timeAt(projectMs, false, false)?.ms ?: projectMs) - gainLayer.startTime)
 
@@ -165,11 +170,15 @@ internal class AudioClip(layer: Layer, val uri: String, private val track: Layer
                 val key = unique(instance)
                 val blipKey = unique(instance or (1L shl 62))
                 val parentTrack = track.takeIf { it.parents.isNotEmpty() }
-                if (uri != null && !layer.hidden && !layer.remapped && layer.element(GainRef)?.mutes != true) {
+                if (uri != null && !layer.hidden && !layer.remapped) {
+                    val automation = layer.node.hasExpressions && layer.expressions.any {
+                        it["enabled"] != "false" && it["property"]?.startsWith("audio.") == true
+                    }
                     val media = scene.media(uri) ?: track.scene.media(uri)
-                    if (media?.node?.get("audio") != "none") {
+                    if ((automation || layer.element(GainRef)?.mutes != true) && media?.node?.get("audio") != "none") {
                         val duration = media?.duration?.takeIf { it > 0 }?.div(1000.0) ?: Double.POSITIVE_INFINITY
-                        clips.add(AudioClip(layer, uri, parentTrack, duration, key))
+                        val expressionAudio = if (automation) ExpressionAudio(track.scene, layer.id, wait) else null
+                        clips.add(AudioClip(layer, uri, parentTrack, duration, key, expressionAudio))
                     }
                 }
                 if (layer.kind == "text") TextBlips.clip(layer, parentTrack, wait, blipKey)?.let(clips::add)

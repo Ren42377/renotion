@@ -9,6 +9,7 @@
 #include "absent/audio.h"
 #include "absent/tools.h"
 #include "ffamp_clock.h"
+#include "ffamp_prores.h"
 
 using namespace absent;
 
@@ -28,6 +29,7 @@ struct Video {
     std::deque<android::SoftPicture> ready;
     std::vector<int64_t> later;
     double start;
+    std::unique_ptr<SoftDecoder> prores;
 };
 
 struct Audio {
@@ -209,6 +211,19 @@ JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_read(JNIEnv* env,
     return jint(size);
 }
 
+// BlockAdditional is a separate compressed VP9 image, not part of the colour packet.
+JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_readAlpha(JNIEnv* env, jobject, jlong h, jint track, jint index, jobject buffer) {
+    const Track* t = trackOf(h, track);
+    if (!t || index < 0 || size_t(index) >= t->samples.size()) return -1;
+    auto* data = static_cast<uint8_t*>(env->GetDirectBufferAddress(buffer));
+    if (!data) return -1;
+    std::vector<uint8_t> alpha;
+    if (!opened(h)->reader->readAlpha(*t, uint32_t(index), alpha) || alpha.empty() ||
+        jlong(alpha.size()) > env->GetDirectBufferCapacity(buffer)) return -1;
+    std::memcpy(data, alpha.data(), alpha.size());
+    return jint(alpha.size());
+}
+
 JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoOpen(JNIEnv*, jobject, jlong h, jint t) {
     const Track* k = trackOf(h, t);
     if (!k) return 0;
@@ -218,10 +233,52 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_videoOpen(JNIEnv
     const double start = FileStart(*opened(h)->reader);
     std::vector<int64_t> later(k->samples.size() + 1, INT64_MAX);
     for (size_t i = k->samples.size(); i-- > 0;) later[i] = std::min(later[i + 1], micros(*k, k->samples[i].pts, start));
-    return reinterpret_cast<jlong>(new Video{opened(h), k, std::move(soft), {}, {}, std::move(later), start});
+    return reinterpret_cast<jlong>(new Video{opened(h), k, std::move(soft), {}, {}, std::move(later), start, {}});
 }
 
 JNIEXPORT jstring JNICALL Java_app_absentmotion_ffamp_FfampNative_videoName(JNIEnv* env, jobject, jlong v) { return env->NewStringUTF(reinterpret_cast<Video*>(v)->soft->name()); }
+
+JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_proResPicture(
+        JNIEnv* env, jobject, jlong v, jint index, jintArray coefficients, jint step, jintArray shape) {
+    auto* d = reinterpret_cast<Video*>(v);
+    if (!d || index < 0 || size_t(index) >= d->track->samples.size() ||
+        (d->track->codec != fourcc("ap4h") && d->track->codec != fourcc("ap4x")) ||
+        env->GetArrayLength(coefficients) != 6 || env->GetArrayLength(shape) < 3) return 0;
+    if (!d->prores) d->prores = openProRes(d->track->codec, &lastError);
+    if (!d->prores) return 0;
+    const auto& sample = d->track->samples[size_t(index)];
+    d->packet.resize(sample.size);
+    if (!d->file->reader->read(*d->track, uint32_t(index), d->packet.data())) return 0;
+    jint k[6];
+    env->GetIntArrayRegion(coefficients, 0, 6, k);
+    AHardwareBuffer* result = nullptr;
+    jint dimensions[3]{};
+    d->prores->decode(d->packet.data(), d->packet.size(), sample.pts, [&](const Picture& picture) {
+        if (!am::valid444(picture, step)) return;
+        AHardwareBuffer_Desc desc{};
+        desc.width = uint32_t(picture.width / step);
+        desc.height = uint32_t(picture.height / step);
+        desc.layers = 1;
+        desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+        desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+        AHardwareBuffer* buffer = nullptr;
+        if (AHardwareBuffer_allocate(&desc, &buffer) != 0) return;
+        AHardwareBuffer_describe(buffer, &desc);
+        void* pixels = nullptr;
+        if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &pixels) != 0) {
+            AHardwareBuffer_release(buffer);
+            return;
+        }
+        am::render444(picture, k, step, static_cast<uint8_t*>(pixels), size_t(desc.stride) * 4);
+        AHardwareBuffer_unlock(buffer, nullptr);
+        dimensions[0] = picture.width / step;
+        dimensions[1] = picture.height / step;
+        dimensions[2] = picture.alpha ? 1 : 0;
+        result = buffer;
+    });
+    if (result) env->SetIntArrayRegion(shape, 0, 3, dimensions);
+    return reinterpret_cast<jlong>(result);
+}
 
 JNIEXPORT jint JNICALL Java_app_absentmotion_ffamp_FfampNative_videoFeed(JNIEnv*, jobject, jlong v, jint index) {
     auto* d = reinterpret_cast<Video*>(v);
@@ -293,7 +350,8 @@ JNIEXPORT jboolean JNICALL Java_app_absentmotion_ffamp_FfampNative_audioRead(JNI
     return JNI_TRUE;
 }
 
-JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* env, jobject, jobject yPlane, jobject uPlane, jobject vPlane, jobject alphaPlane, jint yRow, jint uvRow, jint width, jint height, jintArray coefficients) {
+JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* env, jobject, jobject yPlane, jobject uPlane, jobject vPlane, jobject alphaPlane, jint yRow, jint uvRow, jint width, jint height, jintArray coefficients, jint step) {
+    if ((step != 1 && step != 2) || width % step || height % step) return 0;
     auto* y = static_cast<const uint8_t*>(env->GetDirectBufferAddress(yPlane));
     auto* u = static_cast<const uint8_t*>(env->GetDirectBufferAddress(uPlane));
     auto* v = static_cast<const uint8_t*>(env->GetDirectBufferAddress(vPlane));
@@ -305,8 +363,8 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* 
     jint k[6];
     env->GetIntArrayRegion(coefficients, 0, 6, k);
     AHardwareBuffer_Desc desc{};
-    desc.width = uint32_t(width);
-    desc.height = uint32_t(height);
+    desc.width = uint32_t(width / step);
+    desc.height = uint32_t(height / step);
     desc.layers = 1;
     desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
     desc.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
@@ -318,20 +376,20 @@ JNIEXPORT jlong JNICALL Java_app_absentmotion_ffamp_FfampNative_picture(JNIEnv* 
         AHardwareBuffer_release(buffer);
         return 0;
     }
-    for (int row = 0; row < height; ++row) {
-        auto* out = static_cast<uint8_t*>(pixels) + size_t(row) * desc.stride * 4;
+    for (int row = 0; row < height; row += step) {
+        auto* out = static_cast<uint8_t*>(pixels) + size_t(row / step) * desc.stride * 4;
         const uint8_t* ys = y + size_t(row) * size_t(yRow);
         const uint8_t* us = u + size_t(row / 2) * size_t(uvRow);
         const uint8_t* vs = v + size_t(row / 2) * size_t(uvRow);
         const uint8_t* as = a ? a + size_t(row) * size_t(width) : nullptr;
-        for (int x = 0; x < width; ++x) {
+        for (int x = 0; x < width; x += step, out += 4) {
             const int l = k[1] * (ys[x] - k[0]), cb = us[x / 2] - 128, cr = vs[x / 2] - 128;
             const int alpha = as ? as[x] : 255;
             auto shown = [alpha](int c) { return uint8_t((std::clamp(c, 0, 255) * alpha + 127) / 255); };
-            out[4 * x] = shown((l + k[2] * cr + 128) >> 8);
-            out[4 * x + 1] = shown((l - k[3] * cb - k[4] * cr + 128) >> 8);
-            out[4 * x + 2] = shown((l + k[5] * cb + 128) >> 8);
-            out[4 * x + 3] = uint8_t(alpha);
+            out[0] = shown((l + k[2] * cr + 128) >> 8);
+            out[1] = shown((l - k[3] * cb - k[4] * cr + 128) >> 8);
+            out[2] = shown((l + k[5] * cb + 128) >> 8);
+            out[3] = uint8_t(alpha);
         }
     }
     AHardwareBuffer_unlock(buffer, nullptr);

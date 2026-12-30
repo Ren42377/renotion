@@ -128,7 +128,8 @@ internal fun Yuv.argbInto(out: IntArray, outWidth: Int, outHeight: Int, standard
             val r = luma + 2 * (1 - kr) * cr
             val b = luma + 2 * (1 - kb) * cb
             val g = luma - (2 * kr * (1 - kr) * cr + 2 * kb * (1 - kb) * cb) / kg
-            out[j * outWidth + i] = (0xFF shl 24) or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
+            val coverage = alpha?.get((sy - top) * width + sx - left)?.toInt() ?: 0xFF
+            out[j * outWidth + i] = (coverage shl 24) or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
         }
     }
 }

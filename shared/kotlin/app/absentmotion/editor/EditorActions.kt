@@ -75,7 +75,7 @@ fun EditorState.stepBack(): Boolean {
         quickEffectsOpen -> quickEffectsOpen = false
         easingOpen -> easingOpen = false
         drawing is PointMode -> leaveDrawing()
-        MultiSelect.active -> MultiSelect.clear()
+        layerSelection.active -> layerSelection.clear()
         selectedId == null -> if (inGroup) exitGroup() else return false
         panel == EditorPanel.Effects && effectIndex >= 0 -> effectIndex = -1
         panel == EditorPanel.SpriteController -> panel = EditorPanel.Effects
@@ -137,14 +137,14 @@ fun EditorState.switchLayer(id: Long) {
 }
 
 fun EditorState.clearSelection() {
-    MultiSelect.clear()
+    layerSelection.clear()
     deselectLayer()
 }
 
 fun EditorState.selectAll() {
     deselectLayer()
-    MultiSelect.ids = scene.layers.filterNot { it.locked }.map { it.id }.toSet()
-    MultiSelect.active = MultiSelect.ids.isNotEmpty()
+    layerSelection.ids = scene.layers.filterNot { it.locked }.map { it.id }.toSet()
+    layerSelection.active = layerSelection.ids.isNotEmpty()
 }
 
 fun EditorState.deleteSelected() {
@@ -200,7 +200,7 @@ fun EditorState.split() {
     val next = before.withSplits(chosenLayers.map { it.id }, frame, sampleMs) ?: return
     edit { next }
     if (scene.node === before.node) return
-    MultiSelect.clear()
+    layerSelection.clear()
     deselectLayer()
 }
 
@@ -389,7 +389,7 @@ internal fun clipboardUris(): Set<String> =
 internal val copiedLayerForStyle: Layer? get() = StyleClipboard.snapshot?.layer
 
 val EditorState.chosenLayers: List<Layer>
-    get() = if (MultiSelect.active) scene.layers.filter { it.id in MultiSelect.ids }
+    get() = if (layerSelection.active) scene.layers.filter { it.id in layerSelection.ids }
     else listOfNotNull(selectedId?.let { scene.layer(it) })
 
 fun EditorState.moveChosen(dx: Float, dy: Float): Boolean {
@@ -421,12 +421,12 @@ internal fun Scene.layersToCopy(ids: Set<Long>): List<Layer> {
 }
 
 fun EditorState.duplicateChosen() {
-    if (!MultiSelect.active) return duplicateSelected()
+    if (!layerSelection.active) return duplicateSelected()
     val copies = chosenLayers.zip(copyLayers(chosenLayers.map { scene.pinnedPath(it) }, preserveOutsideParents = true, newId = scene.freeLayerIds()))
         .associate { (source, copy) -> source.id to copy.withLabel(AppText.get(R.string.edit_layer_copy_name, source.label)) }
     if (copies.isEmpty()) return
     edit { it.withCopiesAbove(copies) }
-    MultiSelect.clear()
+    layerSelection.clear()
     deselectLayer()
 }
 
@@ -434,7 +434,7 @@ fun EditorState.deleteChosen() {
     val ids = chosenLayers.map { it.id }.toSet()
     if (ids.isEmpty()) return
     edit { s -> ids.fold(s.unparentChildrenOf(ids, sampleMs)) { acc, id -> acc.remove(id) } }
-    MultiSelect.clear()
+    layerSelection.clear()
     deselectLayer()
 }
 
@@ -444,12 +444,12 @@ fun EditorState.pasteLayer() {
     val wanted = copies.flatMap { it.node.mediaUris() }.toSet()
     val before = scene.layers.mapTo(HashSet()) { it.id }
     edit { s -> copies.fold(copiedMedia.filter { it.uri in wanted }.fold(s) { acc, media -> acc.withMedia(media) }) { acc, layer -> acc.add(layer) } }
-    MultiSelect.clear()
+    layerSelection.clear()
     deselectLayer()
     val pasted = scene.layers.filter { it.id !in before && it.kind != "audio" }.mapTo(HashSet()) { it.id }
     if (pasted.isNotEmpty()) {
-        MultiSelect.ids = pasted
-        MultiSelect.active = true
+        layerSelection.ids = pasted
+        layerSelection.active = true
     }
 }
 

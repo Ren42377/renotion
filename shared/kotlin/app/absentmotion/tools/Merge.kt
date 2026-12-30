@@ -59,8 +59,10 @@ private fun valueOf(format: MediaFormat, key: String): String = when {
 private fun signature(format: MediaFormat, keys: List<String>, fps: Boolean): String =
     (keys.map { valueOf(format, it) } + if (fps) listOf(format.numberOf(MediaFormat.KEY_FRAME_RATE)?.toFloat()?.times(100)?.roundToInt()?.toString().orEmpty()) else emptyList()).joinToString("|")
 
-suspend fun readMergeClip(context: Context, uri: Uri): MergeClip? {
-    val picked = readPicked(context, uri)?.takeIf { it.source.video && it.source.durationUs > 0 } ?: return null
+suspend fun readMergeClip(context: Context, uri: Uri): MergeClip? = readMergeClip(context,uri,null)
+
+internal suspend fun readMergeClip(context: Context, uri: Uri, knownType: String?): MergeClip? {
+    val picked = readPicked(context, uri, knownType)?.takeIf { it.source.video && it.source.durationUs > 0 } ?: return null
     return withContext(Dispatchers.IO) {
         val extractor = MediaExtractor()
         try {

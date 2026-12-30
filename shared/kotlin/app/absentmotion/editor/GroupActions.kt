@@ -153,7 +153,7 @@ fun EditorState.ungroupSelected(): Boolean {
     val before = scene
     edit { it.ungrouped(id) ?: it }
     if (scene.node === before.node) return false
-    MultiSelect.clear()
+    layerSelection.clear()
     selectedId = null
     panel = EditorPanel.Tools
     return true

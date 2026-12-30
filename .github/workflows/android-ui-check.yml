@@ -27,6 +27,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" \
             "cmake;3.31.6" "ndk;30.0.16248370" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          rustup target add x86_64-linux-android
 
       - name: Start and verify the emulator
         run: |

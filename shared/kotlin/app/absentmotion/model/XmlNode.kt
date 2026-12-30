@@ -19,6 +19,7 @@ data class XmlNode(
     internal class SceneCache {
         @Volatile var layers: List<Layer>? = null
         @Volatile var ids: Map<Long, XmlNode>? = null
+        @Volatile var expressionProgram: ExpressionProgram? = null
         @Volatile var tracks: List<LayerTrack>? = null
         @Volatile var videoTracks: List<LayerTrack>? = null
         @Volatile var media: List<MediaDeclaration>? = null
@@ -68,6 +69,7 @@ data class XmlNode(
             name == "embedScene" -> EDIT_FLAG_GROUPS
             name == "shape" && this["outlineShape"] != null -> EDIT_FLAG_OUTLINE
             name == "facepath" -> EDIT_FLAG_FACE
+            name == "expression" && this["enabled"] != "false" -> EDIT_FLAG_EXPRESSION
             name == "stabpath" -> EDIT_FLAG_STAB
             name == "text" -> HAS_TEXT
             name == "model" || name == "spriteFrame" -> HAS_MEDIA
@@ -260,7 +262,8 @@ internal const val EDIT_FLAG_OUTLINE = 2
 internal const val EDIT_FLAG_FACE = 4
 internal const val EDIT_FLAG_STAB = 8
 internal const val EDIT_FLAG_MOTION_BLUR = 16
-private const val EDIT_FLAGS = EDIT_FLAG_GROUPS or EDIT_FLAG_OUTLINE or EDIT_FLAG_FACE or EDIT_FLAG_STAB or EDIT_FLAG_MOTION_BLUR
+internal const val EDIT_FLAG_EXPRESSION = 256
+private const val EDIT_FLAGS = EDIT_FLAG_GROUPS or EDIT_FLAG_OUTLINE or EDIT_FLAG_FACE or EDIT_FLAG_STAB or EDIT_FLAG_MOTION_BLUR or EDIT_FLAG_EXPRESSION
 private const val HAS_MEDIA = 32
 private const val HAS_TEXT = 64
 private const val HAS_EFFECT_OR_AXIS = 128

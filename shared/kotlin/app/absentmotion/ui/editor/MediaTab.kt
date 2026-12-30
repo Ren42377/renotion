@@ -282,6 +282,8 @@ private object MediaSpot {
 @Composable
 internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrary) {
     val context = LocalContext.current
+    var openverse by remember { mutableStateOf(false) }
+    if (openverse) OpenversePanel(state, false) { openverse = false }
     val scope = LocalEditorScope.current
     var album by remember { mutableStateOf(MediaSpot.album) }
     var albumsOpen by remember { mutableStateOf(false) }
@@ -339,6 +341,9 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
         val tall = LocalSideLibrary.current
         val cell = if (tall) Modifier.fillMaxWidth().height(96.dp) else Modifier.width(97.dp)
         val cells: androidx.compose.foundation.lazy.grid.LazyGridScope.() -> Unit = {
+            item(key = "openverse") {
+                ActionTile(cell, "Openverse", { MediaGridIcon(Modifier.size(22.dp)) }) { openverse = true }
+            }
             item(key = "albums") {
                 Column(cell.padding(6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     val press = remember { MutableInteractionSource() }

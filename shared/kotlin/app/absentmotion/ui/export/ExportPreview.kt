@@ -86,6 +86,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import app.absentmotion.ui.HoldName
+import app.absentmotion.editor.videoLayer
+import app.absentmotion.ui.home.checkerboard
 
 private val Dim get() = Am.OnScrim.copy(alpha = 0.4f)
 private val Track get() = Am.OnScrim.copy(alpha = 0.3f)
@@ -197,6 +199,94 @@ private fun FilePreview(uri: Uri) {
 
 @Composable
 private fun VideoPreview(uri: Uri, large: Boolean = false, onTap: (() -> Unit)? = null, window: IntRange? = null) {
+    val context = LocalContext.current
+    var native by remember(uri) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(uri) {
+        native = withContext(Dispatchers.IO) { app.absentmotion.media.ffampAlpha(context, uri) }
+    }
+    when (native) {
+        true -> androidx.compose.runtime.key(uri, window) { TransparentPreview(uri, large, onTap, window) }
+        false -> PlatformVideoPreview(uri, large, onTap, window)
+        null -> Spacer(Modifier.fillMaxSize())
+    }
+}
+
+// Use the same reader as the timeline. MediaPlayer cannot display ProRes on
+// many phones and ignores BlockAdditional for VP9 even when it can play it.
+@Composable
+private fun TransparentPreview(uri: Uri, large: Boolean, onTap: (() -> Unit)?, window: IntRange?) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var media by remember { mutableStateOf<app.absentmotion.model.MediaDeclaration?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var picture by remember { mutableStateOf<ImageBitmap?>(null) }
+    var position by remember { mutableIntStateOf(0) }
+    var seek by remember { mutableIntStateOf(0) }
+    var playing by remember { mutableStateOf(false) }
+    val from = window?.first ?: 0
+    val duration = (minOf(window?.last ?: Int.MAX_VALUE, ((media?.duration ?: 0L) / 1000).toInt()) - from).coerceAtLeast(1)
+    val audio = remember { app.absentmotion.audio.AudioEngine(context, publishMix = false) }
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, ev -> if (ev == Lifecycle.Event.ON_PAUSE) playing = false }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); audio.close() }
+    }
+    LaunchedEffect(uri) {
+        val item = app.absentmotion.media.videoDeclaration(context, uri)
+        if (item == null) { failed = true; return@LaunchedEffect }
+        val scene = app.absentmotion.ui.home.mediaProject("Preview", item)
+        scene.videoLayer(item, 0)?.let { audio.setScene(scene.add(it, listOf(item))) }
+        media = item
+    }
+    LaunchedEffect(media, playing, seek) {
+        val item = media ?: return@LaunchedEffect
+        val play = playing
+        val start = position.coerceIn(0, duration - 1)
+        val base = android.os.SystemClock.elapsedRealtime()
+        if (play) audio.play((from + start).toDouble())
+        try {
+            withContext(Dispatchers.IO) {
+                val reader = app.absentmotion.media.openGrabber(context, uri)
+                try {
+                    var at = start
+                    do {
+                        val bitmap = reader.scaledFrame((from + at) * 1000L, MediaMetadataRetriever.OPTION_CLOSEST, 960, 960)
+                            ?: error("No transparent frame")
+                        withContext(Dispatchers.Main) { picture = bitmap.asImageBitmap(); position = at; failed = false }
+                        if (!play) break
+                        val tick = (1000f / (item.fps ?: 30f).coerceIn(1f, 60f)).toLong()
+                        delay((base + at - start + tick - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1))
+                        at = (start + android.os.SystemClock.elapsedRealtime() - base).toInt()
+                    } while (at < duration)
+                } finally { reader.release() }
+            }
+            if (play) { position = 0; playing = false }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            Log.w("AMExport", "Transparent preview failed", e)
+            failed = true
+            playing = false
+        } finally { if (play) audio.stop() }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clickable { onTap?.invoke() ?: run { playing = !playing } },
+            contentAlignment = Alignment.Center) {
+            picture?.let { Image(it, null, Modifier.aspectRatio(it.width.toFloat() / it.height).checkerboard(12.dp)) }
+            if (failed) Text(stringResource(R.string.media_error_read_frames), color = Am.OnScrim)
+        }
+        Row(Modifier.fillMaxWidth().height(if (large) 88.dp else 62.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (playing) ExportIcons.Pause else ExportIcons.Play, stringResource(if (playing) R.string.export_pause else R.string.export_play),
+                Modifier.size(46.dp).clickable(enabled = media != null) { playing = !playing }, tint = Am.OnScrim)
+            SeekBar(position.toFloat() / duration, { playing = false; position = (duration * it).toInt() },
+                { seek++ }, Modifier.weight(1f).fillMaxHeight(), large)
+            Text(time(position) + " / " + time(duration), color = Am.OnScrim)
+        }
+    }
+}
+
+@Composable
+private fun PlatformVideoPreview(uri: Uri, large: Boolean, onTap: (() -> Unit)?, window: IntRange?) {
     val from = window?.first ?: 0
     val context = LocalContext.current
     var facts by remember { mutableStateOf<VideoFacts?>(null) }

@@ -35,6 +35,8 @@ import java.io.File
 
 @Composable
 internal fun DeskMedia(state: EditorState, library: AddLibrary) {
+    var openverse by remember { mutableStateOf(false) }
+    if (openverse) app.absentmotion.ui.editor.OpenversePanel(state, false) { openverse = false }
     val context = LocalContext.current
     val scope = LocalEditorScope.current
     var query by remember { mutableStateOf("") }
@@ -49,6 +51,7 @@ internal fun DeskMedia(state: EditorState, library: AddLibrary) {
     Column(Modifier.fillMaxSize().libraryDropZone()) {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DeskFileAction("Openverse", Modifier.weight(1f)) { openverse = true }
                 DeskFileAction(stringResource(R.string.sounds_from_files), Modifier.weight(1f).tutorialTarget("lib_media_files")) { MediaPicks.openFiles() }
                 if (app.absentmotion.platform.PlatformFeatures.linkFolders) DeskFileAction(app.absentmotion.platform.linkFolderLabel(), Modifier.weight(1f).tutorialTarget("lib_media_link")) { app.absentmotion.platform.linkMediaFolder() }
             }
@@ -70,6 +73,8 @@ internal fun DeskMedia(state: EditorState, library: AddLibrary) {
 
 @Composable
 internal fun DeskAudio(state: EditorState, library: AddLibrary) {
+    var openverse by remember { mutableStateOf(false) }
+    if (openverse) app.absentmotion.ui.editor.OpenversePanel(state, true) { openverse = false }
     val context = LocalContext.current
     val scope = LocalEditorScope.current
     var query by remember { mutableStateOf("") }
@@ -85,6 +90,7 @@ internal fun DeskAudio(state: EditorState, library: AddLibrary) {
     Column(Modifier.fillMaxSize().libraryDropZone()) {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DeskFileAction("Openverse", Modifier.weight(1f)) { preview.stop(); openverse = true }
                 DeskFileAction(stringResource(R.string.sounds_from_files), Modifier.weight(1f).tutorialTarget("lib_audio_files")) { MediaPicks.openSounds() }
                 if (app.absentmotion.platform.PlatformFeatures.linkFolders) DeskFileAction(app.absentmotion.platform.linkFolderLabel(), Modifier.weight(1f).tutorialTarget("lib_audio_link")) { app.absentmotion.platform.linkMediaFolder() }
             }

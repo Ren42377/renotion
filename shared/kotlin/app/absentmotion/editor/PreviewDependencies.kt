@@ -1,5 +1,6 @@
 package app.absentmotion.editor
 
+import app.absentmotion.model.hasExpressions
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import app.absentmotion.model.XmlNode
@@ -71,6 +72,7 @@ private fun Scene.addBelowUsers(users: HashMap<String, MutableSet<String>>) {
 
 internal fun previewDirtyRanges(before: Scene, after: Scene): List<IntRange> {
     val whole = listOf(0..maxOf(before.lastFrame, after.lastFrame))
+    if (before.node !== after.node && (before.node.hasExpressions || after.node.hasExpressions)) return whole
     if (before.visualHeader() != after.visualHeader()) return whole
     if (before.bookmarks != after.bookmarks && (before.node.followsBeats() || after.node.followsBeats())) return whole
     val old = before.visualLayers()

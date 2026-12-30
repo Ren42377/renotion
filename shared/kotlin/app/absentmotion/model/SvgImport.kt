@@ -82,18 +82,28 @@ private data class Affine(val a: Float = 1f, val b: Float = 0f, val c: Float = 0
 
 private fun Contour.mapped(m: Affine) = copy(knots = knots.map { k -> Knot(m.map(k.p), k.inHandle?.let(m::map), k.outHandle?.let(m::map)) })
 
-private sealed interface SvgItem
+// Android previews use the same supported shapes, CSS and transforms as import.
+internal fun svgPreviewItems(text: String, side: Int): SvgGroup {
+    val root = XmlNode.parse(plainSvgText(text), MaxSvgNodes)
+    require(root.local == "svg")
+    val reader = SvgReader(root)
+    val items = reader.read()
+    require(items.isNotEmpty()) { "SVG tanpa bentuk yang didukung" }
+    return SvgGroup("", reader.place(items, side.toFloat(), side.toFloat()), reader.rootOpacity())
+}
 
-private class SvgShape(val label: String, val contours: List<Contour>, val fill: SvgFill?, val evenOdd: Boolean, val stroke: SvgStroke?,
+internal sealed interface SvgItem
+
+internal class SvgShape(val label: String, val contours: List<Contour>, val fill: SvgFill?, val evenOdd: Boolean, val stroke: SvgStroke?,
                        val opacity: Float) : SvgItem
 
-private class SvgGroup(val label: String, val children: List<SvgItem>, val opacity: Float) : SvgItem
+internal class SvgGroup(val label: String, val children: List<SvgItem>, val opacity: Float) : SvgItem
 
-private sealed interface SvgFill
-private class SolidFill(val argb: Int) : SvgFill
-private class GradientFill(val radial: Boolean, val start: Int, val end: Int, val p0: Pt, val p1: Pt, val inUserSpace: Boolean) : SvgFill
+internal sealed interface SvgFill
+internal class SolidFill(val argb: Int) : SvgFill
+internal class GradientFill(val radial: Boolean, val start: Int, val end: Int, val p0: Pt, val p1: Pt, val inUserSpace: Boolean) : SvgFill
 
-private class SvgStroke(val argb: Int, val width: Float, val cap: String, val join: String)
+internal class SvgStroke(val argb: Int, val width: Float, val cap: String, val join: String)
 
 private class CssDecl(val value: String, val important: Boolean)
 private class CssRule(val tag: String?, val id: String?, val classes: List<String>, val specificity: Int, val order: Int, val decls: Map<String, CssDecl>)

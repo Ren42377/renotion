@@ -72,11 +72,14 @@ private fun facts(resolver: ContentResolver, uri: Uri): Pair<String, Long> {
     return name to size
 }
 
-suspend fun readPicked(context: Context, uri: Uri): PickedMedia? = withContext(Dispatchers.IO) {
+suspend fun readPicked(context: Context, uri: Uri): PickedMedia? = readPicked(context,uri,null)
+
+// Android may omit the MIME type on project-owned file URIs.
+internal suspend fun readPicked(context: Context, uri: Uri, knownType: String?): PickedMedia? = withContext(Dispatchers.IO) {
     runCatching {
         val resolver = context.contentResolver
         val (name, size) = facts(resolver, uri)
-        if (resolver.getType(uri).orEmpty().startsWith("video/")) {
+        if ((knownType ?: resolver.getType(uri)).orEmpty().startsWith("video/")) {
             val video = videoDeclaration(context, uri) ?: return@runCatching null
             val audio = runCatching {
                 openDemuxer(context, uri, "audio/").run {

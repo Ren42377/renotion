@@ -383,7 +383,7 @@ internal fun EffectCatalog.changeAddedEffects(
     return placed.copy(definitions = placed.definitions.map { it.copy(status = statuses[it.id] ?: it.status) }) to (saved.isSuccess && removed)
 }
 
-private fun removeEffectXml(id: String) = XmlNode("effect", mapOf("id" to id, "remove" to "true")).toXml()
+internal fun removeEffectXml(id: String) = XmlNode("effect", mapOf("id" to id, "remove" to "true")).toXml()
 
 internal fun addedEffectSample(context: Context): Bitmap? =
     context.assets.open("effects/sample.webp").use { BitmapFactory.decodeStream(it) }

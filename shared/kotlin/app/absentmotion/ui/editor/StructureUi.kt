@@ -251,7 +251,7 @@ internal suspend fun EditorState.importSvgFile(context: Context, uri: Uri) {
     if (result.skipped.isNotEmpty()) say(context.resources.getQuantityString(R.plurals.structure_svg_imported, result.shapes, result.shapes.toString(), result.skipped.joinToString(", ") { it.resolve(context) }))
 }
 
-private suspend fun importModel(context: Context, state: EditorState, picked: List<Uri>): Pair<String?, Int> =
+internal suspend fun importModel(context: Context, state: EditorState, picked: List<Uri>): Pair<String?, Int> =
     withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val names = picked.map { uri ->

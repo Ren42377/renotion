@@ -20,7 +20,7 @@ fun copyLayers(
         if (node.name == "valueLink") node["layer"]?.toLongOrNull()?.let { id -> ids[id]?.let { result = result.with("layer", "$it") } }
         if (node.name == "beatLink") node["target"]?.toLongOrNull()?.let { id -> ids[id]?.let { result = result.with("target", "$it") } }
         if (node.name == "kf") node["gen"]?.let { retaggedBeatKey(it, ids) }?.let { result = result.with("gen", it) }
-        val children = node.children.filterNot { it.name == "beatLink" && it["target"]?.toLongOrNull()?.let(ids::containsKey) != true }
+        val children = result.children.filterNot { it.name == "beatLink" && it["target"]?.toLongOrNull()?.let(ids::containsKey) != true }
         return result.copy(children = children.map(::remap))
     }
     val shift = if (startTime == null || layers.isEmpty()) 0 else startTime - layers.minOf { it.startTime }
@@ -92,6 +92,12 @@ internal fun XmlNode.withUniqueLayerIds(taken: Set<Long> = emptySet()): XmlNode 
 
 internal fun XmlNode.withSiblingRefs(map: (Long) -> Long?): XmlNode {
     var result = this
+    if (child("expression") != null) result = copy(children = children.map { child ->
+        if (child.name != "expression") child else child.copy(children = child.children.map { ref ->
+            val id = ref["layer"]?.toLongOrNull()?.let(map)
+            if (ref.name == "ref" && id != null) ref.with("layer",id.toString()) else ref
+        })
+    })
     for (name in listOf("noiseId", "pathLayer")) this[name]?.toLongOrNull()?.let(map)?.let { result = result.with(name, it.toString()) }
     for (slot in MotionSlot.entries) MotionRecord.parse(this[slot.attr])?.takeIf { it.transition }?.let { record ->
         map(record.partner)?.let { result = result.with(slot.attr, record.copy(partner = it).toString()) }

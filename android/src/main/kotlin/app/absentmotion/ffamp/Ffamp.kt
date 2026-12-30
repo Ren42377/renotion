@@ -44,8 +44,10 @@ internal object FfampNative {
     external fun csd(handle: Long, track: Int): Array<ByteArray>
     external fun table(handle: Long, track: Int, pts: LongArray, sizes: IntArray, syncs: BooleanArray)
     external fun read(handle: Long, track: Int, index: Int, buffer: ByteBuffer, offset: Int): Int
+    external fun readAlpha(handle: Long, track: Int, index: Int, buffer: ByteBuffer): Int
     external fun videoOpen(handle: Long, track: Int): Long
     external fun videoName(video: Long): String
+    external fun proResPicture(video: Long, index: Int, coefficients: IntArray, step: Int, shape: IntArray): Long
     external fun videoFeed(video: Long, index: Int): Int
     external fun videoTake(video: Long, buffer: ByteBuffer, shape: IntArray): Long
     external fun videoReset(video: Long)
@@ -60,9 +62,17 @@ internal object FfampNative {
     external fun clearFrame(handle: Long, rgba: ByteArray): Boolean
     external fun clearFinish(handle: Long): String?
     external fun clearClose(handle: Long)
-    external fun picture(y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, alpha: ByteBuffer?, yRow: Int, uvRow: Int, width: Int, height: Int, coefficients: IntArray): Long
+    external fun picture(y: ByteBuffer, u: ByteBuffer, v: ByteBuffer, alpha: ByteBuffer?, yRow: Int, uvRow: Int, width: Int, height: Int, coefficients: IntArray, step: Int): Long
     external fun pictureBuffer(picture: Long): android.hardware.HardwareBuffer?
     external fun pictureRelease(picture: Long)
+}
+
+// FFamp uses a private MIME for ProRes even though its Android software decoder
+// supports all six variants. Keep unknown private tracks out of the demuxer.
+internal fun videoMime(raw: String): String = when (raw) {
+    "video/x-ffamp-ap4h", "video/x-ffamp-ap4x", "video/x-ffamp-apch",
+    "video/x-ffamp-apcn", "video/x-ffamp-apcs", "video/x-ffamp-apco" -> "video/prores"
+    else -> raw
 }
 
 internal class FfampSource private constructor(private val descriptor: ParcelFileDescriptor?, val handle: Long) : Closeable {
@@ -75,7 +85,7 @@ internal class FfampSource private constructor(private val descriptor: ParcelFil
     fun format(track: Int): MediaFormat {
         val v = info(track)
         return MediaFormat().apply {
-            setString(MediaFormat.KEY_MIME, FfampNative.mime(handle, track))
+            setString(MediaFormat.KEY_MIME, videoMime(FfampNative.mime(handle, track)))
             if (v[6] > 0) setLong(MediaFormat.KEY_DURATION, v[6])
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, (v[8] + v[8] / 4 + 4096).toInt())
             if (v[0] == 1L) {
@@ -300,10 +310,17 @@ internal object FfampMedia : FfampReaders {
     }.getOrDefault(false)
 }
 
-internal class SoftFrame(yuv: Yuv, pts: Long, standard: Int, fullRange: Boolean) : DecodedFrame {
-    private var picture = FfampNative.picture(yuv.y, yuv.u, yuv.v, yuv.alpha, yuv.yRow, yuv.uvRow, yuv.width, yuv.height, yuvToRgb(shownStandard(standard, yuv.height), fullRange)).also { check(it != 0L) { "cannot make a ${yuv.width} x ${yuv.height} picture" } }
+internal class SoftFrame(
+    private var picture: Long, pts: Long, width: Int, height: Int,
+    override val hasAlpha: Boolean, override val reduced: Boolean
+) : DecodedFrame {
+    constructor(yuv: Yuv, pts: Long, standard: Int, fullRange: Boolean) : this(
+        FfampNative.picture(yuv.y, yuv.u, yuv.v, yuv.alpha, yuv.yRow, yuv.uvRow, yuv.width, yuv.height,
+            yuvToRgb(shownStandard(standard, yuv.height), fullRange), yuv.previewStep)
+            .also { check(it != 0L) { "cannot make a ${yuv.width} x ${yuv.height} picture" } },
+        pts, yuv.width / yuv.previewStep, yuv.height / yuv.previewStep, yuv.alpha != null, yuv.previewStep > 1)
     override val timestamp: Long = pts * 1000
-    override val cropRect = android.graphics.Rect(0, 0, yuv.width, yuv.height)
+    override val cropRect = android.graphics.Rect(0, 0, width, height)
     override val hardwareBuffer: android.hardware.HardwareBuffer? get() = if (picture == 0L) null else FfampNative.pictureBuffer(picture)
     override fun close() {
         if (picture != 0L) FfampNative.pictureRelease(picture)
@@ -333,7 +350,9 @@ internal fun Yuv.toBitmap(maxWidth: Int, maxHeight: Int, standard: Int, fullRang
 internal class FfampSoftFrames private constructor(context: Context, uri: String, private val source: FfampSource, track: Int, private val video: Long) : DesktopFrameInput {
     private val table = Table(source, track)
     private val shape = source.info(track)
-    private var frame = ByteBuffer.allocateDirect((shape[1] * shape[2] * 3 / 2 + shape[1] * 2 + shape[2] * 2 + 64).toInt())
+    private val intra = videoMime(source.format(track).getString(MediaFormat.KEY_MIME).orEmpty()) == "video/prores"
+    private val direct = intra && (shape[15] == 0x61703468L || shape[15] == 0x61703478L)
+    private var frame = ByteBuffer.allocateDirect(if (direct) 16 else (shape[1] * shape[2] * 3 / 2 + shape[1] * 2 + shape[2] * 2 + 64).toInt())
     private val dims = IntArray(4)
     private var next = 0
     private var queued = 0
@@ -346,9 +365,22 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
     override var fullRange: Boolean = shape[9] != 0L && shape[13] != 0L
         private set
 
+    override fun directPicture(pts: Long, allowReduced: Boolean): DecodedFrame? {
+        if (!direct || closed) return null
+        val index = table.pts.binarySearch(pts)
+        if (index < 0) return null
+        val step = if (allowReduced && shape[1] * shape[2] >= 900000L &&
+            shape[1] % 2 == 0L && shape[2] % 2 == 0L) 2 else 1
+        if (shape[9] == 0L) colorStandard = MediaFormat.COLOR_STANDARD_BT709
+        val coefficients = yuvToRgb(shownStandard(colorStandard, shape[2].toInt()), fullRange)
+        val buffer = FfampNative.proResPicture(video, index, coefficients, step, dims)
+        if (buffer == 0L) return null
+        return SoftFrame(buffer, pts, dims[0], dims[1], dims[2] != 0, step > 1)
+    }
+
     override suspend fun read(wanted: List<Long>, consume: suspend (Long, Yuv) -> Unit): Int {
         if (wanted.isEmpty()) return 0
-        if (!positioned || wanted.first() <= lastPts || wanted.first() - lastPts > SKIP_US) {
+        if (!positioned || wanted.first() <= lastPts || wanted.first() - lastPts > SKIP_US || (intra && table.syncBefore(wanted.first()) > next)) {
             FfampNative.videoReset(video)
             next = table.syncBefore(wanted.first())
             drained = false
@@ -381,7 +413,7 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
             if (stamp == Long.MIN_VALUE) { queued = 0; continue }
             if (stamp == Long.MIN_VALUE + 1) continue
             lastPts = stamp
-            if (dims[2] != 0) {
+            if (dims[2] != 0 || (intra && shape[9] == 0L)) {
                 colorStandard = MediaFormat.COLOR_STANDARD_BT709
                 fullRange = false
             }
@@ -417,7 +449,14 @@ internal class FfampSoftFrames private constructor(context: Context, uri: String
         fun openIfNeeded(context: Context, uri: String, rescue: Boolean = false): DesktopFrameInput? {
             val source = runCatching { FfampSource.open(context, uri) }.getOrNull() ?: return null
             val track = source.first(1)
-            val video = if (track >= 0 && (rescue || source.info(track)[15] == MPEG4_PART2 || !source.systemDecodes(track))) FfampNative.videoOpen(source.handle, track) else 0L
+            val video = try {
+                if (track < 0) { source.close(); return null }
+                val info = source.info(track)
+                val mime = videoMime(FfampNative.mime(source.handle, track))
+                if (mime == MediaFormat.MIMETYPE_VIDEO_VP9 && info[14] != 0L) return AlphaVp9(source, track)
+                if (rescue || mime == "video/prores" || info[15] == MPEG4_PART2 || !source.systemDecodes(track))
+                    FfampNative.videoOpen(source.handle, track) else 0L
+            } catch (t: Throwable) { source.close(); throw t }
             if (video == 0L) { source.close(); return null }
             return try { FfampSoftFrames(context, uri, source, track, video) } catch (e: Exception) {
                 FfampNative.videoClose(video)

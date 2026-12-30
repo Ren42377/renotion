@@ -1,0 +1,4 @@
+static const char source[] = R"AM_SOURCE(
+@PRELUDE@
+@HOST@
+)AM_SOURCE";

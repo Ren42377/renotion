@@ -897,7 +897,7 @@ internal fun paletteSource(context: Context, uri: Uri, limit: Int = MaxPaletteBy
     resolver.openInputStream(uri)?.use { it.readAtMost(limit + 1) }?.takeIf { it.size <= limit }?.let { name to it }
 }.getOrNull()
 
-private fun readPalette(context: Context, uri: Uri): List<Int>? = runCatching {
+internal fun readPalette(context: Context, uri: Uri): List<Int>? = runCatching {
     paletteSource(context, uri)?.let { (name, bytes) -> Palettes.fromFile(name, bytes) ?: pictureColors(bytes) }
 }.getOrNull()
 

@@ -3,6 +3,7 @@ package app.absentmotion.media
 import app.absentmotion.model.LayerTrack
 import app.absentmotion.model.Scene
 import app.absentmotion.model.videoTracks
+import app.absentmotion.model.resolvedAt
 
 internal data class PreviewVideoStamp(val scene: Scene, val timeMs: Int, val playing: Boolean, val uri: String? = null) {
     fun matches(scene: Scene, timeMs: Int, playing: Boolean): Boolean =
@@ -16,7 +17,7 @@ internal data class VideoSample(val track: LayerTrack, val timeMs: Double) {
 
 private const val WARM_MS = 1000
 
-private fun List<LayerTrack>.atTime(ms: Int): List<VideoSample> {
+internal fun List<LayerTrack>.activeVideoSamples(ms: Int): List<VideoSample> {
     var active: ArrayList<VideoSample>? = null
     for (track in this) {
         val time = track.timeAt(ms.toDouble(), activeOnly = true) ?: continue
@@ -26,13 +27,14 @@ private fun List<LayerTrack>.atTime(ms: Int): List<VideoSample> {
     return active ?: emptyList()
 }
 
-internal fun Scene.activeVideoSamples(timeMs: Int) = videoTracks().atTime(timeMs)
+internal fun Scene.activeVideoSamples(timeMs: Int) = resolvedAt(timeMs).videoTracks().activeVideoSamples(timeMs)
 
 internal fun Scene.videoSamples(
-    timeMs: Int, playing: Boolean, warm: Boolean, now: List<VideoSample> = activeVideoSamples(timeMs),
+    timeMs: Int, playing: Boolean, warm: Boolean,
+    tracks: List<LayerTrack> = resolvedAt(timeMs).videoTracks(),
+    now: List<VideoSample> = tracks.activeVideoSamples(timeMs),
 ): List<VideoSample> {
     if (!warm) return now
-    val tracks = videoTracks()
     if (now.size == tracks.size) return now
     val rest = tracks.filter { track ->
         track.endMs > timeMs - WARM_MS && track.startMs <= timeMs + WARM_MS && now.none { it.track === track }
@@ -43,7 +45,7 @@ internal fun Scene.videoSamples(
         for (i in 1..fps * WARM_MS / 1000) {
             val next = frame + step * i
             if (next < 0) break
-            val samples = rest.atTime(frameStart(next))
+            val samples = rest.activeVideoSamples(frameStart(next))
             if (samples.isNotEmpty()) return samples
         }
         return emptyList()

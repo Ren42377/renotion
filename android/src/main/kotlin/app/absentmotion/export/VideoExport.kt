@@ -256,9 +256,12 @@ private suspend fun exportClearVp9(
     fun flushPairs() {
         while (pending.isNotEmpty()) {
             val (bytes, info) = pending.first()
-            val alpha = mattes.remove(info.presentationTimeUs) ?: if (matteDone) ByteArray(0) else return
+            val alpha = mattes.remove(info.presentationTimeUs) ?: run {
+                if (matteDone) throw ExportError(txt(R.string.export_error_draw_frame, info.presentationTimeUs * s.fps / 1_000_000L))
+                return
+            }
             pending.removeFirst()
-            if (alpha.isNotEmpty()) sink.alphas[info.presentationTimeUs] = alpha
+            sink.alphas[info.presentationTimeUs] = alpha
             mux.write(track, java.nio.ByteBuffer.wrap(bytes), info)
         }
     }

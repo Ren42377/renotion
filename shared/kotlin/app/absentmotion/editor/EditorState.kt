@@ -68,6 +68,7 @@ object Glide {
         close?.invoke()
     }
 
+    internal val running get() = job?.isActive == true
     internal fun interrupt() { if (!stepping) stop() }
 }
 
@@ -96,7 +97,17 @@ class EditorState(
     val settings: AppSettings,
     val saver: ProjectSaver,
     val lookOnly: Boolean = false,
+    isolatedEditor: Boolean = false,
 ) {
+    internal val layerSelection: LayerSelection = if (isolatedEditor) LayerSelection() else MultiSelect
+    internal val isolated get() = layerSelection !== MultiSelect
+    internal var documentChanged: ((Scene, Scene) -> Unit)? = null
+    internal var documentCommitted: ((Scene) -> Unit)? = null
+    internal fun receiveSharedScene(next: Scene, reconcile: (Scene, Scene, Scene) -> Scene) {
+        check(!gestureOpen && typing == null && !addingMedia)
+        history.receiveSharedScene(next, reconcile)
+    }
+
     private var root by mutableStateOf(initial.withMattesFollowing())
 
     var groupPath by mutableStateOf<List<Long>>(emptyList())
@@ -131,7 +142,7 @@ class EditorState(
         endGesture()
         playing = false
         shownChange = null
-        MultiSelect.clear()
+        layerSelection.clear()
         panel = EditorPanel.Tools
         effectIndex = -1
         keyTarget = null
@@ -148,7 +159,7 @@ class EditorState(
         enteredMs = enteredMs.take(target)
         selectedId = exited
         frame = scene.frameAt(ms.toInt()).coerceIn(0, maxOf(scene.lastFrame, 0))
-        PreviewCache.interaction()
+        if (!isolated) PreviewCache.interaction()
         if (!lookOnly) engine.setScene(scene, timeMs)
     }
 
@@ -160,7 +171,7 @@ class EditorState(
         shownChange = null
         val hostMs = timeMs
         val hostFps = scene.fps
-        MultiSelect.clear()
+        layerSelection.clear()
         selectedId = null
         panel = EditorPanel.Tools
         effectIndex = -1
@@ -168,7 +179,7 @@ class EditorState(
         enteredMs = enteredMs.take(groupPath.size) + hostMs
         groupPath = groupPath + id
         frame = inner.frameAt(group.nestedTime(hostMs.toDouble(), hostFps, quantize = false).ms.toInt().coerceIn(0, maxOf(inner.totalTime, 0))).coerceIn(0, maxOf(scene.lastFrame, 0))
-        PreviewCache.interaction()
+        if (!isolated) PreviewCache.interaction()
         if (!lookOnly) engine.setScene(scene, timeMs)
     }
 
@@ -208,7 +219,7 @@ class EditorState(
         set(value) {
             if (value != null && value != selection && scene.layer(value)?.locked == true) return hint(R.string.layer_locked_hint)
             if (value != selection) {
-                Glide.interrupt()
+                if (!isolated) Glide.interrupt()
                 if (liveRecording != null) endGesture()
                 val oldKind = selection?.let { scene.layer(it)?.kind }
                 val newKind = value?.let { scene.layer(it)?.kind }
@@ -412,7 +423,7 @@ class EditorState(
         return landed(fresh, land.slot)
     }
 
-    private val history = EditHistory({ root }, ::apply)
+    private var history = EditHistory({ root }, ::apply)
 
     internal var copyScope: kotlinx.coroutines.CoroutineScope? = null
     internal val copying = HashSet<String>()
@@ -501,7 +512,7 @@ class EditorState(
 
     fun edit(key: Any? = null, pivot: Long? = null, change: (Scene) -> Scene) {
         val step = key ?: batchKey
-        Glide.interrupt()
+        if (!isolated) Glide.interrupt()
         val previous = liveRecording
         if (previous != null && (step != previous.key || pivot != previous.pivotId)) endGesture()
         if (staleKey != null && step != staleKey) followStalePaths()
@@ -580,7 +591,10 @@ class EditorState(
             dropDraft()
             val now = root
             if (pending) show(now)
-            if (ended) saver.commit(now) else saver.draft(now)
+            if (ended) {
+                documentCommitted?.invoke(now)
+                saver.commit(now)
+            } else saver.draft(now)
         }
         saver.flush()
     }
@@ -666,14 +680,14 @@ class EditorState(
     }
 
     fun undo() {
-        Glide.interrupt()
+        if (!isolated) Glide.interrupt()
         if (liveRecording != null) endGesture()
         val before = root
         history.undo()?.let { note(true, it, before) }
     }
 
     fun redo() {
-        Glide.interrupt()
+        if (!isolated) Glide.interrupt()
         if (liveRecording != null) endGesture()
         val before = root
         history.redo()?.let { note(false, before, it) }
@@ -684,15 +698,16 @@ class EditorState(
         val oldRoot = root
         val oldPath = groupPath
         root = next
+        documentChanged?.invoke(oldRoot, next)
         groupPath = next.openablePath(groupPath)
         if (groupPath.size < oldPath.size) {
             enteredMs = enteredMs.take(groupPath.size)
             shownChange = null
         }
         val now = scene
-        if (MultiSelect.active) {
+        if (layerSelection.active) {
             val alive = now.layers.filterNot { it.locked }.mapTo(HashSet()) { it.id }
-            MultiSelect.ids = MultiSelect.ids.filterTo(LinkedHashSet()) { it in alive }
+            layerSelection.ids = layerSelection.ids.filterTo(LinkedHashSet()) { it in alive }
         }
         canUndo = history.canUndo
         canRedo = history.canRedo
@@ -714,6 +729,7 @@ class EditorState(
         }
         dropDraft()
         show(next)
+        documentCommitted?.invoke(next)
         saver.commit(next)
     }
 
@@ -751,8 +767,12 @@ internal fun keptFrame(previous: Scene, next: Scene, frame: Int): Int =
 
 internal class EditHistory(private val current: () -> Scene, private val show: (Scene, save: Boolean) -> Unit) {
     private data class Entry(val scene: Scene, @StringRes val note: Int?) {
+        var beforePeer: Scene? = null
         init { scene.node.dropSceneCache() }
     }
+    // Only mark the boundary where remote edits arrive. Reconcile older entries
+    // lazily when stepping across it so a gesture does not copy 200 documents.
+    private var reconcilePeer: ((Scene, Scene, Scene) -> Scene)? = null
     private val undoStack = ArrayDeque<Entry>()
     private val redoStack = ArrayDeque<Entry>()
     var lastActionNote: Int? = null
@@ -792,6 +812,25 @@ internal class EditHistory(private val current: () -> Scene, private val show: (
         show(previous.scene, false)
     }
 
+    fun receiveSharedScene(next: Scene, reconcile: (Scene, Scene, Scene) -> Scene) {
+        check(!gesturing)
+        if (next == current()) return
+        reconcilePeer = reconcile
+        markBoundary(undoStack, current())
+        markBoundary(redoStack, current())
+        show(next, true)
+    }
+
+    private fun markBoundary(stack: ArrayDeque<Entry>, before: Scene) {
+        stack.lastOrNull()?.let { if (it.beforePeer == null) it.beforePeer = before }
+    }
+
+    private fun restore(entry: Entry, stack: ArrayDeque<Entry>): Scene {
+        val boundary = entry.beforePeer ?: return entry.scene
+        markBoundary(stack, entry.scene)
+        return checkNotNull(reconcilePeer)(boundary, entry.scene, current())
+    }
+
     fun amend(next: Scene) {
         if (next != current()) show(next, true)
     }
@@ -815,8 +854,9 @@ internal class EditHistory(private val current: () -> Scene, private val show: (
         redoStack.addLast(Entry(current(), previous.note))
         lastActionNote = previous.note
         lastEditKey = null
-        show(previous.scene, true)
-        return previous.scene
+        val target = restore(previous, undoStack)
+        show(target, true)
+        return target
     }
 
     fun redo(): Scene? {
@@ -824,8 +864,9 @@ internal class EditHistory(private val current: () -> Scene, private val show: (
         undoStack.addLast(Entry(current(), next.note))
         lastActionNote = next.note
         lastEditKey = null
-        show(next.scene, true)
-        return next.scene
+        val target = restore(next, redoStack)
+        show(target, true)
+        return target
     }
 
     companion object {

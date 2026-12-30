@@ -38,8 +38,10 @@ internal fun XmlNode.mapTransform(name: String, change: (FloatArray) -> Unit): X
     return withChild("transform", transform.withChild(name, next))
 }
 
-suspend fun EditorState.saveToMyElements(store: ProjectStore): Boolean {
-    val layer = selected ?: return false
+suspend fun EditorState.saveToMyElements(store: ProjectStore): Boolean = saveElementId(store) != null
+
+internal suspend fun EditorState.saveElementId(store: ProjectStore): String? {
+    val layer = selected ?: return null
     val host = scene
     val group = layer.nested
     val bounds = if (group == null && layer.flatOnScreen()) lifetimeBounds(layer) else null
@@ -48,10 +50,9 @@ suspend fun EditorState.saveToMyElements(store: ProjectStore): Boolean {
     val nodes = host.elementNodes(layer, bounds)
     val duration = (layer.endTime - layer.startTime).coerceAtLeast(nodes.maxOfOrNull { Layer(it).endTime } ?: 0).coerceAtLeast(1)
     val element = Scene(Scene.create(layer.label.ifBlank { AppText.get(R.string.model_layer_element) }, width, height, host.fps, 0).node.with("totalTime", "$duration").with("type", "element").with("retime", "off"))
-    withContext(Dispatchers.IO) {
+    return withContext(Dispatchers.IO) {
         store.createElement(nodes.fold(element) { acc, node -> acc.add(Layer(node), node.mediaUris().mapNotNull { host.media(it) }) })
     }
-    return true
 }
 
 internal val PLAIN_GROUP_ATTRS = setOf("id", "label", "startTime", "endTime", "tag", "parent", "noiseId")

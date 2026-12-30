@@ -46,6 +46,7 @@ android {
         versionName = appVersion.getProperty("versionName")
         buildConfigField("boolean", "COMPATIBLE", "false")
         buildConfigField("boolean", "TOOL_VERIFY_OFF", "false")
+        buildConfigField("boolean", "MCP_ENABLED", "false")
         buildConfigField("boolean", "TESTER", testerBuild.toString())
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_static") }
@@ -62,6 +63,8 @@ android {
     // GitHub Actions signs both APKs on a separate runner after Gradle finishes.
     buildTypes {
         debug {
+            manifestPlaceholders["mcpWidgetEnabled"] = (!testCopy && !testerBuild).toString()
+            buildConfigField("boolean", "MCP_ENABLED", (!testCopy && !testerBuild).toString())
             signingConfig = null
             buildConfigField("boolean", "TOOL_VERIFY_OFF", (toolVerificationOff || testerBuild).toString())
         }
@@ -209,6 +212,11 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 
 tasks.withType<Test>().configureEach {
     jvmArgs("--enable-native-access=ALL-UNNAMED")
+    val exprLibrary = file("build/expr-host/libamexpr.so")
+    if (exprLibrary.exists()) {
+        inputs.file(exprLibrary).withPropertyName("expressionLibrary")
+        systemProperty("java.library.path", exprLibrary.parent)
+    }
     testLogging.quiet.events(org.gradle.api.tasks.testing.logging.TestLogEvent.FAILED)
     inputs.dir("../shared/assets").withPropertyName("mainAssets").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.dir("../shared/res").withPropertyName("mainRes").withPathSensitivity(PathSensitivity.RELATIVE)

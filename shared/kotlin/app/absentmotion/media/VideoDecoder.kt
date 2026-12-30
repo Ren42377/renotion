@@ -101,6 +101,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
     private var inputEnded = false
     private var outputEnded = false
     private var current: DecodedFrame? = null
+    private var decodeCostMs = 0.0
     private var currentPts = Long.MIN_VALUE
     private val behind = ArrayDeque<Pair<Long, DecodedFrame>>()
     private var behindCount = 2
@@ -154,7 +155,7 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
 
     fun frame(timeUs: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
         val wanted = wantedPts(timeUs)
-        if (wanted == currentPts) return current
+        if (wanted == currentPts && (!exact || current?.reduced != true)) return current
         soft?.let { return softFrame(it, wanted, exact, obsolete) }
         val decoder = codec ?: return current
         if (behind.any { it.first == wanted }) return takeBehind(wanted, wanted)
@@ -274,8 +275,19 @@ internal class VideoDecoder(private val context: Context, private val uri: Strin
     }
 
     private fun softFrame(source: DesktopFrameInput, wanted: Long, exact: Boolean, obsolete: () -> Boolean): DecodedFrame? {
-        var made: DecodedFrame? = null
-        kotlinx.coroutines.runBlocking(StopReading(obsolete)) { source.read(listOf(wanted)) { _, yuv -> made = ffamp!!.softFrame(yuv, wanted, source.colorStandard, source.fullRange) } }
+        if (obsolete()) return null
+        val started = System.nanoTime()
+        val allowReduced = !exact && !app.absentmotion.platform.PlatformFeatures.desktop && decodeCostMs > 24
+        var made: DecodedFrame? = source.directPicture(wanted, allowReduced)
+        if (made == null) kotlinx.coroutines.runBlocking(StopReading(obsolete)) {
+            source.read(listOf(wanted)) { _, yuv ->
+                val light = allowReduced && yuv.width * yuv.height >= 900000 && yuv.width % 2 == 0 && yuv.height % 2 == 0
+                val input = if (!light) yuv else Yuv(yuv.y, yuv.yRow, yuv.yPixel, yuv.u, yuv.v,
+                    yuv.uvRow, yuv.uvPixel, yuv.left, yuv.top, yuv.width, yuv.height, yuv.alpha, 2)
+                made = ffamp!!.softFrame(input, wanted, source.colorStandard, source.fullRange)
+            }
+        }
+        if (!exact) decodeCostMs = decodeCostMs * .75 + (System.nanoTime() - started) / 4e6
         val image = made ?: return if (exact || obsolete()) null else current
         if (currentPts == Long.MIN_VALUE || wanted < currentPts || wanted - currentPts > 1_000_000) seeks++
         current?.close()

@@ -79,6 +79,8 @@ private val Categories: List<Pair<Int, List<Mode>>> = listOf(
     R.string.blend_cat_mask to listOf(Mode("mask", R.string.blend_mask), Mode("exclude", R.string.blend_exclude)),
 )
 
+internal val blendModeIds get() = Categories.flatMap { it.second }.map { it.id }
+
 private val RowFill get() = Am.Button
 private val ValueFill get() = Am.Well
 private val SliderMint get() = Am.AccentLit

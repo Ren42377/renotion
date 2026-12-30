@@ -1,0 +1,25 @@
+<resources>
+    <string name="mcp_widget_name">AbsentMotion · MCP</string>
+    <string name="mcp_widget_description">Monitor the local session, open the editor or disconnect MCP.</string>
+    <string name="mw_editor">Editor</string>
+    <string name="mw_open">Open AbsentMotion</string>
+    <string name="mw_manage">MCP settings</string>
+    <string name="mw_setup">Set up MCP</string>
+    <string name="mw_short">MCP</string>
+    <string name="mw_end">Disconnect</string>
+    <string name="mw_end_short">Stop</string>
+    <string name="mw_refresh">Refresh MCP status</string>
+    <string name="mw_updated">Checked at %1$s</string>
+    <string name="mw_off">MCP off</string>
+    <string name="mw_on">MCP active</string>
+    <string name="mw_starting">Starting</string>
+    <string name="mw_pair">Pairing</string>
+    <string name="mw_pair_info">Confirm pairing inside the app</string>
+    <string name="mw_off_info">Connect an MCP client</string>
+    <string name="mw_preparing">Starting the local server</string>
+    <string name="mw_ready">Waiting for commands</string>
+    <string name="mw_scene">%1$d devices · %2$d jobs</string>
+    <string name="mw_preview">Rendering preview</string>
+    <string name="mw_saving">Saving changes</string>
+    <string name="mw_busy">Processing a command</string>
+</resources>

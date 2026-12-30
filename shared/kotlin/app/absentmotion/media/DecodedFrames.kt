@@ -15,6 +15,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 internal interface DecodedFrame : Closeable {
+    val hasAlpha: Boolean get() = false
+    val reduced: Boolean get() = false
     val timestamp: Long
     val cropRect: Rect
     val hardwareBuffer: HardwareBuffer?
