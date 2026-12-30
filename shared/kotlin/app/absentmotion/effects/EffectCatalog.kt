@@ -115,6 +115,9 @@ data class EffectCatalog(
         return copy(definitions = definitions.map { it.copy(status = status.getValue(it.id)) })
     }
 
+    internal fun withStatus(status: (EffectDefinition) -> String): EffectCatalog =
+        copy(definitions = definitions.map { it.copy(status = status(it).substringBefore('\n')) })
+
     fun withRuntimeStatusFrom(previous: EffectCatalog): EffectCatalog {
         if (message != null && previous.definitions.isNotEmpty()) return previous
         val status = previous.definitions.associate { it.id to it.status }
