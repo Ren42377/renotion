@@ -164,8 +164,26 @@ jobs:
           fi
           python3 tools/api_floor.py "$RUNNER_TEMP/unsigned.apk"
 
-      - name: Collect unit test failures
-        if: failure() && env.VARIANT == 'debug'
+      - name: Summarize Android unit tests
+        if: always() && env.VARIANT == 'debug'
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          suites = [ElementTree.parse(path).getroot() for path in
+                    Path("android/build/test-results/testFossDebugUnitTest").glob("TEST-*.xml")]
+          if suites:
+              tests, skipped, failures, errors = [
+                  sum(int(suite.get(field, 0)) for suite in suites)
+                  for field in ("tests", "skipped", "failures", "errors")
+              ]
+              print(f"Android unit tests: {tests - skipped - failures - errors} passed, "
+                    f"{skipped} skipped, {failures + errors} failed.")
+          PY
+
+      - name: Collect Android unit test results
+        if: always() && env.VARIANT == 'debug'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: unit-test-results

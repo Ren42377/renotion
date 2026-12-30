@@ -307,6 +307,52 @@ jobs:
           grep -q 'Status: ok' "$report/start-desktop-layout.txt"
           capture_screen desktop-layout 'Renotion Motion Smoke'
 
+          timeout_seconds=120
+          adb shell -T "run-as $pkg sh -c 'sed s/5000/1000/g files/smoke.xml > files/export-smoke.xml'"
+          export_smoke() {
+            local kind="$1" extension="$2"
+            shift 2
+            adb shell am force-stop "$pkg"
+            adb logcat -c
+            adb shell am start -W -n "$pkg/app.absentmotion.MainActivity" --es onboarding done --ez gl true \
+              --es xml "/data/user/0/$pkg/files/export-smoke.xml" --es export "$kind" "$@" \
+              | tee "$report/export-$kind-start.txt"
+            local deadline=$((SECONDS + timeout_seconds))
+            local log="$report/export-$kind.log"
+            while (( SECONDS < deadline )); do
+              adb logcat -d -v raw AMExport:I AndroidRuntime:E '*:S' > "$log"
+              if grep -Eq '^(failed|FATAL EXCEPTION)' "$log"; then cat "$log"; return 1; fi
+              if grep -Fq "done " "$log"; then
+                adb exec-out run-as "$pkg" cat "/sdcard/Android/data/$pkg/files/export.$extension" \
+                  > "$report/export.$extension"
+                test -s "$report/export.$extension"
+                return
+              fi
+              sleep 2
+            done
+            cat "$log"
+            echo "::error::Timed out checking $kind export"
+            return 1
+          }
+          export_smoke frame png
+          export_smoke video mp4 --es codec H264 --es container Mp4 --ei short 1080 --ei fps 30
+          ffprobe -v error -select_streams v:0 -show_entries stream=width,height \
+            -of csv=p=0 "$report/export.png" | grep -Fx '1080,1080'
+          ffmpeg -nostdin -v error -xerror -i "$report/export.mp4" -f null -
+          ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=codec_name,width,height,avg_frame_rate,nb_read_frames \
+            -of json "$report/export.mp4" > "$report/export-video.json"
+          python3 - "$report/export-video.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1]) as report:
+              video, = json.load(report)["streams"]
+          assert video["codec_name"] == "h264", video
+          assert (video["width"], video["height"]) == (1080, 1080), video
+          assert 29 <= int(video["nb_read_frames"]) <= 31, video
+          PY
+          echo 'PNG and H.264 exports decoded at 1080 × 1080.' >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload screenshots and measurements
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
