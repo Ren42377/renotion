@@ -319,13 +319,14 @@ private fun SectionRow(section: SettingsSection, onClick: () -> Unit) {
     val supporting: (@Composable () -> Unit)? =
         if (section == SettingsSection.Language) ({ Text(summary(section)) }) else null
     ListItem(
-        headlineContent = { Text(stringResource(section.title), style = MaterialTheme.typography.titleSmall) },
         supportingContent = supporting,
         leadingContent = { Badge(section.icon, section.tint, 36) },
         trailingContent = { Icon(icon("chev"), null, Modifier.size(18.dp)) },
         modifier = Modifier.clickable(onClick = onClick),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    ) {
+        Text(stringResource(section.title), style = MaterialTheme.typography.titleSmall)
+    }
 }
 
 @Composable
