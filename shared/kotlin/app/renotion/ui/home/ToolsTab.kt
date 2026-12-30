@@ -3,7 +3,8 @@ package app.renotion.ui.home
 import app.renotion.ui.theme.LocalToolLaunch
 import app.renotion.ui.theme.LaunchBounds
 import app.renotion.ui.theme.measureLaunch
-import app.renotion.ui.theme.expandFrom
+import app.renotion.ui.theme.morphSurface
+import app.renotion.ui.theme.staggerItem
 import app.renotion.ui.theme.enterOnce
 
 import app.renotion.ui.AppDialog
@@ -42,7 +43,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import app.renotion.ui.home.MorphDropdown as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -202,7 +203,7 @@ internal fun ToolsCustomizeButton(onCustomize: () -> Unit, modifier: Modifier = 
 }
 
 @Composable
-internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, customizing: Boolean = false, onCustomizing: (Boolean) -> Unit = {}, onImportLink: () -> Unit = {}, bottomPadding: Dp = 0.dp, onOpen: (String) -> Unit) {
+internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSettings, customizing: Boolean = false, onCustomizing: (Boolean) -> Unit = {}, onImportLink: () -> Unit = {}, bottomPadding: Dp = 0.dp, topPadding: Dp = 0.dp, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val revision by downloader.revision.collectAsState()
@@ -264,7 +265,7 @@ internal fun ToolsTab(modifier: Modifier, store: ProjectStore, settings: AppSett
             }
         }
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (PlatformFeatures.desktop) 28.dp else 16.dp).padding(bottom = bottomPadding)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (PlatformFeatures.desktop) 28.dp else 16.dp).padding(top = topPadding, bottom = bottomPadding)) {
         if (PlatformFeatures.desktop) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 ToolsCustomizeButton({ onCustomizing(true) })
@@ -412,7 +413,9 @@ internal fun ToolSheet(
 ) {
     val launch = LocalToolLaunch.current
     val source = remember { launch.take() }
-    val fade = app.renotion.ui.theme.rememberWindowFade(onBack)
+    val morph = !PlatformFeatures.desktop && !source.isEmpty
+    val fade = app.renotion.ui.theme.rememberWindowFade(onBack, morph)
+    val progress = remember(fade) { { fade.alpha.value } }
     Dialog(fade::close, sheetDialogProperties()) {
         app.renotion.ui.editor.panels.NativeOverlayLayer {
         app.renotion.platform.InstantSheet()
@@ -420,23 +423,28 @@ internal fun ToolSheet(
             val columnScroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
             DialogStatusBarIcons(darkIcons = Am.Card.luminance() > 0.5f)
             Column(Modifier.fillMaxSize().background(Am.SheetBg).navigationBarsPadding()) {
-                TitleBar(title, if (closeButton) HomeIcons.Close else ExportIcons.Back, stringResource(if (closeButton) R.string.action_close else R.string.home_back), fade::close)
-                if (twoColumns && side != null) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Box(if (morph) Modifier.staggerItem(0, progress) else Modifier) {
+                    TitleBar(title, if (closeButton) HomeIcons.Close else ExportIcons.Back, stringResource(if (closeButton) R.string.action_close else R.string.home_back), fade::close)
+                }
+                val fields = if (morph) Modifier.staggerItem(1, progress) else Modifier
+                if (twoColumns && side != null) Row(fields.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f).fillMaxHeight().then(columnScroll).padding(start = 16.dp), content = content)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(end = 16.dp), content = side)
                         bottom()
                     }
                 } else {
-                    Column(Modifier.weight(1f).fillMaxWidth().then(columnScroll).padding(horizontal = 16.dp)) {
+                    Column(fields.weight(1f).fillMaxWidth().then(columnScroll).padding(horizontal = 16.dp)) {
                         content()
                         side?.invoke(this)
                     }
-                    bottom()
+                    if (morph) Column(Modifier.staggerItem(3, progress), content = bottom) else bottom()
                 }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().expandFrom(source) { fade.alpha.value }.windowFade(fade)) {
+        BoxWithConstraints(Modifier.fillMaxSize().then(
+            if (morph) Modifier.morphSurface(source, Am.SheetBg, progress) else Modifier.windowFade(fade)
+        )) {
             if (maxWidth > maxHeight && maxWidth - 48.dp >= app.renotion.ui.adaptive.WideFrom) {
                 val twoColumns = side != null && maxWidth - 48.dp >= FramedTwoColumns
                 app.renotion.ui.adaptive.AdaptiveWindow(

@@ -63,7 +63,6 @@ import app.renotion.editor.ungroupSelected
 import app.renotion.ui.editor.panels.FullColorPicker
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Motion
-import app.renotion.ui.theme.expandFrom
 import androidx.compose.animation.core.tween
 import app.renotion.ui.theme.Presence
 import app.renotion.ui.theme.Swap
@@ -349,10 +348,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                     app.renotion.ui.theme.ProjectTransition(state.projectId, Modifier.fillMaxSize())
                     (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
                     Presence(state.previewPanelOpen) {
-                        val progress = app.renotion.ui.theme.LocalPresence.current?.progress
-                        PreviewModePanel(state, Modifier.align(Alignment.CenterEnd)
-                            .expandFrom(previewAnchor.rect) { progress?.value ?: 1f }
-                            .presence().tutorialGuard(any = true))
+                        PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).tutorialGuard(any = true), previewAnchor.rect)
                     }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))

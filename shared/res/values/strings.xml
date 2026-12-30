@@ -3436,6 +3436,8 @@
     <string name="background_dark_adaptive">Adaptive dark</string>
     <string name="background_light_adaptive">Adaptive light</string>
     <string name="background_neutral">Auto black/white</string>
+    <string name="settings_choose_option">Choose…</string>
+    <string name="background_amoled">AMOLED (black in dark mode)</string>
     <string name="background_true_black">Black</string>
     <string name="background_true_white">White</string>
 </resources>

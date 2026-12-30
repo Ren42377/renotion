@@ -64,7 +64,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.renotion.R
 import app.renotion.i18n.currentLanguage
@@ -110,8 +109,6 @@ internal enum class SettingsSection(@StringRes val title: Int, val icon: String)
     Ai(R.string.settings_section_ai, "ai"),
     Backup(R.string.settings_group_backup, "backup"),
     Tools(R.string.home_tab_tools, "tools"),
-    Language(R.string.settings_language, "globe"),
-    Help(R.string.settings_help, "help"),
     Advanced(R.string.settings_section_advanced, "alert"),
 }
 
@@ -129,19 +126,14 @@ internal fun SettingsPage(
     LaunchedEffect(HomeChrome.settingsSection) {
         HomeChrome.settingsSection?.let { open = it; HomeChrome.settingsSection = null }
     }
-    var about by remember { mutableStateOf(false) }
-    var help by remember { mutableStateOf(false) }
     var crashLogs by remember { mutableStateOf(false) }
-    var language by remember { mutableStateOf(false) }
     var demoNote by remember { mutableStateOf(false) }
-    var whatsNew by remember { mutableStateOf(false) }
     var tools by remember { mutableStateOf(false) }
     val mainScroll = rememberScrollState()
     BackHandler(active) { if (open != null) open = null else onClose() }
     fun choose(section: SettingsSection) {
         when (section) {
             SettingsSection.Tools -> tools = true
-            SettingsSection.Language -> language = true
             else -> open = section
         }
     }
@@ -154,18 +146,14 @@ internal fun SettingsPage(
                         (slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(240, 60))) togetherWith
                             (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
                     }, label = "settings") { page ->
-                        if (page == null) Main(settings, mainScroll, ::choose, { whatsNew = true }, { about = true }, { crashLogs = true }, bottomPadding)
-                        else Page(page, settings, onRestored, { help = true }, { demoNote = it }, bottomPadding) { open = null }
+                        if (page == null) Main(settings, mainScroll, ::choose, { crashLogs = true }, bottomPadding)
+                        else Page(page, settings, onRestored, { demoNote = it }, bottomPadding) { open = null }
                     }
                 }
             }
         }
-        if (language) app.renotion.ui.editor.panels.NativeOverlayLayer { app.renotion.ui.onboarding.LanguageDialog { language = false } }
         if (tools) app.renotion.ui.editor.panels.NativeOverlayLayer { CustomizeToolsSheet(settings) { tools = false } }
-        if (help) app.renotion.ui.editor.panels.NativeOverlayLayer { HelpScreen { help = false } }
-        if (about) app.renotion.ui.editor.panels.NativeOverlayLayer { AboutScreen(settings) { about = false } }
         if (crashLogs) app.renotion.ui.editor.panels.NativeOverlayLayer { CrashLogsScreen { crashLogs = false } }
-        if (whatsNew) CurrentWhatsNew(settings) { whatsNew = false }
         if (demoNote) AppDialog(
             onDismissRequest = { demoNote = false },
             title = { Text(stringResource(R.string.demo_mode_is_on), color = Am.Navy) },
@@ -217,7 +205,7 @@ private fun Header(title: String, scroll: ScrollState, onBack: (() -> Unit)?) {
                 }
             }
             Text(title, Modifier.padding(horizontal = 52.dp, vertical = 8.dp).semantics { heading() },
-                color = colors.onSurface, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                color = colors.onSurface, style = MaterialTheme.typography.titleLarge)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = lined }.background(colors.outlineVariant.copy(alpha = 0.72f)))
     }
@@ -242,6 +230,7 @@ private data class SettingsLink(
     val title: String,
     val icon: ImageVector,
     val value: String? = null,
+    val dropdown: (@Composable () -> Unit)? = null,
     val open: () -> Unit,
 )
 
@@ -258,19 +247,22 @@ private fun SettingsGroup(@StringRes title: Int, links: List<SettingsLink>) {
             val top = if (index == 0) 22.dp else 6.dp
             val bottom = if (index == links.lastIndex) 22.dp else 6.dp
             val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).enterFade(5.dp, 30 * index.coerceAtMost(4)).clip(shape).background(brush)
-                    .clickable(role = Role.Button, onClick = link.open).padding(horizontal = 16.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(link.icon, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
-                Text(link.title, Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
-                link.value?.takeIf(String::isNotBlank)?.let {
-                    Text(it, Modifier.widthIn(max = 108.dp), color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).enterFade(5.dp, 30 * index.coerceAtMost(4)).clip(shape).background(brush)
+                        .clickable(role = Role.Button, onClick = link.open).padding(horizontal = 16.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(link.icon, null, Modifier.size(22.dp), tint = colors.onSurfaceVariant)
+                    Text(link.title, Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.bodyLarge)
+                    link.value?.takeIf(String::isNotBlank)?.let {
+                        Text(it, Modifier.widthIn(max = 108.dp), color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(if (link.dropdown == null) icon("chev") else HomeIcons.ChevronDown, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                 }
-                Icon(icon("chev"), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                link.dropdown?.invoke()
             }
         }
     }
@@ -282,15 +274,26 @@ private fun sectionLink(section: SettingsSection, value: String? = null, onOpen:
 
 @Composable
 private fun Main(
-    settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onWhatsNew: () -> Unit,
-    onAbout: () -> Unit, onCrashLogs: () -> Unit, bottomPadding: Dp,
+    settings: AppSettings, scroll: ScrollState, onOpen: (SettingsSection) -> Unit, onCrashLogs: () -> Unit, bottomPadding: Dp,
 ) {
     val context = LocalContext.current
-    val notes = remember(context) { WhatsNewNotes.currentName(context) != null }
     val connector = app.renotion.mcp.LocalMcp.current
+    var languageOpen by remember { mutableStateOf(false) }
+    val current = currentLanguage(context)
+    val languages = remember(current) { app.renotion.i18n.AppLanguage.suggestedOrder(current) }
     val general = listOf(
         sectionLink(SettingsSection.Customization, settings.themeLabel.text(), onOpen),
-        sectionLink(SettingsSection.Language, currentLanguage(context).nativeName, onOpen),
+        SettingsLink(stringResource(R.string.settings_language), icon("globe"), current.nativeName, dropdown = {
+            RefMenu(languageOpen, { languageOpen = false }, Am.Navy, RoundedCornerShape(16.dp),
+                Modifier.widthIn(min = 220.dp, max = 280.dp), maxHeight = 360.dp) {
+                languages.forEach { language ->
+                    ThemeItem(language.nativeName, language == current) {
+                        languageOpen = false
+                        if (language != current) app.renotion.i18n.applyLanguage(context, language)
+                    }
+                }
+            }
+        }) { languageOpen = true },
         sectionLink(SettingsSection.Advanced, onOpen = onOpen),
     )
     val connectorLink = connector?.let {
@@ -304,11 +307,8 @@ private fun Main(
         sectionLink(SettingsSection.Tools, onOpen = onOpen),
         sectionLink(SettingsSection.Ai, onOpen = onOpen),
     )
-    val help = listOfNotNull(
-        sectionLink(SettingsSection.Help, onOpen = onOpen),
-        if (notes) SettingsLink(stringResource(R.string.settings_whats_new), HomeIcons.Notes, open = onWhatsNew) else null,
+    val help = listOf(
         SettingsLink(stringResource(R.string.crash_logs), icon("alert"), open = onCrashLogs),
-        SettingsLink(stringResource(R.string.settings_about), icon("info"), app.renotion.platform.appVersion().trim().keptLeftToRight(), onAbout),
     )
     SettingsList(stringResource(R.string.settings), scroll, bottomPadding, 16.dp) {
         SettingsGroup(R.string.settings_group_general, general + listOfNotNull(connectorLink))
@@ -319,7 +319,7 @@ private fun Main(
 
 @Composable
 private fun Page(
-    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onHelp: () -> Unit, onDemoMode: (Boolean) -> Unit, bottomPadding: Dp, onBack: () -> Unit,
+    section: SettingsSection, settings: AppSettings, onRestored: () -> Unit, onDemoMode: (Boolean) -> Unit, bottomPadding: Dp, onBack: () -> Unit,
 ) {
     val scroll = rememberScrollState()
     SettingsList(stringResource(section.title), scroll, bottomPadding, 10.dp, onBack) {
@@ -343,11 +343,6 @@ private fun Page(
             }
             SettingsSection.Ai -> SettingsBubble { AiRows() }
             SettingsSection.Backup -> SettingsBubble { BackupRows(settings, onRestored) }
-            SettingsSection.Help -> SettingsBubble {
-                ActionRow(stringResource(R.string.settings_help), chevron = true, onClick = onHelp)
-                Divider(16.dp)
-                app.renotion.ui.tutorial.TutorialRows(settings)
-            }
             SettingsSection.Advanced -> {
                 SettingsBubble { PlaybackAdvancedRows(settings) }
                 if (settings.demoModeShown || app.renotion.Tier.has(app.renotion.Feature.AiSmooth) || app.renotion.Tier.has(app.renotion.Feature.AiEnhance)) {
@@ -358,7 +353,7 @@ private fun Page(
                     }
                 }
             }
-            SettingsSection.Tools, SettingsSection.Language -> Unit
+            SettingsSection.Tools -> Unit
         }
     }
 }

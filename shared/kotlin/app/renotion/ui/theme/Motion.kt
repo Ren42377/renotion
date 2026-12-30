@@ -4,6 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -164,11 +170,17 @@ class WindowFade internal constructor(private val scope: kotlinx.coroutines.Coro
 }
 
 @Composable
-fun rememberWindowFade(onClose: () -> Unit): WindowFade {
+fun rememberWindowFade(onClose: () -> Unit): WindowFade = rememberWindowFade(onClose, morph = false)
+
+@Composable
+internal fun rememberWindowFade(onClose: () -> Unit, morph: Boolean): WindowFade {
     val scope = rememberCoroutineScope()
     val latest by androidx.compose.runtime.rememberUpdatedState(onClose)
     val fade = remember { WindowFade(scope) { latest() } }
-    LaunchedEffect(fade) { fade.alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut)) }
+    LaunchedEffect(fade) {
+        if (morph) fade.alpha.animateTo(1f, tween(360, easing = androidx.compose.animation.core.LinearEasing))
+        else fade.alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut))
+    }
     return fade
 }
 
@@ -349,6 +361,10 @@ class PressIndication(private val tint: Color, private val hover: Boolean = fals
 
     private class PressNode(private val source: InteractionSource, private val tint: Color, private val hover: Boolean, private val soft: Boolean) : Modifier.Node(), DrawModifierNode {
         private val level = Animatable(0f)
+        private val spread = Animatable(0f)
+        private var touch = Offset.Unspecified
+        private var fade: kotlinx.coroutines.Job? = null
+        private val mask = Path()
         private val glow = if (hover) Animatable(0f) else null
         private val hovers = if (hover) mutableListOf<HoverInteraction.Enter>() else null
 
@@ -357,7 +373,14 @@ class PressIndication(private val tint: Color, private val hover: Boolean = fals
                 val presses = mutableListOf<PressInteraction.Press>()
                 source.interactions.collect { i ->
                     when (i) {
-                        is PressInteraction.Press -> presses.add(i)
+                        is PressInteraction.Press -> {
+                            presses.add(i)
+                            touch = i.pressPosition
+                            launch {
+                                spread.snapTo(0f)
+                                spread.animateTo(1f, tween(260, easing = Motion.EaseOut))
+                            }
+                        }
                         is PressInteraction.Release -> presses.remove(i.press)
                         is PressInteraction.Cancel -> presses.remove(i.press)
                         is HoverInteraction.Enter -> {
@@ -377,7 +400,14 @@ class PressIndication(private val tint: Color, private val hover: Boolean = fals
                         }
                         else -> return@collect
                     }
-                    launch { if (presses.isEmpty()) level.animateTo(0f, Motion.exit()) else level.animateTo(1f, tween(60)) }
+                    fade?.cancel()
+                    fade = launch {
+                        if (presses.isNotEmpty()) level.animateTo(1f, tween(60))
+                        else {
+                            if (i is PressInteraction.Release && level.value < .7f) level.animateTo(.7f, tween(40))
+                            level.animateTo(0f, Motion.exit())
+                        }
+                    }
                 }
             }
         }
@@ -395,8 +425,17 @@ class PressIndication(private val tint: Color, private val hover: Boolean = fals
                 if (g > 0f) drawRect(tint, alpha = g * 0.7f)
             }
             val l = level.value
-            if (l > 0f && soft) drawRoundRect(tint, cornerRadius = androidx.compose.ui.geometry.CornerRadius(minOf(12.dp.toPx(), size.minDimension / 2f)), alpha = l)
-            else if (l > 0f) drawRect(tint, alpha = l)
+            if (l <= 0f) return
+            if (app.renotion.platform.PlatformFeatures.desktop) {
+                drawRect(tint, alpha = l)
+                return
+            }
+            val point = if (touch.isSpecified) touch else center
+            val reach = Offset(maxOf(point.x, size.width - point.x), maxOf(point.y, size.height - point.y))
+            val radius = minOf((if (soft) 18.dp else 16.dp).toPx(), size.minDimension / 2f)
+            mask.reset()
+            mask.addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(radius)))
+            clipPath(mask) { drawCircle(tint, reach.getDistance() * spread.value, point, alpha = l) }
         }
     }
 }
@@ -592,22 +631,6 @@ private fun ThumbnailFlight(
 internal fun Modifier.measureLaunch(bounds: LaunchBounds) = onGloballyPositioned { bounds.rect = it.boundsInWindow() }
 
 @Composable
-internal fun Modifier.expandFrom(source: androidx.compose.ui.geometry.Rect, progress: () -> Float): Modifier {
-    if (source.isEmpty) return this
-    var top by remember { androidx.compose.runtime.mutableStateOf(Offset.Zero) }
-    return onGloballyPositioned { top = it.positionInWindow() }.graphicsLayer {
-        val p = progress().coerceIn(0f, 1f)
-        val d = 1f - p
-        translationX = (source.center.x - top.x - size.width / 2) * d
-        translationY = (source.center.y - top.y - size.height / 2) * d
-        scaleX = p + d * (source.width / size.width.coerceAtLeast(1f)).coerceAtMost(1f)
-        scaleY = p + d * (source.height / size.height.coerceAtLeast(1f)).coerceAtMost(1f)
-        clip = p < 1f
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp * d)
-    }
-}
-
-@Composable
 internal fun TemplateTransition(origin: LaunchBounds, close: () -> Unit, content: @Composable (() -> Unit) -> Unit) {
     val rect = remember { origin.take() }
     val p = remember { Animatable(0f) }
@@ -616,9 +639,9 @@ internal fun TemplateTransition(origin: LaunchBounds, close: () -> Unit, content
         if (closing) {
             p.animateTo(0f, tween(200, easing = Motion.EaseIn))
             close()
-        } else p.animateTo(1f, tween(340, easing = Motion.EaseOut))
+        } else p.animateTo(1f, tween(340, easing = androidx.compose.animation.core.LinearEasing))
     }
-    Box(Modifier.fillMaxSize().expandFrom(rect) { p.value }.graphicsLayer { alpha = p.value }) {
+    Box(Modifier.fillMaxSize().morphSurface(rect, Am.HomeBg) { p.value }.background(Am.HomeBg).staggerItem(0) { p.value }) {
         content { closing = true }
     }
 }

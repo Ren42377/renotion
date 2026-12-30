@@ -75,12 +75,15 @@ internal fun DialogPill(text: String, modifier: Modifier = Modifier, primary: Bo
 }
 
 @Composable
-internal fun ProjectGrid(rows: List<ListRow>, state: androidx.compose.foundation.lazy.grid.LazyGridState, wide: Boolean, bottomPadding: Dp, card: @Composable (ProjectInfo, Int, Modifier) -> Unit) {
+internal fun ProjectGrid(rows: List<ListRow>, state: androidx.compose.foundation.lazy.grid.LazyGridState, wide: Boolean, bottomPadding: Dp, controls: @Composable () -> Unit, card: @Composable (ProjectInfo, Int, Modifier) -> Unit) {
     LazyVerticalGrid(
         if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize().scrollShade(state.canScrollBackward, state.canScrollForward, depth = 36.dp, color = Am.HomeBg), state,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp + bottomPadding),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp + bottomPadding),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        item(key = "project-controls", span = { GridItemSpan(maxLineSpan) }) {
+            Box(Modifier.padding(bottom = 12.dp)) { controls() }
+        }
         itemsIndexed(
             rows, key = { _, row -> row.key }, contentType = { _, row -> row is ListRow.Date },
             span = { _, r -> GridItemSpan(if (r is ListRow.Date) maxLineSpan else 1) },

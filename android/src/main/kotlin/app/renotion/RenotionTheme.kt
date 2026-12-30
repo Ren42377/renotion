@@ -46,10 +46,10 @@ internal fun androidSystemPalette(context: Context, systemDark: Boolean, mode: S
         runCatching { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }.getOrNull()
     } else null
     val base = dynamic ?: if (dark) darkColorScheme() else lightColorScheme()
-    return systemPaletteFrom(tintSystemSurfaces(base, dark, mode.neutral), dark)
+    return systemPaletteFrom(tintSystemSurfaces(base, dark, mode.neutral, mode == SystemBackground.Amoled), dark)
 }
 
-internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean, neutral: Boolean = false): ColorScheme {
+internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean, neutral: Boolean = false, amoled: Boolean = false): ColorScheme {
     // Preserve the lightness steps between surfaces while adding wallpaper hue.
     fun level(night: Int, day: Int): Color {
         val v = if (dark) night else day
@@ -60,7 +60,8 @@ internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean, neutral: Boo
             Accents.contrast(toned, colors.onSurfaceVariant) >= 4.5f
         ) toned else gray
     }
-    val background = if (neutral) {
+    val pure = neutral || (amoled && dark)
+    val background = if (pure) {
         if (dark) Color.Black else Color.White
     } else level(16, 250)
     val card = level(40, 232)
@@ -72,7 +73,7 @@ internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean, neutral: Boo
         surface = background,
         surfaceDim = if (dark) background else level(10, 207),
         surfaceBright = if (dark) level(69, 250) else background,
-        surfaceContainerLowest = if (neutral) background else level(9, 255),
+        surfaceContainerLowest = if (pure) background else level(9, 255),
         surfaceContainerLow = card,
         surfaceContainer = level(47, 226),
         surfaceContainerHigh = panel,

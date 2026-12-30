@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 
 enum class SystemBackground(val darkOverride: Boolean?, val neutral: Boolean) {
     Adaptive(null, false), Dark(true, false), Light(false, false),
-    Neutral(null, true), Black(true, true), White(false, true);
+    Neutral(null, true), Black(true, true), White(false, true), Amoled(null, false);
 
     fun dark(systemDark: Boolean) = darkOverride ?: systemDark
 }

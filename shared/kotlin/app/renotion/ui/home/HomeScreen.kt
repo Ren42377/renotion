@@ -88,7 +88,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +105,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -116,7 +116,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
 import app.renotion.platform.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -141,9 +140,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.renotion.ui.adaptive.AdaptiveWindow
@@ -170,7 +167,6 @@ import app.renotion.i18n.UiText
 import app.renotion.ui.theme.animatedColor
 import app.renotion.ui.theme.enterFade
 import app.renotion.ui.theme.enterOnce
-import app.renotion.ui.theme.presence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -359,7 +355,7 @@ fun HomeScreen(
                     pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = false,
                     key = { it },
                 ) { card ->
-                    Column(fill.graphicsLayer {
+                    Box(fill.graphicsLayer {
                         val distance = abs(pager.getOffsetDistanceInPages(card)).coerceIn(0f, 1f)
                         scaleX = 1f - distance * 0.075f
                         scaleY = scaleX
@@ -371,52 +367,65 @@ fun HomeScreen(
                         val distance = abs(pager.getOffsetDistanceInPages(card))
                         if (distance > 0f) drawRect(cardSurface, alpha = (distance * 4f).coerceIn(0f, 1f))
                     }) {
-                        val picked = if (card == 0 && chosen.isNotEmpty()) shown.filter { it.id in chosen } else emptyList()
-                        if (chosen.isNotEmpty() && card == 0) SelectionBar(
-                            picked.size, picked.size == 1, picked.none { it.damaged },
-                            onClose = { chosen = emptySet() },
-                            onSelectAll = { chosen = shown.mapTo(LinkedHashSet()) { it.id } },
-                            onExport = { picked.singleOrNull()?.let { chosen = emptySet(); onExport(it.id) } },
-                            onDuplicate = { val ids = picked.map { it.id }; chosen = emptySet(); duplicate(ids) },
-                            onSend = { picked.singleOrNull()?.let { chosen = emptySet(); DeviceSend.scan(context, it) } },
-                            onDelete = { deletingMany = picked },
-                        ) else if (card != settingsDestination) TopBar(if (card == page) search else null, card) { search = it }
-                        if (card == settingsDestination) {
-                            SettingsPage(settings, onRestored = { version++ }, active = page == card,
-                                bottomPadding = bottom, onClose = { goPage(returnPage) })
-                        } else if (card == 2) {
-                            ToolsTab(fill, store, settings, page == card && customizingTools, { customizingTools = it },
-                                onImportLink = { onImportLink?.invoke() }, bottomPadding = contentBottom) { id -> version++; onOpen(id) }
-                        } else if (card == 1) {
-                            TemplatesTab(version + changes, onTemplate, onTemplateProject, fill, query, engine, bottomPadding = contentBottom)
-                        } else if (tab == 2) {
-                            Column(fill) {
-                                Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-                                ProjectSections(tab) { tab = it }
-                                TemplatesTab(version + changes, onTemplate, onTemplateProject, Modifier.weight(1f), query, engine,
-                                    presetsOnly = true, bottomPadding = contentBottom)
+                        val selecting = chosen.isNotEmpty() && card == 0
+                        val glass = rememberGlassSource(card != settingsDestination && !selecting)
+                        var origin by remember { mutableStateOf(Offset.Unspecified) }
+                        var inset by remember { mutableStateOf(64.dp) }
+                        Box(fill.onGloballyPositioned { origin = it.positionInRoot() }.recordGlassSource(glass)) {
+                            if (card == settingsDestination) {
+                                SettingsPage(settings, onRestored = { version++ }, active = page == card,
+                                    bottomPadding = bottom, onClose = { goPage(returnPage) })
+                            } else if (card == 2) {
+                                ToolsTab(fill, store, settings, page == card && customizingTools, { customizingTools = it },
+                                    onImportLink = { onImportLink?.invoke() }, topPadding = inset, bottomPadding = contentBottom) { id -> version++; onOpen(id) }
+                            } else if (card == 1) {
+                                TemplatesTab(version + changes, onTemplate, onTemplateProject, fill.padding(top = inset), query, engine, bottomPadding = contentBottom)
+                            } else if (tab == 2) {
+                                Column(fill.padding(top = inset)) {
+                                    Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
+                                    ProjectSections(tab) { tab = it }
+                                    TemplatesTab(version + changes, onTemplate, onTemplateProject, Modifier.weight(1f), query, engine,
+                                        presetsOnly = true, bottomPadding = contentBottom)
+                                }
+                            } else {
+                                val assets = tab == 1
+                                val drop = homeFileDropArea(
+                                    dropEnabled && page == card && projectMenu == null && !creating && deletingMany == null && toReport.isEmpty(),
+                                ) { pills.receive(it, assets, onHomeImport) }
+                                ProjectsPane(
+                                    fill.then(drop), shown, loaded, tab, { tab = it }, settings, version + changes, onOpen, onExport, query,
+                                    onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
+                                    onImportLink = onImportLink,
+                                    onDuplicate = { id -> duplicate(listOf(id)) },
+                                    onDelete = { id -> delete(setOf(id)) },
+                                    onHistory = onHistory,
+                                    onCollect = onCollect,
+                                    wide = wide,
+                                    usedBy = store::linkedBy,
+                                    chosen = chosen,
+                                    onChosen = { chosen = it },
+                                    menuId = projectMenu,
+                                    onMenuChange = { projectMenu = it },
+                                    topPadding = inset, bottomPadding = contentBottom,
+                                )
                             }
-                        } else {
-                            val assets = tab == 1
-                            val drop = homeFileDropArea(
-                                dropEnabled && page == card && projectMenu == null && !creating && deletingMany == null && toReport.isEmpty(),
-                            ) { pills.receive(it, assets, onHomeImport) }
-                            ProjectsPane(
-                                fill.then(drop), shown, loaded, tab, { tab = it }, settings, version + changes, onOpen, onExport, query,
-                                onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
-                                onImportLink = onImportLink,
-                                onDuplicate = { id -> duplicate(listOf(id)) },
-                                onDelete = { id -> delete(setOf(id)) },
-                                onHistory = onHistory,
-                                onCollect = onCollect,
-                                wide = wide,
-                                usedBy = store::linkedBy,
-                                chosen = chosen,
-                                onChosen = { chosen = it },
-                                menuId = projectMenu,
-                                onMenuChange = { projectMenu = it },
-                                bottomPadding = contentBottom,
-                            )
+                        }
+                        if (card != settingsDestination) {
+                            Box(Modifier.fillMaxWidth().onSizeChanged { inset = with(density) { it.height.toDp() } }
+                                .clip(androidx.compose.ui.graphics.RectangleShape)
+                                .glassBackdrop(glass, { origin }, MaterialTheme.colorScheme.surfaceContainerLow, .62f, 18.dp)
+                                .pointerInput(Unit) {}) {
+                                val picked = if (card == 0 && chosen.isNotEmpty()) shown.filter { it.id in chosen } else emptyList()
+                                if (selecting) SelectionBar(
+                                    picked.size, picked.size == 1, picked.none { it.damaged },
+                                    onClose = { chosen = emptySet() },
+                                    onSelectAll = { chosen = shown.mapTo(LinkedHashSet()) { it.id } },
+                                    onExport = { picked.singleOrNull()?.let { chosen = emptySet(); onExport(it.id) } },
+                                    onDuplicate = { val ids = picked.map { it.id }; chosen = emptySet(); duplicate(ids) },
+                                    onSend = { picked.singleOrNull()?.let { chosen = emptySet(); DeviceSend.scan(context, it) } },
+                                    onDelete = { deletingMany = picked },
+                                ) else TopBar(if (card == page) search else null, card) { search = it }
+                            }
                         }
                     }
                 }
@@ -511,7 +520,7 @@ private fun TopBar(search: String?, page: Int, onSearch: (String?) -> Unit) {
     }
     val fade = remember { tween<Float>(SearchAnimMs, easing = FastOutSlowInEasing) }
     val size = remember { tween<IntSize>(SearchAnimMs, easing = FastOutSlowInEasing) }
-    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp).background(MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
         AnimatedVisibility(
             !searching,
             Modifier.align(Alignment.Center).padding(horizontal = 56.dp),
@@ -612,6 +621,7 @@ private fun ProjectsPane(
     onChosen: (Set<String>) -> Unit = {},
     menuId: String?,
     onMenuChange: (String?) -> Unit,
+    topPadding: Dp,
     bottomPadding: Dp,
 ) {
     val thumbs = remember { projectThumbCache(64) }
@@ -651,20 +661,23 @@ private fun ProjectsPane(
     }
 
     Box(modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-            ProjectSections(tab, onTab)
-            if (shown.isNotEmpty()) {
-                Spacer(Modifier.height(13.dp))
-                ListHeader(if (tab == 0) stringResource(R.string.home_your_projects) else null, byName) { settings.sortBy = if (it) "name" else "date" }
+        val controls: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(top = topPadding)) {
+                Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
+                ProjectSections(tab, onTab)
+                if (shown.isNotEmpty()) {
+                    Spacer(Modifier.height(13.dp))
+                    ListHeader(if (tab == 0) stringResource(R.string.home_your_projects) else null, byName) { settings.sortBy = if (it) "name" else "date" }
+                }
+                if (settings.xmlUpload || (tab == 0 && onImportLink != null)) HomeImportRow(
+                    tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onImportLink,
+                )
             }
-            if (settings.xmlUpload || (tab == 0 && onImportLink != null)) HomeImportRow(
-                tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onImportLink,
-            )
-            if (shown.isNotEmpty()) ProjectGrid(rows, gridState, wide, bottomPadding, card)
         }
-        if (loaded && shown.isEmpty() && query.isNotBlank()) NoMatches(query, if (tab == 1) R.string.search_no_assets else R.string.search_no_projects, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
-        else if (loaded && shown.isEmpty()) EmptyState(element = tab == 1, Modifier.padding(bottom = bottomPadding))
+        if (shown.isNotEmpty()) ProjectGrid(rows, gridState, wide, bottomPadding, controls, card)
+        else controls()
+        if (loaded && shown.isEmpty() && query.isNotBlank()) NoMatches(query, if (tab == 1) R.string.search_no_assets else R.string.search_no_projects, Modifier.fillMaxWidth().padding(top = topPadding + 120.dp), Am.Navy, 17.sp)
+        else if (loaded && shown.isEmpty()) EmptyState(element = tab == 1, Modifier.padding(top = topPadding, bottom = bottomPadding))
     }
     deleting?.let { target ->
         val users by produceState(emptyList<String>(), target.id) { if (target.isElement) value = withContext(Dispatchers.IO) { usedBy(target.id) } }
@@ -1110,6 +1123,21 @@ private fun promptText(): AnnotatedString {
 }
 
 @Composable
+internal fun MorphDropdown(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    shape: Shape = MaterialTheme.shapes.medium,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (app.renotion.platform.PlatformFeatures.desktop) {
+        androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, modifier,
+            containerColor = containerColor, shape = shape, content = content)
+    } else RefMenu(expanded, onDismissRequest, containerColor, shape, modifier.width(248.dp), 360.dp, content = content)
+}
+
+@Composable
 internal fun RefMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
@@ -1120,21 +1148,21 @@ internal fun RefMenu(
     scroll: androidx.compose.foundation.ScrollState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val originX = if (androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl) 0f else 1f
-    var pivot by remember { mutableStateOf(TransformOrigin(originX, 0f)) }
-    val placement = remember { MenuPosition { pivot = it } }
     Presence(expanded) {
-        Popup(popupPositionProvider = placement, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        app.renotion.ui.theme.MorphPopup(MenuPosition, onDismiss) { pivot ->
             app.renotion.ui.editor.panels.NativeOverlayLayer {
-                Surface(Modifier.presence(scaleFrom = 0.94f, origin = pivot), color = color, shape = shape, shadowElevation = 8.dp) {
-                    Column(modifier.heightIn(max = maxHeight).verticalScroll(scroll ?: rememberScrollState()), content = content)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides androidx.compose.material3.contentColorFor(color),
+                ) {
+                    app.renotion.ui.theme.MorphColumn(pivot, Modifier.shadow(8.dp, shape).background(color)
+                        .then(modifier).heightIn(max = maxHeight).verticalScroll(scroll ?: rememberScrollState()), content)
                 }
             }
         }
     }
 }
 
-private class MenuPosition(val update: (TransformOrigin) -> Unit) : PopupPositionProvider {
+private object MenuPosition : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val preferredX = if (layoutDirection == LayoutDirection.Rtl) anchorBounds.left else anchorBounds.right - popupContentSize.width
         val x = preferredX.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
@@ -1145,10 +1173,6 @@ private class MenuPosition(val update: (TransformOrigin) -> Unit) : PopupPositio
             above >= 0 -> above
             else -> anchorBounds.bottom.coerceIn(0, maxY)
         }
-        update(TransformOrigin(
-            ((anchorBounds.center.x - x).toFloat() / popupContentSize.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-            ((anchorBounds.center.y - y).toFloat() / popupContentSize.height.coerceAtLeast(1)).coerceIn(0f, 1f),
-        ))
         return IntOffset(x, y)
     }
 }

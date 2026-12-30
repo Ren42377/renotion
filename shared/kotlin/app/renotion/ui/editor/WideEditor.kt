@@ -76,8 +76,6 @@ import app.renotion.ui.editor.panels.EasingPanel
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Presence
 import app.renotion.ui.theme.enterFade
-import app.renotion.ui.theme.presence
-import app.renotion.ui.theme.expandFrom
 import app.renotion.ui.theme.scrimClose
 import app.renotion.ui.theme.windowFadeIn
 import app.renotion.ui.tutorial.tutorialGuard
@@ -129,10 +127,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 MasterMeter(state, reserve)
                 Box(Modifier.fillMaxSize().padding(end = reserve)) {
                     Presence(state.previewPanelOpen) {
-                        val progress = app.renotion.ui.theme.LocalPresence.current?.progress
-                        PreviewModePanel(state, Modifier.align(Alignment.CenterEnd)
-                            .expandFrom(previewAnchor.rect) { progress?.value ?: 1f }
-                            .presence().tutorialGuard(any = true))
+                        PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).tutorialGuard(any = true), previewAnchor.rect)
                     }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
                     if (state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomStart).padding(12.dp).tutorialTarget("transition"))

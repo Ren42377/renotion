@@ -1,5 +1,8 @@
 package app.renotion.ui.editor
 
+import app.renotion.ui.theme.morphSurface
+import app.renotion.ui.theme.staggerItem
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
@@ -54,34 +57,38 @@ import app.renotion.ui.HoldName
 private val DisabledTint = Color(0xFF818390)
 
 @Composable
-internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier) {
+internal fun PreviewModePanel(state: EditorState, modifier: Modifier = Modifier, source: androidx.compose.ui.geometry.Rect? = null) {
+    val progress: () -> Float = if (source != null) app.renotion.ui.theme.rememberMorphProgress() else ({ 1f })
+    val surface = MaterialTheme.colorScheme.secondaryContainer
     val selected = state.selectedId != null || MultiSelect.ids.isNotEmpty()
     val hasCamera = remember(state.scene) { state.scene.layers.any { it.kind == "camera" } }
     val cameraToggle = state.cameraMode || hasCamera
-    BoxWithConstraints(modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp).width(80.dp).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.secondaryContainer).pointerInput(Unit) {}) {
+    BoxWithConstraints(modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp).width(80.dp).fillMaxHeight()
+        .then(if (source != null) Modifier.morphSurface(source, surface, progress) else Modifier)
+        .clip(RoundedCornerShape(24.dp)).background(surface).pointerInput(Unit) {}) {
     val tight = maxHeight < 127.dp + 48.dp * 8
     Column(Modifier.fillMaxSize().then(if (tight) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
         val cell = if (tight) Modifier.height(48.dp) else Modifier.weight(1f)
-        ModeCell(cell, true, { state.pixelMode = !state.pixelMode }, stringResource(R.string.a11y_pixel_preview)) { PixelIcon(state.pixelMode) }
-        ModeCell(cell, true, { state.gridMode = !state.gridMode }, stringResource(R.string.camera_grid)) { GridIcon(state.gridMode) }
+        ModeCell(cell.staggerItem(0, progress), true, { state.pixelMode = !state.pixelMode }, stringResource(R.string.a11y_pixel_preview)) { PixelIcon(state.pixelMode) }
+        ModeCell(cell.staggerItem(1, progress), true, { state.gridMode = !state.gridMode }, stringResource(R.string.camera_grid)) { GridIcon(state.gridMode) }
         val solo = selected || state.soloMode != 0
-        ModeCell(cell, solo, { state.soloMode = (state.soloMode + 1) % 3 }, stringResource(R.string.a11y_solo)) { SoloIcon(state.soloMode, solo) }
-        ModeCell(cell, cameraToggle, { state.cameraMode = !state.cameraMode }, stringResource(R.string.camerapanel_tab_camera_view)) { CameraIcon(state.cameraMode, cameraToggle) }
+        ModeCell(cell.staggerItem(2, progress), solo, { state.soloMode = (state.soloMode + 1) % 3 }, stringResource(R.string.a11y_solo)) { SoloIcon(state.soloMode, solo) }
+        ModeCell(cell.staggerItem(3, progress), cameraToggle, { state.cameraMode = !state.cameraMode }, stringResource(R.string.camerapanel_tab_camera_view)) { CameraIcon(state.cameraMode, cameraToggle) }
         val quality = state.settings.previewQuality
-        ModeCell(cell, true, { state.settings.previewQuality = PreviewQuality.entries[(quality.ordinal + 1) % PreviewQuality.entries.size] }) {
+        ModeCell(cell.staggerItem(4, progress), true, { state.settings.previewQuality = PreviewQuality.entries[(quality.ordinal + 1) % PreviewQuality.entries.size] }) {
             Text(stringResource(quality.label), color = if (quality == PreviewQuality.Full) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary, fontSize = deskSp(10f), maxLines = 1)
         }
         val proxies = state.settings.useProxies
-        ModeCell(cell, true, { state.settings.useProxies = !proxies }, stringResource(R.string.preview_use_proxies)) {
+        ModeCell(cell.staggerItem(5, progress), true, { state.settings.useProxies = !proxies }, stringResource(R.string.preview_use_proxies)) {
             Text(stringResource(if (proxies) R.string.preview_proxy else R.string.preview_original), color = if (proxies) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer, fontSize = deskSp(10f), maxLines = 1)
         }
         val fullBlur = state.settings.fullMotionBlur
-        ModeCell(cell, true, { state.settings.fullMotionBlur = !fullBlur }) {
+        ModeCell(cell.staggerItem(6, progress), true, { state.settings.fullMotionBlur = !fullBlur }) {
             Text(stringResource(if (fullBlur) R.string.preview_full_blur else R.string.preview_fast_blur), color = if (fullBlur) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer, fontSize = deskSp(10f),
                 lineHeight = 11.sp, maxLines = 2, textAlign = TextAlign.Center)
         }
-        PreRenderCell(state, cell)
-        ZoomBlock(state)
+        PreRenderCell(state, cell.staggerItem(7, progress))
+        Box(Modifier.staggerItem(8, progress)) { ZoomBlock(state) }
     }
     }
 }

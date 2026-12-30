@@ -3,7 +3,9 @@ package app.renotion.ui.home
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 
-import app.renotion.ui.theme.expandFrom
+import app.renotion.ui.theme.morphSurface
+import app.renotion.ui.theme.staggerItem
+import app.renotion.ui.theme.StaggeredItems
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 
 import app.renotion.ui.AppDialog
@@ -330,7 +332,7 @@ fun NewProjectSheet(
         if (closing) {
             morph.animateTo(0f, androidx.compose.animation.core.tween(200, easing = app.renotion.ui.theme.Motion.EaseIn))
             onClose()
-        } else morph.animateTo(1f, androidx.compose.animation.core.tween(300, easing = app.renotion.ui.theme.Motion.EaseOut))
+        } else morph.animateTo(1f, androidx.compose.animation.core.tween(400, easing = androidx.compose.animation.core.LinearEasing))
     }
     val create: () -> Unit = create@{
         if (creating || closing) return@create
@@ -368,11 +370,8 @@ fun NewProjectSheet(
                 Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
                     .padding(horizontal = if (wide) 24.dp else 8.dp, vertical = 8.dp)
                     .widthIn(max = 480.dp).fillMaxWidth()
-                    .expandFrom(source) { morph.value }
-                    .graphicsLayer {
-                        alpha = (morph.value * 5f).coerceAtMost(1f)
-                        translationY = drag * morph.value
-                    },
+                    .graphicsLayer { translationY = drag * morph.value }
+                    .morphSurface(source, colors.primary) { morph.value },
                 shape = MaterialTheme.shapes.extraLarge,
                 color = colors.primary, contentColor = colors.onPrimary,
             ) {
@@ -383,9 +382,9 @@ fun NewProjectSheet(
                             onDragEnd = { if (drag > 48.dp.toPx()) close() else drag = 0f },
                         ) { change, dy -> change.consume(); drag = (drag + dy).coerceAtLeast(0f) }
                     }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(36.dp, 4.dp).background(colors.onPrimary.copy(alpha = 0.55f), CircleShape))
+                        Box(Modifier.staggerItem(0) { morph.value }.size(36.dp, 4.dp).background(colors.onPrimary.copy(alpha = 0.55f), CircleShape))
                     }
-                    ProjectForm(form, settings, scroll, creating, failed, close, create)
+                    ProjectForm(form, settings, scroll, creating, failed, close, create) { morph.value }
                 }
             }
         }
@@ -401,10 +400,11 @@ private fun ProjectForm(
     failed: Boolean,
     onClose: () -> Unit,
     onCreate: () -> Unit,
+    progress: () -> Float,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.staggerItem(0, progress).fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_new_project), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
             IconButton(onClick = onClose, enabled = !creating) {
                 Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel))
@@ -413,7 +413,7 @@ private fun ProjectForm(
         Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large)
             .background(colors.surfaceContainerLow).verticalScroll(scroll)) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
-                ProjectFields(form, settings, card = true)
+                StaggeredItems(progress) { ProjectFields(form, settings, card = true) }
             }
         }
         if (failed) {
@@ -424,7 +424,7 @@ private fun ProjectForm(
             }, color = colors.onPrimary, style = MaterialTheme.typography.bodyMedium)
         }
         Button(onClick = onCreate, enabled = !creating, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.onPrimary, contentColor = colors.primary),
-            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
+            modifier = Modifier.staggerItem(4, progress).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project))
         }

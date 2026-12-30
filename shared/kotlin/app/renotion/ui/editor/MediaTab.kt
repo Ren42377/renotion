@@ -34,7 +34,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -354,11 +354,10 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                     val position = remember { CellDrop() }
                     Presence(albumsOpen) {
                         Popup(position, onDismissRequest = { albumsOpen = false }, properties = PopupProperties(focusable = true)) {
-                            Surface(
-                                Modifier.presence(scaleFrom = 0.94f, origin = position.origin),
-                                shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh, shadowElevation = 6.dp,
-                            ) {
-                                Column(Modifier.width(220.dp).heightIn(max = 300.dp).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+                            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
+                                app.renotion.ui.theme.MorphColumn(position.origin, Modifier.width(220.dp).heightIn(max = 300.dp)
+                                    .shadow(6.dp, MaterialTheme.shapes.medium).background(colors.surfaceContainerHigh)
+                                    .verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                                     val albums = listOf(null to allLabel) + media.distinctBy { it.albumId }.map { it.albumId to it.album }
                                     albums.forEach { (id, name) ->
                                         DropdownMenuItem(

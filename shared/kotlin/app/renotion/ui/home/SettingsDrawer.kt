@@ -172,7 +172,7 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Column(Modifier.widthIn(max = 140.dp).padding(end = 8.dp)) {
                 Text("Renotion", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version.keptLeftToRight()), color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version.keptLeftToRight()), color = Am.HomeMid, fontSize = 12.sp, maxLines = if (DESK) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -307,7 +307,7 @@ internal fun EditorEmojiRow(settings: AppSettings) {
                         Modifier.weight(1f),
                         color = Am.HomeMid,
                         fontSize = if (DESK) 13.sp else 12.sp,
-                        maxLines = 1,
+                        maxLines = if (DESK) 1 else Int.MAX_VALUE,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -316,7 +316,7 @@ internal fun EditorEmojiRow(settings: AppSettings) {
                         color = Am.HomeAccent,
                         fontSize = if (DESK) 13.sp else 12.sp,
                         fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = if (DESK) 1 else Int.MAX_VALUE,
                     )
                 }
             }
@@ -444,15 +444,13 @@ private fun ChoicesBlock(@StringRes label: Int, note: (@Composable () -> Unit)? 
         if (note != null) Box(Modifier.padding(start = 5.dp, end = 5.dp, bottom = 8.dp)) { note() }
         return
     }
-    Spacer(Modifier.height(10.dp))
-    Text(stringResource(label), Modifier.padding(start = 10.dp), color = Am.HomeMid, fontSize = 13.sp, lineHeight = 18.sp)
-    Spacer(Modifier.height(10.dp))
-    choices()
-    if (note != null) {
-        Spacer(Modifier.height(8.dp))
-        note()
+    PickerRow(label) { wide ->
+        androidx.compose.runtime.CompositionLocalProvider(LocalWidePicker provides wide) { choices() }
     }
-    Spacer(Modifier.height(10.dp))
+    if (note != null) {
+        note()
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 @Composable
@@ -625,7 +623,11 @@ private fun CutoutRows() {
     val qualities = app.renotion.ai.CutoutQuality.entries
     Divider(10.dp)
     ChoicesBlock(R.string.settings_cutout_quality) {
-        Column(Modifier.selectableGroup()) {
+        if (!DESK) Choices(qualities.map { it.title }, chosen?.ordinal ?: -1) {
+            val quality = qualities[it]
+            choice.choose(quality)
+            chosen = quality
+        } else Column(Modifier.selectableGroup()) {
             for (quality in qualities) OptionRow(stringResource(quality.title), quality == chosen) { choice.choose(quality); chosen = quality }
         }
     }
@@ -712,7 +714,7 @@ internal fun ActionRow(label: String, value: String? = null, chevron: Boolean = 
         Text(label, Modifier.weight(1f), color = Am.HomeInk, fontSize = if (bubble || DESK) 15.sp else 13.sp, fontWeight = if (bubble) FontWeight.Medium else FontWeight.Normal)
         if (!value.isNullOrEmpty()) Text(value,
             if (bubble) Modifier.padding(start = 8.dp).widthIn(max = 136.dp) else Modifier,
-            color = Am.HomeMid, fontSize = if (bubble || DESK) 14.sp else 13.sp, maxLines = if (bubble) 2 else 1,
+            color = Am.HomeMid, fontSize = if (bubble || DESK) 14.sp else 13.sp, maxLines = if (DESK) 1 else Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
         )
         if (busy) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
@@ -751,9 +753,9 @@ private fun DurationRow(settings: AppSettings) {
     val shape = RoundedCornerShape(10.dp)
     Row(Modifier.fillMaxWidth().heightIn(min = if (bubble) 48.dp else 44.dp).padding(horizontal = if (bubble) 16.dp else 15.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.new_layer_length), Modifier.weight(1f), color = Am.HomeInk, fontSize = if (bubble) 15.sp else if (DESK) 14.sp else 12.sp, fontWeight = if (bubble) FontWeight.Medium else if (DESK) FontWeight.Normal else FontWeight.Bold)
-        Box(Modifier.size(90.dp, if (DESK) 34.dp else 37.dp)) {
+        Box(Modifier.width(90.dp)) {
             Row(
-                Modifier.fillMaxSize().clip(shape).background(Am.Card).deskPress(10.dp).clickable { open = true }.padding(start = 10.dp, end = 4.dp),
+                Modifier.fillMaxWidth().heightIn(min = if (DESK) 34.dp else 48.dp).clip(shape).background(Am.Card).deskPress(10.dp).clickable { open = true }.padding(start = 10.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${settings.defaultLayerDuration}s", Modifier.weight(1f), color = Am.Navy, fontSize = 16.sp)
@@ -848,7 +850,7 @@ private fun HomePictureRows(settings: AppSettings) {
             Alignment.Center,
         ) {
             if (picture != null) androidx.compose.foundation.Image(picture, stringResource(R.string.settings_home_picture), Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-            else if (!chosen) Text(stringResource(R.string.tools_convert_pick), color = Am.Navy, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else if (!chosen) Text(stringResource(R.string.tools_convert_pick), color = Am.Navy, fontSize = 14.sp, maxLines = if (DESK) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
         }
     }
     if (chosen) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -869,14 +871,14 @@ private val AccentNames = listOf(R.string.accent_blue, R.string.accent_green, R.
 @Composable
 private fun PickerBox(label: String, swatch: Color?, open: Boolean, onOpen: () -> Unit, onDismiss: () -> Unit, wide: Boolean = false, items: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(10.dp)
-    val height = if (DESK) 34.dp else 37.dp
-    Box(if (wide) Modifier.fillMaxWidth().height(height) else Modifier.size(if (DESK) 190.dp else 150.dp, height)) {
+    val height = if (DESK) 34.dp else 48.dp
+    Box(if (wide) Modifier.fillMaxWidth() else Modifier.width(if (DESK) 190.dp else 150.dp)) {
         Row(
-            Modifier.fillMaxSize().clip(shape).background(Am.Card).deskPress(10.dp).clickable(onClick = onOpen).padding(start = 10.dp, end = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = height).clip(shape).background(Am.Card).deskPress(10.dp).clickable(onClick = onOpen).padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (swatch != null) Box(Modifier.padding(end = 8.dp).size(16.dp).clip(RoundedCornerShape(50)).background(swatch))
-            Text(label, Modifier.weight(1f), color = Am.Navy, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f), color = Am.Navy, fontSize = 14.sp, maxLines = if (DESK) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
             Icon(HomeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.Navy)
         }
         RefMenu(open, onDismiss, Am.Navy, shape, Modifier.width(210.dp), maxHeight = 327.dp, content = items)
@@ -915,6 +917,7 @@ private fun BackgroundRow(settings: AppSettings) {
         SystemBackground.Light -> R.string.background_light_adaptive
         SystemBackground.Neutral -> R.string.background_neutral
         SystemBackground.Black -> R.string.background_true_black
+        SystemBackground.Amoled -> R.string.background_amoled
         SystemBackground.White -> R.string.background_true_white
     }
     PickerRow(R.string.settings_background_mode) { wide ->
@@ -991,16 +994,16 @@ private fun ThemeItem(label: String, chosen: Boolean, swatch: Color?, onClick: (
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.padding(end = 10.dp).size(18.dp).clip(RoundedCornerShape(50)).then(if (swatch != null) Modifier.background(swatch) else Modifier.border(1.dp, Am.OnNavy.copy(alpha = 0.5f), RoundedCornerShape(50))))
-        Text(label, color = Am.OnNavy, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, color = Am.OnNavy, fontSize = 15.sp, maxLines = if (DESK) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun ThemeItem(label: String, chosen: Boolean, onClick: () -> Unit) {
+internal fun ThemeItem(label: String, chosen: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().heightIn(min = 40.dp).background(if (chosen) ChosenRow else Color.Transparent).deskPress().clickable(onClick = onClick).padding(horizontal = 14.dp),
         contentAlignment = Alignment.CenterStart,
-    ) { Text(label, color = Am.OnNavy, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    ) { Text(label, color = Am.OnNavy, fontSize = 15.sp, maxLines = if (DESK) 1 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis) }
 }
 
 internal fun readThemeText(context: Context, uri: Uri): String {
@@ -1021,8 +1024,19 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+private val LocalWidePicker = androidx.compose.runtime.compositionLocalOf { false }
+
 @Composable
 private fun Choices(labels: List<Int>, chosen: Int, onPick: (Int) -> Unit) {
+    if (!DESK) {
+        var open by remember { mutableStateOf(false) }
+        PickerBox(stringResource(labels.getOrElse(chosen) { R.string.settings_choose_option }), null, open, { open = true }, { open = false }, LocalWidePicker.current) {
+            labels.forEachIndexed { index, label ->
+                ThemeItem(stringResource(label), index == chosen) { open = false; onPick(index) }
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape(6.dp)
     Row(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(if (DESK) 34.dp else 38.dp).background(Am.Card, shape).padding(3.dp)) {
         for ((index, label) in labels.withIndex()) {

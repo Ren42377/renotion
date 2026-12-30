@@ -29,12 +29,18 @@ class AppearanceTest {
             for (mode in SystemBackground.entries) {
                 val dark = mode.dark(systemDark)
                 when (mode) {
-                    SystemBackground.Adaptive, SystemBackground.Neutral -> assertEquals(systemDark, dark)
+                    SystemBackground.Adaptive, SystemBackground.Neutral, SystemBackground.Amoled -> assertEquals(systemDark, dark)
                     SystemBackground.Dark, SystemBackground.Black -> assertTrue(dark)
                     SystemBackground.Light, SystemBackground.White -> assertTrue(!dark)
                 }
                 val base = if (dark) darkColorScheme(primary = Color(0xFF181121)) else lightColorScheme(primary = Color.White)
-                val scheme = tintSystemSurfaces(base, dark, mode.neutral)
+                val scheme = tintSystemSurfaces(base, dark, mode.neutral, mode == SystemBackground.Amoled)
+                if (mode == SystemBackground.Amoled) {
+                    val adaptive = tintSystemSurfaces(base, dark)
+                    assertEquals(if (dark) Color.Black else adaptive.surface, scheme.surface)
+                    assertEquals(if (dark) Color.Black else adaptive.surfaceContainerLowest, scheme.surfaceContainerLowest)
+                    assertEquals(adaptive.surfaceContainerLow, scheme.surfaceContainerLow)
+                }
                 if (mode.neutral) assertEquals(if (dark) Color.Black else Color.White, scheme.surface)
                 assertTrue(Accents.contrast(scheme.surface, scheme.surfaceContainerLow) > 1.1f)
                 assertTrue(Accents.contrast(scheme.primary, scheme.surfaceContainerLow) >= 4.5f)

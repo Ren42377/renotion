@@ -59,8 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import app.renotion.editor.EditorState
 import app.renotion.editor.EffectClipboard
 import app.renotion.editor.pasteEffectsOnChosen
@@ -83,7 +81,6 @@ import app.renotion.editor.setParentOfChosen
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Swap
 import app.renotion.ui.theme.Presence
-import app.renotion.ui.theme.presence
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -507,9 +504,10 @@ private fun SelectionButton(icon: ImageVector, description: String, modifier: Mo
 @Composable
 internal fun ChoiceList(items: List<String>, onDismiss: () -> Unit, below: Boolean = false, onPick: (Int) -> Unit) {
     val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else 0f
-    Popup(if (below) DropOrRise else ChoicePosition, onDismiss, PopupProperties(focusable = true)) {
-        Column(
-            Modifier.presence(scaleFrom = 0.92f, origin = if (below) TransformOrigin(1f, 0f) else TransformOrigin(start, 1f)).width(220.dp).heightIn(max = 280.dp).clip(ItemShape).background(Am.PanelInset)
+    app.renotion.ui.theme.MorphPopup(if (below) DropOrRise else ChoicePosition, onDismiss,
+        if (below) TransformOrigin(1f, 0f) else TransformOrigin(start, 1f)) { pivot ->
+        app.renotion.ui.theme.MorphColumn(pivot,
+            Modifier.width(220.dp).heightIn(max = 280.dp).clip(ItemShape).background(Am.PanelInset)
                 .verticalScroll(rememberScrollState()),
         ) {
             items.forEachIndexed { i, label ->

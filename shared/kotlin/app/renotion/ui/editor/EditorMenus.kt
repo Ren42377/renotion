@@ -171,9 +171,9 @@ internal fun MenuPopup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val width = if (deskLayout) 240.dp else 250.dp
-    Popup(position, onDismiss, PopupProperties(focusable = true)) {
+    app.renotion.ui.theme.MorphPopup(position, onDismiss, origin) { pivot ->
         app.renotion.ui.editor.panels.NativeOverlayLayer {
-            Column(Modifier.deskCursor().presence(scaleFrom = 0.92f, origin = origin).then(if (fit) Modifier.widthIn(min = width).width(IntrinsicSize.Max) else Modifier.width(width)).clip(MenuShape).background(MenuBg).then(if (deskLayout) Modifier.border(1.dp, ListLine, MenuShape) else Modifier), content = content)
+            app.renotion.ui.theme.MorphColumn(pivot, Modifier.deskCursor().then(if (fit) Modifier.widthIn(min = width).width(IntrinsicSize.Max) else Modifier.width(width)).clip(MenuShape).background(MenuBg).then(if (deskLayout) Modifier.border(1.dp, ListLine, MenuShape) else Modifier), content = content)
         }
     }
 }
@@ -793,9 +793,9 @@ private fun Dropdown(text: String, swatch: Int? = null, options: @Composable Col
             Icon(ChromeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.Navy)
         }
         Presence(open) {
-            Popup(DropdownPosition, { open = false }, PopupProperties(focusable = true)) {
-                Column(
-                    Modifier.presence(scaleFrom = 0.94f, origin = TransformOrigin(1f, 0f)).width(180.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)
+            app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
+                app.renotion.ui.theme.MorphColumn(pivot,
+                    Modifier.width(180.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)
                         .verticalScroll(rememberScrollState()),
                 ) { options { open = false } }
             }
@@ -861,9 +861,9 @@ private fun SavedSizesButton(settings: app.renotion.library.AppSettings, width: 
             HoldName(stringResource(R.string.newproject_saved_sizes))
         }
         Presence(open) {
-            Popup(DropdownPosition, { open = false }, PopupProperties(focusable = true)) {
-                Column(
-                    Modifier.presence(scaleFrom = 0.94f, origin = TransformOrigin(1f, 0f)).width(240.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)
+            app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
+                app.renotion.ui.theme.MorphColumn(pivot,
+                    Modifier.width(240.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     PickRow(stringResource(R.string.newproject_save_size_title), divider = saved.isNotEmpty()) { open = false; naming = true }
