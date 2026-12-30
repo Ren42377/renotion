@@ -821,10 +821,10 @@ struct DistanceField {
     float step;
 };
 
-DistanceField DistanceTo(sk_sp<SkImageFilter> input, float limit) {
-    static const sk_sp<SkRuntimeEffect> rows = Compiled(kGlowRows), columns = Compiled(kGlowColumns);
+DistanceField BuildDistanceField(const sk_sp<SkImageFilter>& input, float limit, int maxCells,
+                                 const sk_sp<SkRuntimeEffect>& rows, const sk_sp<SkRuntimeEffect>& columns) {
     if (!rows || !columns) return {nullptr, 0, 0, 1};
-    const float step = std::max(1.0f, (limit + 1) / kGlowCells), cells = (limit + 1) / step;
+    const float step = std::max(1.0f, (limit + 1) / maxCells), cells = (limit + 1) / step;
     const SkSamplingOptions linear(SkFilterMode::kLinear);
     sk_sp<SkImageFilter> mask = input;
     float grown = 0;
@@ -840,6 +840,11 @@ DistanceField DistanceTo(sk_sp<SkImageFilter> input, float limit) {
                                                                SkImageFilters::RuntimeShader(across, cells + 1, "image", mask));
     if (step > 1) field = SkImageFilters::MatrixTransform(SkMatrix::Scale(step, step), linear, field);
     return {field, cells * step, grown, step};
+}
+
+DistanceField DistanceTo(sk_sp<SkImageFilter> input, float limit) {
+    static const sk_sp<SkRuntimeEffect> rows = Compiled(kGlowRows), columns = Compiled(kGlowColumns);
+    return BuildDistanceField(input, limit, kGlowCells, rows, columns);
 }
 
 const int kOutlineCells = 128;
@@ -875,23 +880,7 @@ half4 main(float2 p) {
 
 DistanceField DistanceToOutline(sk_sp<SkImageFilter> input, float limit) {
     static const sk_sp<SkRuntimeEffect> rows = Compiled(kOutlineRows), columns = Compiled(kOutlineColumns);
-    if (!rows || !columns) return {nullptr, 0, 0, 1};
-    const float step = std::max(1.0f, (limit + 1) / kOutlineCells), cells = (limit + 1) / step;
-    const SkSamplingOptions linear(SkFilterMode::kLinear);
-    sk_sp<SkImageFilter> mask = input;
-    float grown = 0;
-    if (step > 1) {
-        grown = std::ceil(step / 2);
-        mask = SkImageFilters::MatrixTransform(SkMatrix::Scale(1 / step, 1 / step), linear, SkImageFilters::Dilate(grown, grown, input));
-    }
-    SkRuntimeShaderBuilder across(rows);
-    across.uniform("n") = cells;
-    SkRuntimeShaderBuilder down(columns);
-    down.uniform("n") = cells;
-    sk_sp<SkImageFilter> field = SkImageFilters::RuntimeShader(down, cells + 1, "image",
-                                                               SkImageFilters::RuntimeShader(across, cells + 1, "image", mask));
-    if (step > 1) field = SkImageFilters::MatrixTransform(SkMatrix::Scale(step, step), linear, field);
-    return {field, cells * step, grown, step};
+    return BuildDistanceField(input, limit, kOutlineCells, rows, columns);
 }
 
 const char* const kOutlineMix = R"(
@@ -2736,6 +2725,18 @@ sk_sp<SkImageFilter> EffectRuntime::chain(const Scene& scene, const Layer& layer
     return any && f ? f->makeWithLocalMatrix(SkMatrix::Translate(area.left(), area.top())) : nullptr;
 }
 
+static sk_sp<SkImage> SnapshotLayer(SkCanvas* canvas, const SkRect& bounds, SkIRect& taken,
+                                    SkIRect& subset, SkMatrix& fromDevice) {
+    SkDevice* device = SkCanvasPriv::TopDevice(canvas);
+    if (!device || !device->localToDevice().invert(&fromDevice)) return nullptr;
+    taken = device->localToDevice().mapRect(bounds).roundOut();
+    if (!taken.intersect(SkIRect::MakeWH(device->width(), device->height()))) return nullptr;
+    const auto snap = device->snapSpecial(taken, true);
+    if (!snap) return nullptr;
+    subset = snap->subset();
+    return snap->asImage();
+}
+
 bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& layer, double timeMs, const SkRect& area, const SkMatrix& placed,
                          const std::function<void(SkCanvas*)>& source, const std::function<void(SkCanvas*)>& below, const Grab& grab,
                          const Upload& upload, float sourceInset, const std::function<void(SkCanvas*)>& over) const {
@@ -3147,17 +3148,7 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
         SkIRect taken = SkIRect::MakeEmpty(), subset = SkIRect::MakeEmpty();
         SkMatrix fromDevice = SkMatrix::I();
         sk_sp<SkImage> still = held(canvas, scene, layer, timeMs, bounds, &taken, &subset, &fromDevice);
-        if (!still) {
-            SkDevice* device = SkCanvasPriv::TopDevice(canvas);
-            if (device && device->localToDevice().invert(&fromDevice)) {
-                taken = device->localToDevice().mapRect(bounds).roundOut();
-                const sk_sp<SkSpecialImage> snap = taken.intersect(SkIRect::MakeWH(device->width(), device->height())) ? device->snapSpecial(taken, true) : nullptr;
-                if (snap) {
-                    subset = snap->subset();
-                    still = snap->asImage();
-                }
-            }
-        }
+        if (!still) still = SnapshotLayer(canvas, bounds, taken, subset, fromDevice);
         sk_sp<SkImageFilter> bgLocal = BlankFilter();
         if (still) {
             SkPictureRecorder bgRec;
@@ -3582,17 +3573,7 @@ bool EffectRuntime::draw(SkCanvas* canvas, const Scene& scene, const Layer& laye
             return true;
         }
     }
-    if (!still && masked && spill) {
-        SkDevice* device = SkCanvasPriv::TopDevice(canvas);
-        if (device && device->localToDevice().invert(&fromDevice)) {
-            taken = device->localToDevice().mapRect(bounds).roundOut();
-            const sk_sp<SkSpecialImage> snap = taken.intersect(SkIRect::MakeWH(device->width(), device->height())) ? device->snapSpecial(taken, true) : nullptr;
-            if (snap) {
-                subset = snap->subset();
-                still = snap->asImage();
-            }
-        }
-    }
+    if (!still && masked && spill) still = SnapshotLayer(canvas, bounds, taken, subset, fromDevice);
     if (still && punch) hole(canvas);
     if (still) {
         SkPaint refill;

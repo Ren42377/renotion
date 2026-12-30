@@ -555,6 +555,18 @@ std::string OutlineMark(const char* d) {
     return out;
 }
 
+bool ParseCrop(const char* text, MediaCrop& out) {
+    const auto crop = ParseValue(text);
+    if (crop.size() != 4) return false;
+    const float left = std::clamp(crop[0], 0.0f, 0.999f);
+    const float top = std::clamp(crop[1], 0.0f, 0.999f);
+    const float right = std::clamp(crop[2], left + 0.001f, 1.0f);
+    const float bottom = std::clamp(crop[3], top + 0.001f, 1.0f);
+    if (!std::isfinite(left) || !std::isfinite(top) || !std::isfinite(right) || !std::isfinite(bottom)) return false;
+    out = {left, top, right, bottom};
+    return true;
+}
+
 bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
     const XmlNode* n = &node;
     if (n->name != "shape" && n->name != "text" && n->name != "embedScene" && n->name != "nullobj" && n->name != "drawing" && n->name != "camera" &&
@@ -597,15 +609,7 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
     }
     l.video = l.fillType == "media" && StrAttr(*n, "fillImage").empty() && !l.mediaUri.empty();
     l.mediaFillMode = StrAttr(*n, "mediaFillMode");
-    if (const auto crop = ParseValue(n->attr("mediaCrop")); crop.size() == 4) {
-        const float left = std::clamp(crop[0], 0.0f, 0.999f);
-        const float top = std::clamp(crop[1], 0.0f, 0.999f);
-        const float right = std::clamp(crop[2], left + 0.001f, 1.0f);
-        const float bottom = std::clamp(crop[3], top + 0.001f, 1.0f);
-        if (std::isfinite(left) && std::isfinite(top) && std::isfinite(right) && std::isfinite(bottom)) {
-            l.mediaCrop = {left, top, right, bottom};
-        }
-    }
+    ParseCrop(n->attr("mediaCrop"), l.mediaCrop);
     l.startTime = IntAttr(*n, "startTime", 0);
     l.endTime = std::max(l.startTime, IntAttr(*n, "endTime", 0));
     l.retiming.hostFps = fps;
@@ -715,16 +719,7 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
                         SpriteFrame frame;
                         frame.uri = StrAttr(*fr, "uri");
                         if (frame.uri.empty()) continue;
-                        if (const auto crop = ParseValue(fr->attr("crop")); crop.size() == 4) {
-                            const float left = std::clamp(crop[0], 0.0f, 0.999f);
-                            const float top = std::clamp(crop[1], 0.0f, 0.999f);
-                            const float right = std::clamp(crop[2], left + 0.001f, 1.0f);
-                            const float bottom = std::clamp(crop[3], top + 0.001f, 1.0f);
-                            if (std::isfinite(left) && std::isfinite(top) && std::isfinite(right) && std::isfinite(bottom)) {
-                                frame.crop = {left, top, right, bottom};
-                                frame.hasCrop = true;
-                            }
-                        }
+                        frame.hasCrop = ParseCrop(fr->attr("crop"), frame.crop);
                         st.frames.push_back(std::move(frame));
                     }
                     sc->states.push_back(std::move(st));
