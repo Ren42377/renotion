@@ -1,7 +1,6 @@
 package app.absentmotion.ui.editor.effects
 
 import app.absentmotion.ui.tutorial.tutorialGuard
-import app.absentmotion.ui.AppDialog
 import app.absentmotion.ui.tutorial.tutorialTarget
 
 import app.absentmotion.platform.asImageBitmap
@@ -136,7 +135,6 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import app.absentmotion.ui.theme.Motion

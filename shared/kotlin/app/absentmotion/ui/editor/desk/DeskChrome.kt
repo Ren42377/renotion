@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
 import app.absentmotion.platform.BackHandler
-import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.ui.adaptive.AdaptiveSpace
 import app.absentmotion.ui.adaptive.LocalAdaptiveSpace
 import app.absentmotion.ui.adaptive.adaptiveWindowSize

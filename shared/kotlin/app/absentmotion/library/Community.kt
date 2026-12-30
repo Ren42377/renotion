@@ -1,16 +1,13 @@
 package app.absentmotion.library
 
-import app.absentmotion.BuildConfig
 import app.absentmotion.effects.AddedEffect
 import app.absentmotion.effects.AddedEffectMaxBytes
 import app.absentmotion.effects.AddedEffectPrefix
 import app.absentmotion.effects.AddedEffectUse
 import app.absentmotion.effects.addedEffectKey
 import app.absentmotion.effects.addedEffectVersion
-import app.absentmotion.effects.readAddedEffectEntries
 import app.absentmotion.effects.isAddedEffectFile
 import app.absentmotion.engine.EngineThread
-import app.absentmotion.platform.Context
 import app.absentmotion.export.ExportSettings
 import app.absentmotion.model.Scene
 import app.absentmotion.model.mapMediaUris
@@ -21,11 +18,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.io.InterruptedIOException
-import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.UUID
 import java.text.Collator
 import java.time.Instant
 import java.time.LocalDate

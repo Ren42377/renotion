@@ -101,7 +101,6 @@ import app.absentmotion.ui.editor.panels.buttonLabel
 import app.absentmotion.ui.editor.panels.colourText
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Motion
-import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.theme.animatedColor
 import app.absentmotion.ui.theme.withUiFont
 import kotlinx.coroutines.CancellationException

@@ -31,9 +31,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -71,7 +69,6 @@ import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.FullColor
 import app.absentmotion.editor.KeypadField
 import app.absentmotion.editor.KeypadRequest
-import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.ui.editor.PanelIcons
 import app.absentmotion.ui.editor.deskVerticalScroll
 import app.absentmotion.ui.editor.ValueKeypad

@@ -62,11 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.R
-import app.absentmotion.ai.AiAction
-import app.absentmotion.ai.AiKind
 import app.absentmotion.ai.AiTools
-import app.absentmotion.ai.aiMarks
-import app.absentmotion.ai.withoutAiMark
 import app.absentmotion.editor.EditorState
 import app.absentmotion.editor.applySpeedCurve
 import app.absentmotion.model.CURVE_FASTEST

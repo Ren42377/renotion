@@ -22,7 +22,6 @@ import app.absentmotion.ui.home.DeskModals
 import app.absentmotion.ui.home.deskPress
 import app.absentmotion.ui.home.checkerboard
 import app.absentmotion.export.verificationLine
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -278,7 +277,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
-import androidx.compose.foundation.layout.aspectRatio
 import app.absentmotion.export.problem
 import app.absentmotion.effects.AddedEffectStore
 import app.absentmotion.effects.addedEffectUses

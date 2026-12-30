@@ -19,7 +19,6 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.ui.theme.Am
 
 internal fun Modifier.handCursor(): Modifier = if (deskLayout) pointerHoverIcon(PointerIcon.Hand) else this

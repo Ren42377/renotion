@@ -61,7 +61,6 @@ import app.absentmotion.editor.StylePart
 import app.absentmotion.editor.canPasteStyle
 import app.absentmotion.editor.openStylePaste
 import app.absentmotion.editor.pasteStyleOnChosen
-import app.absentmotion.editor.canPaste
 import app.absentmotion.editor.chosenLayers
 import app.absentmotion.editor.copySelected
 import app.absentmotion.editor.deleteChosen

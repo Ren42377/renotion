@@ -3,8 +3,6 @@ package app.absentmotion.ui.editor.panels
 import app.absentmotion.ui.editor.deskVerticalScroll
 import app.absentmotion.ui.adaptive.deskLayout
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue

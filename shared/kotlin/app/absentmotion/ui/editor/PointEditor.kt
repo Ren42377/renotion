@@ -81,7 +81,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.unit.IntOffset
-import kotlin.math.min
 import app.absentmotion.ui.HoldName
 
 private val Divider get() = Am.PreviewBg

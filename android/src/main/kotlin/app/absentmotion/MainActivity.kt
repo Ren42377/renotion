@@ -81,7 +81,6 @@ import app.absentmotion.library.TemplateStore
 import app.absentmotion.model.Layer
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.formatFloats
-import app.absentmotion.model.fontNames
 import app.absentmotion.fonts.FontName
 import kotlinx.coroutines.job
 import app.absentmotion.ui.home.EmbedRequest

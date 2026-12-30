@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import app.absentmotion.ai.AiAction
 import app.absentmotion.ai.AiDevice
 import app.absentmotion.ai.AiEnhance
-import app.absentmotion.ai.AiSmooth
 import app.absentmotion.ai.AiTools
 import app.absentmotion.ai.CutoutQuality
 import app.absentmotion.Feature
@@ -54,14 +53,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import app.absentmotion.ai.AiKind
-import app.absentmotion.ai.MAX_SMOOTH_FRAMES
-import app.absentmotion.ai.aiMarks
-import app.absentmotion.ai.smoothPlan
-import app.absentmotion.export.FrameInterpolation
-import app.absentmotion.export.MotionBlur
-import app.absentmotion.export.SmoothLevel
-import app.absentmotion.ui.export.SmoothingHelp
 import androidx.compose.material3.Icon
 import app.absentmotion.ai.LONG_MATTE_SECONDS
 import app.absentmotion.ai.MAX_MATTE_SECONDS
@@ -70,7 +61,6 @@ import app.absentmotion.ai.NoiseSource
 import app.absentmotion.ai.matteBytes
 import app.absentmotion.ai.matteSeconds
 import app.absentmotion.ai.matteSize
-import app.absentmotion.ai.smoothSource
 import app.absentmotion.model.Layer
 import app.absentmotion.model.Scene
 import kotlin.math.roundToInt
@@ -89,9 +79,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import app.absentmotion.ai.BestCutout
-import app.absentmotion.ai.CutoutChoice
 import app.absentmotion.ai.MAX_TAPS
-import app.absentmotion.ai.MatteEdge
 import app.absentmotion.ai.backgroundMark
 import app.absentmotion.ai.Tap
 import app.absentmotion.ai.frameToView
@@ -111,7 +99,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R
-import app.absentmotion.ui.HoldName
 import app.absentmotion.ui.home.DialogPill
 
 @Composable

@@ -1,6 +1,5 @@
 package app.absentmotion.editor
 
-import app.absentmotion.i18n.UiText
 import app.absentmotion.globalState
 
 import app.absentmotion.R
@@ -23,12 +22,8 @@ import app.absentmotion.model.cutBetween
 import app.absentmotion.model.withAnimation
 import app.absentmotion.model.withEdgeMotions
 import app.absentmotion.model.withTransition
-import app.absentmotion.model.withoutMotionMarks
-import app.absentmotion.model.addEffect
 import app.absentmotion.model.Layer
-import app.absentmotion.model.MediaDeclaration
 import app.absentmotion.model.Scene
-import app.absentmotion.model.mediaUris
 import app.absentmotion.model.XmlNode
 import app.absentmotion.model.Keyframe
 import app.absentmotion.model.Easing

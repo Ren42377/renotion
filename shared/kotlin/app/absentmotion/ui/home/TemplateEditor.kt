@@ -6,7 +6,6 @@ import app.absentmotion.globalState
 import app.absentmotion.ui.theme.pressShape
 import app.absentmotion.model.finiteDouble
 import app.absentmotion.i18n.Ltr
-import app.absentmotion.platform.Uri
 import app.absentmotion.platform.Toast
 import app.absentmotion.platform.BackHandler
 import androidx.compose.foundation.Canvas
@@ -62,7 +61,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import app.absentmotion.platform.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale

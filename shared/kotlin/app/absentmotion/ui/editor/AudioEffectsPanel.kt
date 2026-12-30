@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +30,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -41,18 +39,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.absentmotion.audio.AudioFx
 import app.absentmotion.audio.AudioPresets
-import app.absentmotion.audio.FxKind
 import app.absentmotion.audio.FxParam
 import app.absentmotion.audio.MAX_AUDIO_FX
 import app.absentmotion.audio.audioEffects
-import app.absentmotion.audio.fits
 import app.absentmotion.audio.moveAudioEffect
 import app.absentmotion.audio.updateAudioEffect
 import app.absentmotion.audio.withAudioEffects
@@ -67,7 +62,6 @@ import app.absentmotion.ui.editor.effects.AiMarkRowHeight
 import app.absentmotion.ui.editor.effects.EffectIcons
 import app.absentmotion.ui.editor.panels.px
 import app.absentmotion.ui.theme.Am
-import app.absentmotion.ui.theme.Presence
 import app.absentmotion.ui.editor.panels.CardScope
 import app.absentmotion.ui.editor.panels.CardSwap
 import app.absentmotion.ui.editor.panels.cardAway

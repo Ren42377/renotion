@@ -1,6 +1,5 @@
 package app.absentmotion.ui.editor
 
-import app.absentmotion.editor.keepCopy
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -67,12 +66,10 @@ import app.absentmotion.audio.SoundGroup
 import app.absentmotion.audio.SoundShelf
 import app.absentmotion.audio.SoundSort
 import app.absentmotion.audio.SoundView
-import app.absentmotion.audio.audioDeclaration
 import app.absentmotion.audio.shelves
 import app.absentmotion.audio.showsShelfGrid
 import app.absentmotion.audio.sortedSounds
 import app.absentmotion.editor.EditorState
-import app.absentmotion.editor.addAudio
 import app.absentmotion.platform.BackHandler
 import app.absentmotion.ui.export.ExportIcons
 import app.absentmotion.ui.theme.Am

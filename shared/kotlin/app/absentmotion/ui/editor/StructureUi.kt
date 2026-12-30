@@ -37,7 +37,6 @@ import app.absentmotion.editor.alignClipTimes
 import app.absentmotion.editor.moveClipEdges
 import app.absentmotion.editor.split
 import app.absentmotion.model.canSplitAt
-import app.absentmotion.model.trimEndAt
 import app.absentmotion.model.trimStartAt
 import app.absentmotion.editor.trimChosen
 import app.absentmotion.editor.endChosenAtPlayhead
@@ -80,7 +79,6 @@ import app.absentmotion.editor.distributeSelection
 import app.absentmotion.editor.groupLayersCentred
 import app.absentmotion.editor.setParent
 import app.absentmotion.editor.setParentOfChosen
-import app.absentmotion.editor.unparentChildrenOf
 import app.absentmotion.ui.theme.Am
 import app.absentmotion.ui.theme.Swap
 import app.absentmotion.ui.theme.TilePress

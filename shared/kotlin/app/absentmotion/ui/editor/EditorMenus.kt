@@ -127,7 +127,6 @@ import app.absentmotion.editor.chosenLayers
 import app.absentmotion.editor.duplicateChosen
 import app.absentmotion.editor.pasteCount
 import app.absentmotion.editor.copySelected
-import app.absentmotion.editor.duplicateSelected
 import app.absentmotion.editor.extractAudio
 import app.absentmotion.editor.startTracking
 import app.absentmotion.editor.markIntroEnd

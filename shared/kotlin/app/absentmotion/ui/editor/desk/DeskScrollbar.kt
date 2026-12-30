@@ -25,7 +25,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import app.absentmotion.platform.PlatformFeatures
 import app.absentmotion.ui.theme.Am
 
 private class Range(val position: Float, val total: Float)

@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,7 +97,6 @@ import app.absentmotion.R
 import app.absentmotion.ai.SPLIT_PART_TINTS
 import app.absentmotion.ai.SplitEditSession
 import app.absentmotion.ai.SplitLayers
-import app.absentmotion.ai.SplitPreview
 import app.absentmotion.ai.SplitResult
 import app.absentmotion.export.formatBytes
 import app.absentmotion.platform.LocalContext

@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,7 +50,6 @@ import app.absentmotion.editor.setGain
 import app.absentmotion.editor.toggleKeyframe
 import app.absentmotion.ui.editor.panels.EasingPanel
 import app.absentmotion.ui.editor.panels.PanelIcon
-import app.absentmotion.ui.editor.panels.dimmed
 import app.absentmotion.ui.editor.panels.px
 import androidx.compose.ui.res.stringResource
 import app.absentmotion.R

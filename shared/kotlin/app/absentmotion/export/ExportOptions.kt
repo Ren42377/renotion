@@ -9,7 +9,6 @@ import app.absentmotion.Tier
 import app.absentmotion.i18n.UiText
 import app.absentmotion.i18n.txt
 import app.absentmotion.model.Scene
-import app.absentmotion.model.mediaUris
 import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.roundToInt
