@@ -24,9 +24,6 @@ internal fun videoSizeSample(frames: Int, fps: Int, framePixels: Long = 0): IntA
     return (List(start) { it } + picked.flatMap { g -> (g * window until (g + 1) * window) }).toIntArray()
 }
 
-internal fun videoBytesFromSample(sampledBytes: Long, spreadBytes: Long, spreadFrames: Int, restFrames: Int): Long =
-    sampledBytes - spreadBytes + (spreadBytes.toDouble() * restFrames / spreadFrames).toLong()
-
 internal fun audioTrackBytes(scene: Scene, s: ExportSettings, hasAudio: Boolean): Long =
     if (!hasAudio) 0L else ((if (s.audio.codec == AudioCodec.Pcm) s.audio.sampleRate * s.audio.channels * 2.0 else s.audio.bitrateKbps * 1000L / 8.0) * (scene.totalTime + 1) / 1000.0).toLong()
 

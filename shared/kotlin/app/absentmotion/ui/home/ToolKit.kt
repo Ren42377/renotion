@@ -196,21 +196,8 @@ internal fun ToolBar(
     onSave: ((ToolStep.Done) -> Unit)? = null, share: Boolean = true, onStart: () -> Unit,
 ) {
     val step = work.step
-    val view = LocalView.current
-    app.absentmotion.ui.theme.ThemeFade.Hold(work.running)
-    DisposableEffect(work.running) {
-        view.keepScreenOn = work.running
-        onDispose { view.keepScreenOn = false }
-    }
     Column(Modifier.fillMaxWidth().background(Am.Card).padding(16.dp)) {
-        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
-            when (step) {
-                is ToolStep.Running -> ToolProgress(work, stringResource(running, step.percent), step.percent)
-                is ToolStep.Done -> BarText(doneText, Am.Navy)
-                is ToolStep.Failed -> BarText(stringResource(R.string.tools_failed, step.message), Am.Accent)
-                ToolStep.Ready -> if (hint != null) BarText(hint, if (warn) Am.Accent else Am.Navy)
-            }
-        }
+        ToolStatus(work, step, hint, warn, doneText, running)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when (step) {
@@ -231,7 +218,26 @@ internal fun ToolBar(
 }
 
 @Composable
-internal fun ToolProgress(work: ToolWork, text: String, percent: Int) {
+internal fun ToolStatus(work: ToolWork, step: ToolStep, hint: String?, warn: Boolean, doneText: String, @StringRes running: Int) {
+    val view = LocalView.current
+    val active = step is ToolStep.Running
+    app.absentmotion.ui.theme.ThemeFade.Hold(active)
+    DisposableEffect(view, active) {
+        view.keepScreenOn = active
+        onDispose { view.keepScreenOn = false }
+    }
+    Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
+        when (step) {
+            is ToolStep.Running -> ToolProgress(work, stringResource(running, step.percent), step.percent)
+            is ToolStep.Done -> BarText(doneText, Am.Navy)
+            is ToolStep.Failed -> BarText(stringResource(R.string.tools_failed, step.message), Am.Accent)
+            ToolStep.Ready -> if (hint != null) BarText(hint, if (warn) Am.Accent else Am.Navy)
+        }
+    }
+}
+
+@Composable
+private fun ToolProgress(work: ToolWork, text: String, percent: Int) {
     val download = work.download
     Column(Modifier.fillMaxWidth()) {
         Text(if (download != null) "${stringResource(R.string.ai_downloading_model)} $download%" else text, color = Am.Navy, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

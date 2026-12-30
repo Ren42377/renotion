@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -526,21 +525,8 @@ private fun EditorSlowmoBar(
     onAgain: () -> Unit,
 ) {
     val step = work.step
-    val view = LocalView.current
-    app.absentmotion.ui.theme.ThemeFade.Hold(work.running)
-    DisposableEffect(work.running) {
-        view.keepScreenOn = work.running
-        onDispose { view.keepScreenOn = false }
-    }
     Column(Modifier.fillMaxWidth().background(Am.Card).padding(16.dp)) {
-        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
-            when (step) {
-                is ToolStep.Running -> ToolProgress(work, stringResource(R.string.smooth_slowmo_running, step.percent), step.percent)
-                is ToolStep.Done -> BarText(doneText, Am.Navy)
-                is ToolStep.Failed -> BarText(stringResource(R.string.tools_failed, step.message), Am.Accent)
-                ToolStep.Ready -> BarText(hint, if (warn) Am.Accent else Am.Navy)
-            }
-        }
+        ToolStatus(work, step, hint, warn, doneText, R.string.smooth_slowmo_running)
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             when (step) {
