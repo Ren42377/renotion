@@ -380,12 +380,12 @@ private fun ToolCard(
     val missing = engine == Engine.Missing || engine is Engine.Getting || engine is Engine.Failed
     Row(
         modifier.fillMaxWidth().heightIn(min = 104.dp).clip(theme.shapes.large)
-            .background(if (PlatformFeatures.desktop) theme.colorScheme.surfaceContainerLow else Am.SheetBg)
+            .background(theme.colorScheme.surfaceContainerLow)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(if (PlatformFeatures.desktop) theme.colorScheme.tertiaryContainer else Am.Card, theme.shapes.medium), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(if (PlatformFeatures.desktop) theme.colorScheme.tertiaryContainer else Am.Field, theme.shapes.medium), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(28.dp), tint = theme.colorScheme.onTertiaryContainer)
         }
         Spacer(Modifier.width(16.dp))
@@ -414,7 +414,11 @@ internal fun ToolSheet(
     val launch = LocalToolLaunch.current
     val source = remember { launch.take() }
     val morph = drawer == null && !PlatformFeatures.desktop && !source.isEmpty
-    val shell = if (drawer != null) Am.HomeBg else Am.SheetBg
+    val shell = when {
+        drawer != null -> Am.HomeBg
+        morph -> Am.Card
+        else -> Am.SheetBg
+    }
     val ink = Am.HomeInk
     val fade = app.renotion.ui.theme.rememberWindowFade(onBack, morph)
     val progress = remember(fade) { { fade.alpha.value } }

@@ -85,17 +85,19 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
             ) { state.togglePlayback() }
         }
         if (settings.countIn != 0 || settings.playbackSpeed != 4) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp).background(Am.Accent, CircleShape))
-        val colors = MenuDefaults.itemColors(textColor = Am.OnDark)
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Am.Field) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.play_count_in), color = Am.OnDarkDim, fontSize = 12.sp) }, onClick = {}, enabled = false)
+        val inverted = prominent || desktop && !app.renotion.platform.PlatformFeatures.desktop
+        val menuInk = if (inverted) Am.OnAccent else Am.OnDark
+        val colors = MenuDefaults.itemColors(textColor = menuInk)
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = if (inverted) Am.Accent else Am.Field) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.play_count_in), color = menuInk.copy(alpha = .75f), fontSize = 12.sp) }, onClick = {}, enabled = false)
             listOf(0 to R.string.play_count_off, 1 to R.string.play_count_one, 2 to R.string.play_count_two, 3 to R.string.play_count_three).forEach { (value, label) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.countIn == value) Text("✓", color = Am.Accent) }, colors = colors, onClick = { settings.countIn = value; open = false })
+                DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.countIn == value) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.countIn = value; open = false })
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.a11y_speed), color = Am.OnDarkDim, fontSize = 12.sp) }, onClick = {}, enabled = false)
+            DropdownMenuItem(text = { Text(stringResource(R.string.a11y_speed), color = menuInk.copy(alpha = .75f), fontSize = 12.sp) }, onClick = {}, enabled = false)
             listOf(1 to R.string.play_speed_quarter, 2 to R.string.play_speed_half, 4 to R.string.play_speed_normal).forEach { (value, label) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.playbackSpeed == value) Text("✓", color = Am.Accent) }, colors = colors, onClick = { settings.playbackSpeed = value; open = false })
+                DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.playbackSpeed == value) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.playbackSpeed = value; open = false })
             }
-            if (!desktop) DropdownMenuItem(text = { Text(stringResource(R.string.desk_loop)) }, trailingIcon = { if (settings.loopingPlay) Text("✓", color = Am.Accent) }, colors = colors, onClick = { settings.loopingPlay = !settings.loopingPlay; open = false })
+            if (!desktop) DropdownMenuItem(text = { Text(stringResource(R.string.desk_loop)) }, trailingIcon = { if (settings.loopingPlay) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.loopingPlay = !settings.loopingPlay; open = false })
             if (desktop && app.renotion.ui.adaptive.deskLayout) ShortcutItems(app.renotion.desk.Shortcut.PlayPause, divider = true) { open = false }
         }
     }

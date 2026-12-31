@@ -22,6 +22,10 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -173,7 +177,7 @@ internal fun rememberMorphProgress(): () -> Float {
     LocalMorphClock.current?.let { return it }
     val presence = LocalPresence.current
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { enter.animateTo(1f, tween(MorphMillis, easing = LinearEasing)) }
+    LaunchedEffect(Unit) { enter.animateTo(1f, tween(MenuOpenMs, easing = LinearEasing)) }
     return remember(presence) {
         { if (presence != null && presence.leaving) enter.value * presence.progress.value else enter.value }
     }
@@ -183,6 +187,7 @@ internal fun rememberMorphProgress(): () -> Float {
 internal fun MorphColumn(
     origin: TransformOrigin,
     modifier: Modifier = Modifier,
+    shape: Shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (PlatformFeatures.desktop) {
@@ -201,23 +206,31 @@ internal fun MorphColumn(
                 ?: Rect(Offset(size.width * origin.pivotFractionX * .05f, size.height * origin.pivotFractionY * .05f),
                     Size(size.width * .95f, size.height * .95f))
             val bounds = androidx.compose.ui.geometry.lerp(start, full, t)
-            val radius = minOf(16.dp.toPx(), bounds.size.minDimension / 2)
+            val outline = shape.createOutline(bounds.size, layoutDirection, this)
+            val radius = (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
             mask.reset()
             mask.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
             clipPath(mask) { this@drawWithContent.drawContent() }
         }
     }
     Column(frame.then(modifier)) {
-        Column(Modifier.graphicsLayer { alpha = incomingAlpha(progress()) }, content = content)
+        CompositionLocalProvider(LocalMorphClock provides progress) {
+            Column(Modifier.graphicsLayer { alpha = Motion.EaseOut.transform(((progress() - .38f) / .38f).coerceIn(0f, 1f)) },
+                content = content)
+        }
     }
 }
 
 // Delay only the ink. Row positions and scroll bounds are final on the first frame.
 @Composable
-internal fun Modifier.menuItemReveal(index: Int): Modifier {
+internal fun Modifier.menuItemReveal(index: Int? = null): Modifier {
     val read = LocalMorphClock.current ?: return this
-    return graphicsLayer {
-        val start = .43f + .10f * index.coerceIn(0, 4)
+    var order by remember { mutableIntStateOf(0) }
+    val row = if (index != null) this else onPlaced {
+        order = (it.positionInParent().y / it.size.height.coerceAtLeast(1)).toInt()
+    }
+    return row.graphicsLayer {
+        val start = .43f + .10f * (index ?: order).coerceIn(0, 4)
         alpha = Motion.EaseOut.transform(((read() - start) / .17f).coerceIn(0f, 1f))
     }
 }

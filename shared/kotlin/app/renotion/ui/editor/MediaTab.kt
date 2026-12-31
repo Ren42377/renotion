@@ -283,7 +283,7 @@ private object MediaSpot {
 }
 
 @Composable
-internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrary) {
+internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrary, active: Boolean) {
     val context = LocalContext.current
     var openverse by remember { mutableStateOf(false) }
     if (openverse) OpenversePanel(state, false) { openverse = false }
@@ -330,7 +330,8 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
         if (blocked) context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         else permission.launch(request)
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         library.mediaRevision++
         if (!prefs.getBoolean("asked", false) && !full && !some) {
             prefs.edit().putBoolean("asked", true).apply()

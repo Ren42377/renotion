@@ -97,7 +97,7 @@ object MusicLibrary {
 internal val AudioPermission get() = if (android.os.Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
 
 @Composable
-internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrary) {
+internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrary, active: Boolean) {
     val context = LocalContext.current
     val activity = LocalActivity.current
     var openverse by remember { mutableStateOf(false) }
@@ -135,7 +135,8 @@ internal fun AudioTab(state: EditorState, modifier: Modifier, library: AddLibrar
         scope.launch { state.addSounds(context, uris) }
     }
     fun fromFiles() = MediaPicks.openSounds()
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    androidx.compose.runtime.LaunchedEffect(active) {
+        if (!active) return@LaunchedEffect
         library.audioRevision++
         if (!allowed && !prefs.getBoolean("askedAudio", false)) {
             prefs.edit().putBoolean("askedAudio", true).apply()

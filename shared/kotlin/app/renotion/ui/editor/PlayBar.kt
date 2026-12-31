@@ -90,7 +90,7 @@ fun PlayBar(state: EditorState, modifier: Modifier = Modifier, transportOnly: Bo
                     TransportSurface(onClick = { more = true }, modifier = Modifier.size(48.dp).then(if (previewAnchor != null) Modifier.measureLaunch(previewAnchor) else Modifier)) {
                         Icon(painterResource(R.drawable.symbol_more_vert), stringResource(R.string.home_more))
                     }
-                    DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenu(expanded = more, onDismissRequest = { more = false }, containerColor = androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer) {
                         if (!inlineHistory) {
                             DropdownMenuItem({ Text(stringResource(R.string.play_undo)) },
                                 { more = false; state.undo() }, enabled = state.canUndo)

@@ -595,8 +595,8 @@ fun LayerPanel(state: EditorState, modifier: Modifier = Modifier) {
             EditorPanel.SpriteController -> app.renotion.ui.editor.panels.SpriteControllerPanel(state, layer, Modifier.fillMaxSize())
             EditorPanel.Tools, EditorPanel.EditText, EditorPanel.Effects, EditorPanel.Crop -> {}
         }
-        Box(Modifier.width(2.px).fillMaxHeight().background(PanelDark))
-        if (move) Box(Modifier.align(Alignment.CenterEnd).width(2.px).fillMaxHeight().background(PanelDark))
+        Box(Modifier.width(2.px).fillMaxHeight().background(Am.Panel))
+        if (move) Box(Modifier.align(Alignment.CenterEnd).width(2.px).fillMaxHeight().background(Am.Panel))
     }
     val tabs: @Composable (Modifier) -> Unit = { cell ->
         val names = TransformTabNames

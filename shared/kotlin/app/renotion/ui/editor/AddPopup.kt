@@ -302,7 +302,7 @@ private fun AddCategoryContent(requested: Int, state: EditorState, library: AddL
                     }
                 }
             }) {
-            saved.SaveableStateProvider(page) { TabPage(page, state, library) }
+            saved.SaveableStateProvider(page) { TabPage(page, state, library, active = !dragging && page == requested) }
         }
     }
 }
@@ -311,8 +311,15 @@ internal val SideRailWidth = 64.dp
 internal val LocalSideLibrary = androidx.compose.runtime.compositionLocalOf { false }
 
 @Composable
-private fun TabPage(tab: Int, state: EditorState, library: AddLibrary) {
-    when (tab) { 0 -> ShapePages(state, Modifier.fillMaxSize()); 1 -> MediaTab(state, Modifier.fillMaxSize(), library); 3 -> ObjectPage(state, Modifier.fillMaxSize()); 4 -> TemplatePage(state, Modifier.fillMaxSize()); 5 -> ProjectToolsGrid(state, Modifier.fillMaxSize()); else -> AudioTab(state, Modifier.fillMaxSize(), library) }
+private fun TabPage(tab: Int, state: EditorState, library: AddLibrary, active: Boolean = true) {
+    when (tab) {
+        0 -> ShapePages(state, Modifier.fillMaxSize())
+        1 -> MediaTab(state, Modifier.fillMaxSize(), library, active)
+        2 -> AudioTab(state, Modifier.fillMaxSize(), library, active)
+        3 -> ObjectPage(state, Modifier.fillMaxSize())
+        4 -> TemplatePage(state, Modifier.fillMaxSize())
+        5 -> ProjectToolsGrid(state, Modifier.fillMaxSize())
+    }
 }
 
 internal fun Modifier.railSlide(count: Int, step: androidx.compose.ui.unit.Dp, pick: (Int) -> Unit): Modifier = pointerInput(count, step) {

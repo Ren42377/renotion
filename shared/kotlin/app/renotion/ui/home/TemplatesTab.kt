@@ -1,5 +1,7 @@
 package app.renotion.ui.home
 
+import app.renotion.ui.theme.menuItemReveal
+
 import app.renotion.ui.theme.LocalLaunch
 import app.renotion.ui.theme.LaunchBounds
 import app.renotion.ui.theme.measureLaunch
@@ -304,10 +306,10 @@ private fun Menu(open: Boolean, onOpen: (Boolean) -> Unit, vararg rows: Pair<Pai
             Icon(HomeIcons.More, stringResource(R.string.home_more), Modifier.size(24.dp), tint = Grey)
             HoldName(stringResource(R.string.home_more))
         }
-        Box(Modifier.align(Alignment.BottomEnd).offset(y = 8.dp)) {
+        Box(Modifier.matchParentSize()) {
             RefMenu(open, { onOpen(false) }, Am.Card, RoundedCornerShape(14.dp), Modifier.width(246.dp)) {
                 for ((label, action) in rows) {
-                    Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = action).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal().clickable(onClick = action).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label.first, Modifier.weight(1f), color = Am.HomeInk, fontSize = 16.sp)
                         Icon(label.second, null, Modifier.size(24.dp), tint = Am.HomeInk)
                     }

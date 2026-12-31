@@ -1,5 +1,7 @@
 package app.renotion.ui.editor
 
+import app.renotion.ui.theme.menuItemReveal
+
 import app.renotion.platform.readAtMost
 import app.renotion.ui.AppDialog
 import androidx.compose.foundation.background
@@ -511,7 +513,7 @@ internal fun ChoiceList(items: List<String>, onDismiss: () -> Unit, below: Boole
                 .verticalScroll(rememberScrollState()),
         ) {
             items.forEachIndexed { i, label ->
-                Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onPick(i); onDismiss() }.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal(i).clickable { onPick(i); onDismiss() }.padding(horizontal = 14.dp, vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
                     Text(label, color = Am.OnDark, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

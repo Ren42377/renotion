@@ -1,5 +1,7 @@
 package app.renotion.ui.editor
 
+import app.renotion.ui.theme.menuItemReveal
+
 import app.renotion.ui.editor.panels.buttonLabel
 import app.renotion.ui.adaptive.deskLayout
 import app.renotion.platform.Toast
@@ -193,15 +195,15 @@ internal fun MenuRow(
     onClick: () -> Unit = {},
 ) {
     Box(
-        Modifier.fillMaxWidth().height(if (deskLayout && subText == null) 36.dp else 40.dp)
+        Modifier.fillMaxWidth().heightIn(min = if (deskLayout && subText == null) 36.dp else 48.dp).menuItemReveal()
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .drawBehind { if (divider) drawRect(MenuLine, size = Size(size.width, 1.dp.toPx())) },
     ) {
-        Row(Modifier.fillMaxSize().alpha(if (enabled) 1f else DimAlpha), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (deskLayout) 36.dp else 48.dp).alpha(if (enabled) 1f else DimAlpha), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) Box(Modifier.size(40.dp), Alignment.Center) { Icon(icon, null, Modifier.size(24.dp), tint = Am.OnDark) }
-            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.Center) {
-                Text(text, color = Am.OnDark, fontSize = if (deskLayout) 14.sp else 15.sp, lineHeight = if (subText == null) 20.sp else 19.5.sp, maxLines = 1)
-                if (subText != null) Text(subText, color = Am.OnDark, fontSize = deskSp(10f), lineHeight = 20.5.sp, maxLines = 1)
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp, top = 5.dp, bottom = 5.dp), verticalArrangement = Arrangement.Center) {
+                Text(text, color = Am.OnDark, fontSize = if (deskLayout) 14.sp else 15.sp, lineHeight = if (subText == null) 20.sp else 19.5.sp, maxLines = 2)
+                if (subText != null) Text(subText, color = Am.OnDark, fontSize = deskSp(10f), lineHeight = 20.5.sp, maxLines = 2)
             }
             if (trailing != null) {
                 if (trailingAction == null) Icon(trailing, null, Modifier.padding(end = 7.dp).size(24.dp), tint = Am.OnDark)
@@ -804,7 +806,7 @@ private fun Dropdown(text: String, swatch: Int? = null, options: @Composable Col
             app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
                 app.renotion.ui.theme.MorphColumn(pivot,
                     Modifier.width(fieldWidth).heightIn(max = 330.dp).clip(FieldShape).background(Am.Card)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState()), shape = FieldShape,
                 ) { options { open = false } }
             }
         }
@@ -814,7 +816,7 @@ private fun Dropdown(text: String, swatch: Int? = null, options: @Composable Col
 @Composable
 private fun PickRow(text: String, swatch: Int? = null, divider: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (swatch != null) {
@@ -872,7 +874,7 @@ private fun SavedSizesButton(settings: app.renotion.library.AppSettings, width: 
             app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
                 app.renotion.ui.theme.MorphColumn(pivot,
                     Modifier.width(240.dp).heightIn(max = 330.dp).clip(FieldShape).background(Am.Card)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState()), shape = FieldShape,
                 ) {
                     PickRow(stringResource(R.string.newproject_save_size_title), divider = saved.isNotEmpty()) { open = false; naming = true }
                     saved.forEachIndexed { i, size ->

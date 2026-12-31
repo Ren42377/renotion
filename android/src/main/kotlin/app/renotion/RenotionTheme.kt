@@ -67,7 +67,7 @@ internal fun monochromePalette(fraction: Float): Palette {
     )
     return systemPaletteFrom(scheme, dark).copy(
         HomeBg = bg, PreviewBg = bg, TimelineBg = tone(0xFFFFFFFF, 0xFF141416),
-        Button = tone(0xFFD1D1D6, 0xFF484848), SheetBg = card,
+        Button = tone(0xFFD1D1D6, 0xFF484848), SheetBg = scheme.surfaceContainer,
         Field = scheme.surfaceContainerHigh, Well = scheme.surfaceContainerHighest,
         HomeDrawer = card, SelectionBorder = primary,
     )

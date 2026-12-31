@@ -1,5 +1,7 @@
 package app.renotion.ui.home
 
+import app.renotion.ui.theme.menuItemReveal
+
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 
@@ -136,8 +138,8 @@ private fun LinkImportButton(modifier: Modifier, onLink: () -> Unit) {
     Box(modifier.fillMaxHeight()) {
         HomeImportButton(HomeIcons.Link, stringResource(R.string.home_import_link_row), Modifier.fillMaxSize()) { menu = LinkMenu.Main }
         NativeMenu.overlay?.invoke(Modifier.matchParentSize(), stringResource(R.string.home_import_link_row), items)
-        Box(Modifier.align(Alignment.BottomEnd)) {
-            RefMenu(menu != LinkMenu.None, { menu = LinkMenu.None }, Am.PanelInset, RoundedCornerShape(18.dp), Modifier.width(260.dp).padding(vertical = 6.dp)) {
+        Box(Modifier.matchParentSize()) {
+            RefMenu(menu != LinkMenu.None, { menu = LinkMenu.None }, Am.PanelInset, RoundedCornerShape(14.dp), Modifier.width(260.dp).padding(vertical = 6.dp)) {
                 AnimatedContent(menu, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "linkMenu") { active ->
                     when (active) {
                         LinkMenu.ScanFrom -> Column {
@@ -190,7 +192,7 @@ private fun LinkCameraScan(onClose: () -> Unit, onText: (String) -> Boolean) {
 @Composable
 private fun LinkMenuRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).menuItemReveal().clickable(role = Role.Button, onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

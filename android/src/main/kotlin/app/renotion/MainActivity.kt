@@ -346,6 +346,7 @@ class MainActivity : ComponentActivity() {
                 // The SurfaceView must be laid out and attached before the engine can
                 // present a frame. Keep the outgoing screen opaque above it until then.
                 val homeAlpha = remember { androidx.compose.animation.core.Animatable(if (open == null) 1f else 0f) }
+                val homeVisible by remember { androidx.compose.runtime.derivedStateOf { homeAlpha.value > 0f } }
                 val returning = returningHome
                 var homeLoaded by remember(returning) { mutableStateOf(false) }
                 var waitingForPreview by remember { mutableStateOf(false) }
@@ -373,74 +374,74 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Box(Modifier.fillMaxSize()) {
-                if (open == null && first != null) {
-                    Onboarding(settings, first, { engine }) {
-                        firstRun = null
-                    }
-                } else if (open == null || returning != null || homeAlpha.value > 0f) {
-                    Box(Modifier.fillMaxSize().zIndex(1f).graphicsLayer {
-                        alpha = homeAlpha.value
-                        scaleX = .982f + .018f * alpha
-                        scaleY = scaleX
-                    }.background(Am.HomeBg)) {
-                        val config = LocalConfiguration.current
-                        CompositionLocalProvider(LocalWide provides tabletEditor(config.smallestScreenWidthDp, config.screenWidthDp), LocalTablet provides isTablet(config.smallestScreenWidthDp)) {
-                            if (app.renotion.ui.adaptive.deskLayout) androidx.compose.runtime.SideEffect { homeLoaded = true }
-                            if (app.renotion.ui.adaptive.deskLayout) Column(Modifier.fillMaxSize().background(Am.HomeBg).windowInsetsPadding(WindowInsets.safeDrawing)) {
-                                DeskMenuRow(Am.HomeBg) { app.renotion.desk.DeskBurger(Am.HomeBg.luminance() > 0.5f) { app.renotion.desk.deskMenus(deskMenu) } }
-                                Box(Modifier.fillMaxWidth().weight(1f)) {
-                                    app.renotion.desk.DeskTyping.Track {
-                                        app.renotion.ui.home.DeskHome(
-                                            store, settings, onOpen = ::open, onExport = ::exportFromList,
-                                            imported = if (projectLinkInput == null) imported else emptyList(), onImportShown = { imported = emptyList() },
-                                            onImportFiles = { importUris(it) }, onHomeImport = ::importHomeFiles,
-                                            onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
-                                            onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onSettings = deskMenu::openSettings, changes = projectsChanged,
-                                            newTick = deskNewTick, onCollect = ::collectMedia, engine = { engine },
-                                            onImportLink = { if (!opening && !openingProject) projectLinkInput = "" },
-                                            dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening && deskSheet == null,
-                                        )
+                    if (open == null && first != null) {
+                        Onboarding(settings, first, { engine }) {
+                            firstRun = null
+                        }
+                    } else if (open == null || returning != null || homeVisible) {
+                        Box(Modifier.fillMaxSize().zIndex(1f).graphicsLayer {
+                            alpha = homeAlpha.value
+                            scaleX = .982f + .018f * alpha
+                            scaleY = scaleX
+                        }.background(Am.HomeBg)) {
+                            val config = LocalConfiguration.current
+                            CompositionLocalProvider(LocalWide provides tabletEditor(config.smallestScreenWidthDp, config.screenWidthDp), LocalTablet provides isTablet(config.smallestScreenWidthDp)) {
+                                if (app.renotion.ui.adaptive.deskLayout) androidx.compose.runtime.SideEffect { homeLoaded = true }
+                                if (app.renotion.ui.adaptive.deskLayout) Column(Modifier.fillMaxSize().background(Am.HomeBg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                                    DeskMenuRow(Am.HomeBg) { app.renotion.desk.DeskBurger(Am.HomeBg.luminance() > 0.5f) { app.renotion.desk.deskMenus(deskMenu) } }
+                                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                                        app.renotion.desk.DeskTyping.Track {
+                                            app.renotion.ui.home.DeskHome(
+                                                store, settings, onOpen = ::open, onExport = ::exportFromList,
+                                                imported = if (projectLinkInput == null) imported else emptyList(), onImportShown = { imported = emptyList() },
+                                                onImportFiles = { importUris(it) }, onHomeImport = ::importHomeFiles,
+                                                onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
+                                                onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onSettings = deskMenu::openSettings, changes = projectsChanged,
+                                                newTick = deskNewTick, onCollect = ::collectMedia, engine = { engine },
+                                                onImportLink = { if (!opening && !openingProject) projectLinkInput = "" },
+                                                dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening && deskSheet == null,
+                                            )
+                                        }
                                     }
+                                } else HomeScreen(
+                                    store, settings, onOpen = ::open, onExport = ::exportFromList,
+                                    onReady = { homeLoaded = true },
+                                    imported = if (projectLinkInput == null) imported else emptyList(), onImportShown = { imported = emptyList() },
+                                    onImportFile = { importUris(listOf(it)) }, onHomeImport = ::importHomeFiles,
+                                    onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
+                                    onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onCollect = ::collectMedia, changes = projectsChanged, engine = { engine },
+                                    onImportLink = { if (!opening && !openingProject) projectLinkInput = "" },
+                                    dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening,
+                                )
+                            }
+                            editingTemplate?.let { id ->
+                                TemplateTransition(origin, { editingTemplate = null }) { close ->
+                                    CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(id, engine, settings, onClose = close, onContinue = ::projectFromTemplate) }
                                 }
-                            } else HomeScreen(
-                                onReady = { homeLoaded = true },
-                                store, settings, onOpen = ::open, onExport = ::exportFromList,
-                                imported = if (projectLinkInput == null) imported else emptyList(), onImportShown = { imported = emptyList() },
-                                onImportFile = { importUris(listOf(it)) }, onHomeImport = ::importHomeFiles,
-                                onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,
-                                onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onCollect = ::collectMedia, changes = projectsChanged, engine = { engine },
-                                onImportLink = { if (!opening && !openingProject) projectLinkInput = "" },
-                                dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening,
-                            )
-                        }
-                        editingTemplate?.let { id ->
-                            TemplateTransition(origin, { editingTemplate = null }) { close ->
-                                CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(id, engine, settings, onClose = close, onContinue = ::projectFromTemplate) }
                             }
+                            exportingFromList?.let { ExportScreen(it, 0, engine, settings, fromProjectList = true) { exportingFromList = null } }
+                            app.renotion.ui.export.PresetSharing.preset?.let { app.renotion.ui.export.PresetShareScreen(it, engine, settings) { app.renotion.ui.export.PresetSharing.preset = null } }
+                            LowMemoryNotice()
                         }
-                        exportingFromList?.let { ExportScreen(it, 0, engine, settings, fromProjectList = true) { exportingFromList = null } }
-                        app.renotion.ui.export.PresetSharing.preset?.let { app.renotion.ui.export.PresetShareScreen(it, engine, settings) { app.renotion.ui.export.PresetSharing.preset = null } }
-                        LowMemoryNotice()
                     }
-                }
-                if (open != null) {
-                    Box(Modifier.fillMaxSize().editorDrop(open)) {
-                        val embed = EmbedRequest.templateId
-                        if (embed != null) CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(embed, engine, settings, onClose = { endEmbed(open) }) { scene -> embedTemplate(open, scene) } }
-                        else {
-                            val screen = LocalConfiguration.current
-                            CompositionLocalProvider(LocalWide provides tabletEditor(screen.smallestScreenWidthDp, screen.screenWidthDp), LocalTablet provides isTablet(screen.smallestScreenWidthDp), app.renotion.ui.editor.panels.LocalVibration provides settings.vibration, LocalDensity provides dense) {
-                                key(open) { Ltr { app.renotion.desk.DeskTyping.Track { CompositionLocalProvider(app.renotion.ui.home.LocalImportLink provides { if (!opening && !openingProject) projectLinkInput = "" }, app.renotion.desk.LocalDeskMenu provides deskBurger) { EditorScreen(open, onExit = ::closeEditor) } } } }
+                    if (open != null) {
+                        Box(Modifier.fillMaxSize().editorDrop(open)) {
+                            val embed = EmbedRequest.templateId
+                            if (embed != null) CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(embed, engine, settings, onClose = { endEmbed(open) }) { scene -> embedTemplate(open, scene) } }
+                            else {
+                                val screen = LocalConfiguration.current
+                                CompositionLocalProvider(LocalWide provides tabletEditor(screen.smallestScreenWidthDp, screen.screenWidthDp), LocalTablet provides isTablet(screen.smallestScreenWidthDp), app.renotion.ui.editor.panels.LocalVibration provides settings.vibration, LocalDensity provides dense) {
+                                    key(open) { Ltr { app.renotion.desk.DeskTyping.Track { CompositionLocalProvider(app.renotion.ui.home.LocalImportLink provides { if (!opening && !openingProject) projectLinkInput = "" }, app.renotion.desk.LocalDeskMenu provides deskBurger) { EditorScreen(open, onExit = ::closeEditor) } } } }
+                                }
                             }
+                            if (open.exportOpen) ExportScreen(open.exportScene, open.exportFrame, engine, settings, fromProjectList = false, group = open.inGroup) { open.exportOpen = false }
                         }
-                        if (open.exportOpen) ExportScreen(open.exportScene, open.exportFrame, engine, settings, fromProjectList = false, group = open.inGroup) { open.exportOpen = false }
                     }
-                }
-                if (open != null && (closingEditor || homeAlpha.value > 0f)) {
-                    Box(Modifier.fillMaxSize().zIndex(2f).pointerInput(Unit) { awaitPointerEventScope {
-                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
-                    } })
-                }
+                    if (open != null && (closingEditor || homeVisible)) {
+                        Box(Modifier.fillMaxSize().zIndex(2f).pointerInput(Unit) { awaitPointerEventScope {
+                            while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                        } })
+                    }
                 }
                 app.renotion.mcp.AccessIndicator(ready = first == null && startupChecked)
                 if ((opening || openingProject || waitingForPreview) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
@@ -1045,7 +1046,7 @@ class MainActivity : ComponentActivity() {
                 val thumbnail = store.thumbnailFile(id)
                 val temp = java.io.File(thumbnail.parentFile, thumbnail.name + ".tmp")
                 val saved = withContext(Dispatchers.IO) { store.revision(id) }
-                val drawn = saveThumbnail(scene, closing.timeMs, id, temp)
+                val drawn = kotlinx.coroutines.withTimeoutOrNull(1200) { saveThumbnail(scene, closing.timeMs, id, temp) } == true
                 if (withContext(Dispatchers.IO) { (drawn && saved != null && store.revision(id)?.let {
                     it.fileKey() == saved.fileKey() && it.lastModifiedTime() == saved.lastModifiedTime() && it.size() == saved.size()
                 } == true && temp.renameTo(thumbnail)).also { temp.delete() } }) projectsChanged++

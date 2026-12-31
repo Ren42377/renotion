@@ -944,7 +944,7 @@ private fun ProjectCard(
             }
         } else Box(Modifier.align(Alignment.CenterEnd)) {
             Box(
-                Modifier.size(48.dp).clickable(role = Role.Button, onClick = onMenu).holdToPick(pick, vibrate, onMenu),
+                Modifier.size(48.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh).clickable(role = Role.Button, onClick = onMenu).holdToPick(pick, vibrate, onMenu),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.symbol_more_vert), stringResource(R.string.home_more), Modifier.size(24.dp), tint = colors.onSurfaceVariant)
@@ -971,7 +971,7 @@ private fun ProjectCard(
 internal fun MenuRow(label: String, icon: ImageVector, onClick: () -> Unit, pick: HoldPick? = null, tint: Color = Color.Unspecified) {
     val ink = if (tint == Color.Unspecified) Am.HomeInk else tint
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).then(pick?.row(label, onClick) ?: Modifier)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal().then(pick?.row(label, onClick) ?: Modifier)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1186,7 +1186,7 @@ internal fun RefMenu(
                     androidx.compose.material3.LocalContentColor provides androidx.compose.material3.contentColorFor(color),
                 ) {
                     app.renotion.ui.theme.MorphColumn(pivot, Modifier.shadow(8.dp, shape).background(color)
-                        .then(modifier).heightIn(max = maxHeight).verticalScroll(scroll ?: rememberScrollState()), content)
+                        .then(modifier).heightIn(max = maxHeight).verticalScroll(scroll ?: rememberScrollState()), shape, content)
                 }
             }
         }

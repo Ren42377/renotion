@@ -44,6 +44,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -220,7 +222,29 @@ internal fun GlassSegmentedSelector(
             onItemClick = { index ->
                 currentOnSelect(index)
             },
-            modifier = Modifier.matchParentSize()
+            // Exclude the lens from the original labels. Only the refracted copy
+            // should be visible through clear glass, even on a transparent track.
+            modifier = Modifier.matchParentSize().drawWithCache {
+                val path = androidx.compose.ui.graphics.Path()
+                onDrawWithContent {
+                    if (!hasSelection && !scrubActive) {
+                        drawContent()
+                    } else {
+                        val index = if (rtl) lastIndex - dragAnimation.value else dragAnimation.value
+                        val w = segmentWidthPx * indicatorScaleX(dragAnimation)
+                        val h = size.height * indicatorScaleY(dragAnimation)
+                        val left = (index + .5f) * segmentWidthPx - w / 2
+                        val top = (size.height - h) / 2
+                        path.reset()
+                        path.addRoundRect(androidx.compose.ui.geometry.RoundRect(
+                            androidx.compose.ui.geometry.Rect(left, top, left + w, top + h),
+                            CornerRadius(minOf(w, h) / 2)))
+                        clipPath(path, androidx.compose.ui.graphics.ClipOp.Difference) {
+                            this@onDrawWithContent.drawContent()
+                        }
+                    }
+                }
+            }
         )
         if (hasSelection || scrubActive) Box(
             modifier = Modifier
@@ -288,7 +312,6 @@ private fun SelectorMirror(
 ) {
     val colors = MaterialTheme.colorScheme
     val darkFraction = if (MaterialTheme.colorScheme.primary == Color.White) 1f else 0f
-    val surfaceColor = colors.surface
     val trackAlpha = lerp(TRACK_ALPHA, DARK_TRACK_ALPHA, darkFraction)
     val trackColor = colors.onSurface
     val tintColor = colors.primary
@@ -300,12 +323,6 @@ private fun SelectorMirror(
             .alpha(0f)
             .layerBackdrop(containerBackdrop)
             .drawBehind {
-                val overflow = MIRROR_OVERFLOW.toPx()
-                drawRect(
-                    color = surfaceColor,
-                    topLeft = Offset(-overflow, -overflow),
-                    size = Size(size.width + overflow * 2f, size.height + overflow * 2f)
-                )
                 val tintAlpha = pillFillAlpha(dragAnimation.pressProgress)
                 if (tintAlpha > 0f) {
                     drawRoundRect(
@@ -386,7 +403,7 @@ private fun SelectorRow(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .then(itemModifier(index)).alpha(if (index in dimmed) .45f else 1f),
+                    .then(itemModifier(index)).alpha(if (index in dimmed) .68f else 1f),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconOnly && index in icons.indices) {
@@ -461,7 +478,6 @@ private val SELECTOR_WITH_ICONS_HEIGHT = 52.dp
 private val SELECTOR_LENS_HEIGHT = 10.dp
 private val SELECTOR_LENS_AMOUNT = 14.dp
 private val SELECTOR_INNER_SHADOW = 8.dp
-private val MIRROR_OVERFLOW = 24.dp
 
 private val supportsRefraction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
