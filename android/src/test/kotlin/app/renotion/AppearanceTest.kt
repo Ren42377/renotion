@@ -17,6 +17,29 @@ import java.io.File
 import kotlin.math.abs
 
 class AppearanceTest {
+    @Test fun monochromeRemainsLegibleAndPoppinsIsBundled() {
+        assertEquals(Color.Black, monochromePalette(1f).HomeBg)
+        assertEquals(Color(0xFFFAFAFA), monochromePalette(0f).HomeBg)
+        for (p in listOf(monochromePalette(0f), monochromePalette(1f))) {
+            assertTrue(Accents.contrast(p.HomeInk, p.HomeBg) >= 4.5f)
+            assertTrue(Accents.contrast(p.HomeMid, p.Card) >= 4.5f)
+            assertTrue(Accents.contrast(p.OnAccent, p.Accent) >= 4.5f)
+            assertEquals(p.HomeAccent, p.Accent)
+        }
+        assertEquals("Poppins", UiFonts.androidDefault.family)
+        assertTrue(UiFonts.bundled().any { it.family == UiFonts.androidDefault.family })
+    }
+
+    @Test fun migrationRespectsForcedModesAndCustomBrightness() {
+        fun mode(saved: String?, bg: SystemBackground, dark: Boolean = false) =
+            app.renotion.library.migrateAppearance(saved, bg) { dark }
+        assertEquals("system", mode(null, SystemBackground.Adaptive))
+        assertEquals("system", mode("system", SystemBackground.Amoled))
+        assertEquals("Dark", mode("system", SystemBackground.Black))
+        assertEquals("Dark", mode("custom", SystemBackground.White, true))
+        assertEquals(app.renotion.ui.theme.Themes.DEFAULT, mode("system", SystemBackground.Light))
+    }
+
     private val dark = Color(0xFF17181B)
     private val accentKeys = setOf("Accent", "AccentLit", "AccentGlow", "AccentDeep", "OnAccent", "HomeAccent", "OnNavyAccent", "SelectionBorder")
 

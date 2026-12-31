@@ -1,7 +1,5 @@
 package app.renotion
 
-import android.content.Context
-import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -10,8 +8,6 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -22,7 +18,6 @@ import androidx.compose.ui.unit.dp
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Accents
 import app.renotion.ui.theme.Palette
-import app.renotion.library.SystemBackground
 
 private val RenotionShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -40,13 +35,58 @@ private val RenotionType = Typography().let { type ->
     )
 }
 
-internal fun androidSystemPalette(context: Context, systemDark: Boolean, mode: SystemBackground): Palette {
-    val dark = mode.dark(systemDark)
-    val dynamic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        runCatching { if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) }.getOrNull()
-    } else null
-    val base = dynamic ?: if (dark) darkColorScheme() else lightColorScheme()
-    return systemPaletteFrom(tintSystemSurfaces(base, dark, mode.neutral, mode == SystemBackground.Amoled), dark)
+internal fun monochromePalette(fraction: Float): Palette {
+    val t = fraction.coerceIn(0f, 1f)
+    val dark = t >= .5f
+    fun tone(day: Long, night: Long) = lerp(Color(day), Color(night), t)
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    val bg = tone(0xFFFAFAFA, 0xFF000000)
+    val card = tone(0xFFFFFFFF, 0xFF0A0A0C)
+    val variant = tone(0xFFD6D6D6, 0xFF16161A)
+    val ink = if (dark) Color.White else Color.Black
+    val inverse = if (dark) Color.Black else Color.White
+    val primary = if (dark) Color.White else Color(0xFF0A0A0A)
+    val scheme = base.copy(
+        primary = primary, onPrimary = inverse, surfaceTint = primary,
+        primaryContainer = tone(0xFFE2E2E2, 0xFF3A3A3A), onPrimaryContainer = ink,
+        secondary = tone(0xFF545454, 0xFFB4B4B4), onSecondary = inverse,
+        secondaryContainer = tone(0xFFE9E9E9, 0xFF2E2E2E), onSecondaryContainer = ink,
+        tertiary = tone(0xFF666666, 0xFFAEAEAE), onTertiary = inverse,
+        tertiaryContainer = tone(0xFFF2F2F2, 0xFF242424), onTertiaryContainer = ink,
+        background = bg, onBackground = ink, surface = card, onSurface = ink,
+        surfaceDim = bg, surfaceBright = tone(0xFFFFFFFF, 0xFF3F3F3F),
+        surfaceVariant = variant, onSurfaceVariant = tone(0xFF6B6B6B, 0xFFAEAEAE),
+        surfaceContainerLowest = bg, surfaceContainerLow = card,
+        surfaceContainer = tone(0xFFF4F4F4, 0xFF16161A),
+        surfaceContainerHigh = tone(0xFFFFFFFF, 0xFF262626),
+        surfaceContainerHighest = tone(0xFFECECEC, 0xFF303030),
+        outline = tone(0xFF777777, 0xFF929292), outlineVariant = tone(0xFFE5E5EA, 0xFF38383A),
+        inverseSurface = ink, inverseOnSurface = inverse, inversePrimary = inverse,
+    )
+    return systemPaletteFrom(scheme, dark).copy(
+        HomeBg = bg, Button = tone(0xFFFFFFFF, 0xFF3F3F3F),
+        HomeDrawer = card, SelectionBorder = primary,
+    )
+}
+
+@Composable
+internal fun ObserveAppearance(settings: app.renotion.library.AppSettings) {
+    val system = app.renotion.platform.systemDarkLive()
+    val drag = settings.themeDrag
+    val target = settings.darkness(system)
+    val animated = remember { androidx.compose.animation.core.Animatable(target) }
+    androidx.compose.runtime.LaunchedEffect(target, drag, system) {
+        if (drag != null) {
+            val mid = if (system) 1f else 0f
+            animated.snapTo(if (drag < 1f) mid * (1f - drag) else drag - 1f)
+            Am.palette = monochromePalette(animated.value)
+        } else {
+            animated.animateTo(target, androidx.compose.animation.core.tween(220)) {
+                Am.palette = monochromePalette(value)
+            }
+            Am.palette = monochromePalette(target)
+        }
+    }
 }
 
 internal fun tintSystemSurfaces(colors: ColorScheme, dark: Boolean, neutral: Boolean = false, amoled: Boolean = false): ColorScheme {

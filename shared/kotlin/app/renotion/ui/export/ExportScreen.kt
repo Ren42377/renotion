@@ -1174,6 +1174,17 @@ private fun GifBadge() {
 private fun ResolutionDropdown(shortSide: Int, choices: List<Choice<app.renotion.export.Resolution>>, onReason: (UiText) -> Unit, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val ask = LocalRiskAsk.current
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        app.renotion.ui.home.InlineChoice("", choices.map { it.value.label },
+            choices.indexOfFirst { it.value.shortSide == shortSide }, value = resolutionLabel(shortSide),
+            decoration = { i ->
+                if (choices[i].risky) Icon(ExportIcons.Warning, null, Modifier.size(16.dp), tint = Alert)
+            }) { i ->
+            val c = choices[i]
+            c.tap(c.value.shortSide == shortSide, ask, onReason) { onPick(c.value.shortSide) }
+        }
+        return
+    }
     Box(Modifier.fillMaxWidth().height(44.dp).clickable { open = true }) {
         Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(resolutionLabel(shortSide), Modifier.weight(1f), color = Navy, fontSize = 16.sp)

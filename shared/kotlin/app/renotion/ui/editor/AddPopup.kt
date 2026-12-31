@@ -91,6 +91,7 @@ import app.renotion.ui.editor.panels.buttonLabel
 import app.renotion.ui.theme.Motion
 import app.renotion.ui.theme.Swap
 import app.renotion.ui.theme.TilePress
+import app.renotion.ui.theme.measureLaunch
 import app.renotion.ui.theme.pressScale
 import app.renotion.ui.tutorial.tutorialTarget
 import app.renotion.ui.tutorial.tutorialGuard
@@ -137,12 +138,13 @@ private val DotIdle get() = Am.Caption
 private val Disc get() = Am.Panel
 
 @Composable
-fun AddButton(state: EditorState, modifier: Modifier = Modifier) {
+fun AddButton(state: EditorState, modifier: Modifier = Modifier, anchor: app.renotion.ui.theme.LaunchBounds? = null) {
     if (!app.renotion.platform.PlatformFeatures.desktop) {
         val colors = androidx.compose.material3.MaterialTheme.colorScheme
         Box(modifier.size(73.dp).tutorialGuard(), contentAlignment = Alignment.Center) {
             androidx.compose.material3.FloatingActionButton(
                 onClick = { state.addOpen = true },
+                modifier = if (anchor == null) Modifier else Modifier.measureLaunch(anchor),
                 shape = androidx.compose.material3.MaterialTheme.shapes.large,
                 containerColor = colors.primary, contentColor = colors.onPrimary,
             ) {
@@ -178,7 +180,7 @@ private val Tabs = listOf(
 @Composable
 internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library: AddLibrary, side: (@Composable (content: @Composable () -> Unit, rail: @Composable () -> Unit) -> Unit)? = null) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    BackHandler(side == null && state.toolOpen == 0) { state.addOpen = false }
+    BackHandler(side == null && state.addOpen && state.toolOpen == 0) { state.addOpen = false }
     if (side != null) {
         side({
             Column(Modifier.fillMaxSize()) {

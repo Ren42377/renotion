@@ -792,7 +792,7 @@ private fun Dropdown(text: String, swatch: Int? = null, options: @Composable Col
             Text(text, Modifier.weight(1f), color = Am.Navy, fontSize = 15.sp, maxLines = 1)
             Icon(ChromeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.Navy)
         }
-        Presence(open) {
+        app.renotion.ui.theme.MorphPresence(open) {
             app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
                 app.renotion.ui.theme.MorphColumn(pivot,
                     Modifier.width(180.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)
@@ -860,7 +860,7 @@ private fun SavedSizesButton(settings: app.renotion.library.AppSettings, width: 
             Icon(ChromeIcons.SavePreset, stringResource(R.string.newproject_saved_sizes), Modifier.size(22.dp), tint = Am.Navy)
             HoldName(stringResource(R.string.newproject_saved_sizes))
         }
-        Presence(open) {
+        app.renotion.ui.theme.MorphPresence(open) {
             app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
                 app.renotion.ui.theme.MorphColumn(pivot,
                     Modifier.width(240.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)

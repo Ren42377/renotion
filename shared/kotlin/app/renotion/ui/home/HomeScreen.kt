@@ -340,6 +340,7 @@ fun HomeScreen(
                 goPage(settingsDestination)
             }
         }
+        val toolLaunch = app.renotion.ui.theme.LocalToolLaunch.current
         val action = homeAction(page)
         val showFab = !HomeChrome.systemBar && !covered && action != HomeAction.None && !pager.isScrollInProgress
         val contentBottom = bottom + if (HomeChrome.systemBar) 0.dp else 76.dp
@@ -443,7 +444,7 @@ fun HomeScreen(
         }
         if (showFab && projectMenu == null) HomeFloatingAction(
             action = action,
-            onClick = { if (action == HomeAction.Customize) customizingTools = true else newProject() },
+            onClick = { if (action == HomeAction.Customize) { toolLaunch.capture(fab); customizingTools = true } else newProject() },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 16.dp).measureLaunch(fab),
             expanded = wide,
         )
@@ -1147,7 +1148,7 @@ internal fun RefMenu(
     scroll: androidx.compose.foundation.ScrollState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Presence(expanded) {
+    app.renotion.ui.theme.MorphPresence(expanded) {
         app.renotion.ui.theme.MorphPopup(MenuPosition, onDismiss) { pivot ->
             app.renotion.ui.editor.panels.NativeOverlayLayer {
                 androidx.compose.runtime.CompositionLocalProvider(

@@ -8,6 +8,28 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeNavigationTest {
+    @Test fun glassTracksTheSamePageInBothDirections() {
+        fun pill(position: Float, rtl: Boolean, speed: Float = 0f) =
+            pillBounds(410f, 64f, 5f, 4, position, rtl, 0f, 0f, speed)
+        assertEquals(410f, pill(.75f, false).center.x + pill(.75f, true).center.x, .001f)
+        assertEquals(true, pill(1f, false, 1f).width > pill(1f, false).width)
+        assertEquals(true, pill(-1f, false, 1f).left >= 0f)
+        assertEquals(true, pill(5f, false, 1f).right <= 410f)
+    }
+
+    @Test fun morphSeparatesSourceAndDestinationFades() {
+        val start = Rect(272f, 610f, 328f, 666f)
+        val end = Rect(8f, 120f, 352f, 720f)
+        fun frame(ms: Int) = app.renotion.ui.theme.morphFrame(start, end, 24f, 28f, ms / 500f)
+        assertEquals(start, frame(0).bounds)
+        assertEquals(1f, frame(0).outgoing, .001f)
+        assertEquals(0f, frame(200).outgoing, .001f)
+        assertEquals(0f, frame(200).incoming, .001f)
+        assertEquals(end, frame(500).bounds)
+        assertEquals(28f, frame(500).radius, .001f)
+        assertEquals(1f, frame(500).incoming, .001f)
+    }
+
     @Test fun settingsIsTheFourthTabAndOnlyCreationPagesShowPlus() {
         assertEquals(4, homeDestinationCount)
         assertEquals(3, settingsDestination)

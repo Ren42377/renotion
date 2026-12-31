@@ -126,7 +126,7 @@ internal fun WideEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                 (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize().padding(end = reserve), reserve) }
                 MasterMeter(state, reserve)
                 Box(Modifier.fillMaxSize().padding(end = reserve)) {
-                    Presence(state.previewPanelOpen) {
+                    app.renotion.ui.theme.MorphPresence(state.previewPanelOpen) {
                         PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).tutorialGuard(any = true), previewAnchor.rect)
                     }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))

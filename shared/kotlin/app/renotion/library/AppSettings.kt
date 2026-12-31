@@ -1,6 +1,7 @@
 package app.renotion.library
 
 import app.renotion.R
+import androidx.compose.ui.graphics.luminance
 import app.renotion.i18n.UiText
 import app.renotion.i18n.txt
 import app.renotion.platform.Context
@@ -23,9 +24,15 @@ enum class SystemBackground(val darkOverride: Boolean?, val neutral: Boolean) {
     fun dark(systemDark: Boolean) = darkOverride ?: systemDark
 }
 
+internal fun migrateAppearance(saved: String?, background: SystemBackground, legacyDark: () -> Boolean): String {
+    if (saved == null) return Themes.SYSTEM
+    val dark = if (saved == Themes.SYSTEM) background.darkOverride ?: return Themes.SYSTEM else legacyDark()
+    return if (dark) "Dark" else Themes.DEFAULT
+}
+
 class AppSettings(
     private val context: Context,
-    private val systemPalette: ((Boolean, SystemBackground) -> app.renotion.ui.theme.Palette)? = null,
+    private val mono: ((Float) -> Palette)? = null,
 ) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val demoModeShown = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
@@ -72,9 +79,8 @@ class AppSettings(
             refreshSystemAppearance()
         }
 
-    private var systemLook by mutableStateOf(
-        if (themeState == Themes.SYSTEM) systemPalette?.invoke(systemDarkState, backgroundState) else null,
-    )
+    var themeDrag by mutableStateOf<Float?>(null)
+    fun darkness(system: Boolean) = if (themeState == "Dark" || themeState == Themes.SYSTEM && system) 1f else 0f
     private var customThemeState by mutableStateOf(Themes.custom(context)?.let { it.name ?: "" })
     private var accentState by mutableStateOf(prefs.getString("accent", null)?.toLongOrNull(16)?.toInt())
     private var uiFontState by mutableStateOf(prefs.getString("uiFont", null))
@@ -82,14 +88,15 @@ class AppSettings(
 
     private fun show(palette: app.renotion.ui.theme.Palette) = androidx.compose.runtime.snapshots.Snapshot.global { Am.palette = palette }
 
-    internal fun baseLook() = if (themeState == Themes.SYSTEM) {
-        systemLook ?: Themes.palette(context, themeState, backgroundState.dark(systemDarkState))
+    internal fun baseLook() = mono?.invoke(darkness(systemDarkState)) ?: if (themeState == Themes.SYSTEM) {
+        Themes.palette(context, themeState, backgroundState.dark(systemDarkState))
     } else {
         Themes.palette(context, themeState, systemDarkState)
     }
 
     private fun look(accent: Int? = accentState): Palette {
         val base = baseLook()
+        if (mono != null) return base
         val themed = Accents.apply(base, accent)
         if (themeState != Themes.SYSTEM || accent == null || base.systemColors == null) return themed
         val c = Accents.visibleOn(themed.Accent, base.HomeBg, base.Card, base.Field)
@@ -97,8 +104,16 @@ class AppSettings(
     }
 
     init {
-        if (!prefs.contains("theme")) prefs.edit().putString("theme", themeState).apply()
-        show(look())
+        if (mono != null && !prefs.contains("monoTheme")) {
+            themeState = migrateAppearance(prefs.getString("theme", null), backgroundState) {
+                Themes.palette(context, themeState).HomeBg.luminance() < .5f
+            }
+            prefs.edit().putString("monoTheme", themeState).apply()
+        } else if (mono != null) themeState = prefs.getString("monoTheme", Themes.SYSTEM) ?: Themes.SYSTEM
+        if (mono != null || app.renotion.platform.PlatformFeatures.desktop) {
+            if (!prefs.contains("theme")) prefs.edit().putString("theme", themeState).apply()
+            show(look())
+        }
         val scrims = prefs.getBoolean("scrimCloses", true)
         androidx.compose.runtime.snapshots.Snapshot.global { app.renotion.ui.theme.Scrims.closes = scrims }
         val computer = prefs.getBoolean("computerLayout", true)
@@ -531,28 +546,32 @@ class AppSettings(
     var theme: String
         get() = themeState
         set(value) {
+            if (mono != null) {
+                if (value !in listOf(Themes.SYSTEM, Themes.DEFAULT, "Dark")) return
+                themeState = value
+                prefs.edit().putString("monoTheme", value).apply()
+                return
+            }
             themeState = value
             prefs.edit().putString("theme", value).apply()
             if (value == Themes.SYSTEM) {
                 systemDarkState = app.renotion.platform.systemDark(context)
-                systemLook = systemPalette?.invoke(systemDarkState, backgroundState)
             }
             show(look())
         }
 
     fun refreshSystemAppearance(dark: Boolean = app.renotion.platform.systemDark(context)) {
         if (themeState != Themes.SYSTEM) return
-        val palette = systemPalette?.invoke(dark, backgroundState)
-        if (systemDarkState == dark && systemLook?.toMap() == palette?.toMap()) return
+        if (systemDarkState == dark) return
         systemDarkState = dark
-        systemLook = palette
-        show(look())
+        if (mono == null) show(look())
     }
 
     val systemDark: Boolean get() = systemDarkState
 
     val themes: List<Pair<String, UiText>>
-        get() = listOf(Themes.SYSTEM to txt(R.string.theme_system)) + Palette.BuiltIn.map { it.first to builtInThemeName(it.first) } +
+        get() = if (mono != null) listOf(Themes.SYSTEM to txt(R.string.theme_system), Themes.DEFAULT to txt(R.string.theme_light), "Dark" to txt(R.string.theme_dark))
+        else listOf(Themes.SYSTEM to txt(R.string.theme_system)) + Palette.BuiltIn.map { it.first to builtInThemeName(it.first) } +
             listOfNotNull(customThemeState?.let { Themes.CUSTOM to if (it.isEmpty()) txt(R.string.theme_custom) else txt(R.string.theme_custom_named, it) })
 
     val themeLabel: UiText get() = themes.firstOrNull { it.first == themeState }?.second ?: builtInThemeName(Themes.DEFAULT)

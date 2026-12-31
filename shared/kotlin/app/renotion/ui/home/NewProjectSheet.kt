@@ -4,8 +4,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 
 import app.renotion.ui.theme.morphSurface
-import app.renotion.ui.theme.staggerItem
-import app.renotion.ui.theme.StaggeredItems
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 
 import app.renotion.ui.AppDialog
@@ -330,9 +328,9 @@ fun NewProjectSheet(
     val close: () -> Unit = { if (!creating) closing = true }
     LaunchedEffect(closing) {
         if (closing) {
-            morph.animateTo(0f, androidx.compose.animation.core.tween(200, easing = app.renotion.ui.theme.Motion.EaseIn))
+            morph.animateTo(0f, androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.LinearEasing))
             onClose()
-        } else morph.animateTo(1f, androidx.compose.animation.core.tween(400, easing = androidx.compose.animation.core.LinearEasing))
+        } else morph.animateTo(1f, androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.LinearEasing))
     }
     val create: () -> Unit = create@{
         if (creating || closing) return@create
@@ -371,9 +369,9 @@ fun NewProjectSheet(
                     .padding(horizontal = if (wide) 24.dp else 8.dp, vertical = 8.dp)
                     .widthIn(max = 480.dp).fillMaxWidth()
                     .graphicsLayer { translationY = drag * morph.value }
-                    .morphSurface(source, colors.primary) { morph.value },
+                    .morphSurface(source, colors.surfaceContainerHigh, { morph.value }, painterResource(R.drawable.symbol_add), colors.primary, colors.onPrimary, 28.dp),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = colors.primary, contentColor = colors.onPrimary,
+                color = colors.surfaceContainerHigh, contentColor = colors.onSurface,
             ) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(32.dp).pointerInput(creating, closing) {
@@ -382,9 +380,9 @@ fun NewProjectSheet(
                             onDragEnd = { if (drag > 48.dp.toPx()) close() else drag = 0f },
                         ) { change, dy -> change.consume(); drag = (drag + dy).coerceAtLeast(0f) }
                     }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.staggerItem(0) { morph.value }.size(36.dp, 4.dp).background(colors.onPrimary.copy(alpha = 0.55f), CircleShape))
+                        Box(Modifier.size(36.dp, 4.dp).background(colors.onSurface.copy(alpha = 0.55f), CircleShape))
                     }
-                    ProjectForm(form, settings, scroll, creating, failed, close, create) { morph.value }
+                    ProjectForm(form, settings, scroll, creating, failed, close, create)
                 }
             }
         }
@@ -400,11 +398,10 @@ private fun ProjectForm(
     failed: Boolean,
     onClose: () -> Unit,
     onCreate: () -> Unit,
-    progress: () -> Float,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.staggerItem(0, progress).fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_new_project), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
             IconButton(onClick = onClose, enabled = !creating) {
                 Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel))
@@ -413,7 +410,7 @@ private fun ProjectForm(
         Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large)
             .background(colors.surfaceContainerLow).verticalScroll(scroll)) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
-                StaggeredItems(progress) { ProjectFields(form, settings, card = true) }
+                ChoiceGroup { ProjectFields(form, settings, card = true) }
             }
         }
         if (failed) {
@@ -423,8 +420,8 @@ private fun ProjectForm(
                 liveRegion = LiveRegionMode.Polite
             }, color = colors.onPrimary, style = MaterialTheme.typography.bodyMedium)
         }
-        Button(onClick = onCreate, enabled = !creating, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.onPrimary, contentColor = colors.primary),
-            modifier = Modifier.staggerItem(4, progress).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
+        Button(onClick = onCreate, enabled = !creating, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project))
         }
@@ -464,9 +461,14 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
             }
         }
         Spacer(Modifier.height(16.dp))
-        FormRow(stringResource(R.string.newproject_frame_rate)) { FrameRateField(form) }
+        if (PlatformFeatures.desktop) FormRow(stringResource(R.string.newproject_frame_rate)) { FrameRateField(form) }
+        else InlineChoice(stringResource(R.string.newproject_frame_rate), FrameRates.map { "$it fps" },
+            FrameRates.indexOf(form.fps)) { form.fps = FrameRates[it] }
         Spacer(Modifier.height(16.dp))
-        FormRow(stringResource(R.string.newproject_background)) { BackgroundField(form) }
+        if (PlatformFeatures.desktop) FormRow(stringResource(R.string.newproject_background)) { BackgroundField(form) }
+        else InlineChoice(stringResource(R.string.newproject_background), Backgrounds.map { stringResource(it.name) },
+            if (form.element) Backgrounds.lastIndex else Backgrounds.indexOfFirst { it.argb == form.background }.takeIf { it >= 0 } ?: Backgrounds.lastIndex,
+            enabled = !form.element, decoration = { Swatch(Backgrounds[it].argb) }) { form.background = Backgrounds[it].argb }
         Spacer(Modifier.height(16.dp))
     }
     if (LocalAdaptiveSpace.current?.wide == true) {
@@ -689,6 +691,14 @@ private fun FormRow(label: String, details: List<String> = emptyList(), field: @
 @Composable
 private fun SizeRow(form: Form) {
     val (w, h) = form.size
+    if (!PlatformFeatures.desktop && form.aspect != CUSTOM) {
+        InlineChoice(stringResource(R.string.newproject_resolution) + "\n$w × $h",
+            Resolutions.map { it.second }, Resolutions.indexOfFirst { it.first == form.resolution },
+            value = Resolutions.firstOrNull { it.first == form.resolution }?.second ?: "${form.resolution}p") {
+            form.resolution = Resolutions[it].first
+        }
+        return
+    }
     FormRow(stringResource(R.string.newproject_resolution), listOf(stringResource(R.string.newproject_canvas_size), "$w ⨉ $h")) {
         if (form.aspect == CUSTOM) CustomSize(form) else ResolutionField(form)
     }

@@ -352,7 +352,7 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                     AddActionTile(media.firstOrNull { it.albumId == album }?.album ?: allLabel, ChromeIcons.ChevronDown,
                         Modifier.fillMaxSize(), active = album != null || albumsOpen) { albumsOpen = true }
                     val position = remember { CellDrop() }
-                    Presence(albumsOpen) {
+                    app.renotion.ui.theme.MorphPresence(albumsOpen) {
                         Popup(position, onDismissRequest = { albumsOpen = false }, properties = PopupProperties(focusable = true)) {
                             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
                                 app.renotion.ui.theme.MorphColumn(position.origin, Modifier.width(220.dp).heightIn(max = 300.dp)

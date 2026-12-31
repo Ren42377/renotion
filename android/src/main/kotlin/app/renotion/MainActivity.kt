@@ -83,7 +83,6 @@ import app.renotion.library.TemplateStore
 import app.renotion.model.Layer
 import app.renotion.model.XmlNode
 import app.renotion.model.formatFloats
-import app.renotion.fonts.FontName
 import kotlinx.coroutines.job
 import app.renotion.ui.home.EmbedRequest
 import app.renotion.ui.home.TemplateEditor
@@ -243,7 +242,7 @@ class MainActivity : ComponentActivity() {
         getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(devices, null)
         store = ProjectStore(this)
         app.renotion.ui.theme.Themes.device = app.renotion.ui.theme.Themes.deviceFor(false, resources.configuration.smallestScreenWidthDp)
-        settings = AppSettings(this, systemPalette = { dark, mode -> androidSystemPalette(this, dark, mode) })
+        settings = AppSettings(this, mono = ::monochromePalette)
         followScreenSize(resources.configuration)
         if (BuildConfig.DEBUG) app.renotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)
         app.renotion.platform.DeskDetect.refresh(this)
@@ -300,7 +299,6 @@ class MainActivity : ComponentActivity() {
         watchMemory()
         TestHooks.start(this)
         lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { settings.openGl }.drop(1).collect { engine.restart() } }
-        engine.fonts?.let { fonts -> lifecycleScope.launch { fonts.revision.collect { settings.uiFont?.takeIf { FontName.parse(it).source == "imported" && fonts.localFile(it) == null }?.let { settings.uiFont = null } } } }
         lifecycleScope.launch { engineWorks() }
         firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
@@ -311,7 +309,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) receiveAlightLink(intent)
         setContent {
             app.renotion.ui.theme.ThemeFadeHost {
-            app.renotion.ui.theme.FollowSystemTheme(settings)
+            ObserveAppearance(settings)
             val open = editor
             val editorTheme = (open != null && open.toolOpen == 0) || editingTemplate != null
             RenotionTheme(editorTheme) { app.renotion.ui.theme.UiFontHost(settings) {

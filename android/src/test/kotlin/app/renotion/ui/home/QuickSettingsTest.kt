@@ -11,7 +11,7 @@ class QuickSettingsTest {
     }
 
     @Test fun savedOrderIsKeptBehindTheAppCard() {
-        assertEquals(listOf("app", "font", "about", "theme"), quickSettings(listOf("font", " about", "unknown", "theme", "font")))
+        assertEquals(listOf("app", "about", "theme"), quickSettings(listOf("font", " about", "unknown", "theme", "font")))
         assertEquals(listOf("app"), quickSettings(listOf("")))
     }
 
@@ -23,7 +23,7 @@ class QuickSettingsTest {
     }
 
     @Test fun addAndRemoveStillWork() {
-        assertEquals(QuickDefault + "font", quickSettings(QuickDefault + "font"))
+        assertEquals(QuickDefault, quickSettings(QuickDefault + "font"))
         assertEquals(QuickDefault - "help", quickSettings(QuickDefault - "help"))
     }
 }

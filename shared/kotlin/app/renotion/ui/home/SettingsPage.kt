@@ -179,7 +179,7 @@ private fun SettingsList(
                 .recordGlassSource(source).background(Am.HomeBg).verticalScroll(scroll)
                 .padding(horizontal = 16.dp).padding(top = headerHeight + 8.dp, bottom = bottomPadding + 20.dp),
             verticalArrangement = Arrangement.spacedBy(spacing),
-        ) { content() }
+        ) { ChoiceGroup { content() } }
         Box(Modifier.fillMaxWidth().onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
             .clip(androidx.compose.ui.graphics.RectangleShape)
             .glassBackdrop(source, { offset }, Am.HomeBg, 0.78f, 14.dp).pointerInput(Unit) {}) {
@@ -247,7 +247,7 @@ private fun SettingsGroup(@StringRes title: Int, links: List<SettingsLink>) {
             val top = if (index == 0) 22.dp else 6.dp
             val bottom = if (index == links.lastIndex) 22.dp else 6.dp
             val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
-            Box {
+            if (link.dropdown != null) Box(Modifier.clip(shape)) { link.dropdown.invoke() } else {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 52.dp).enterFade(5.dp, 30 * index.coerceAtMost(4)).clip(shape).background(brush)
                         .clickable(role = Role.Button, onClick = link.open).padding(horizontal = 16.dp, vertical = 7.dp),
@@ -260,9 +260,8 @@ private fun SettingsGroup(@StringRes title: Int, links: List<SettingsLink>) {
                         Text(it, Modifier.widthIn(max = 108.dp), color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    Icon(if (link.dropdown == null) icon("chev") else HomeIcons.ChevronDown, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                    Icon(icon("chev"), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                 }
-                link.dropdown?.invoke()
             }
         }
     }
@@ -278,22 +277,16 @@ private fun Main(
 ) {
     val context = LocalContext.current
     val connector = app.renotion.mcp.LocalMcp.current
-    var languageOpen by remember { mutableStateOf(false) }
     val current = currentLanguage(context)
     val languages = remember(current) { app.renotion.i18n.AppLanguage.suggestedOrder(current) }
     val general = listOf(
         sectionLink(SettingsSection.Customization, settings.themeLabel.text(), onOpen),
         SettingsLink(stringResource(R.string.settings_language), icon("globe"), current.nativeName, dropdown = {
-            RefMenu(languageOpen, { languageOpen = false }, Am.Navy, RoundedCornerShape(16.dp),
-                Modifier.widthIn(min = 220.dp, max = 280.dp), maxHeight = 360.dp) {
-                languages.forEach { language ->
-                    ThemeItem(language.nativeName, language == current) {
-                        languageOpen = false
-                        if (language != current) app.renotion.i18n.applyLanguage(context, language)
-                    }
-                }
+            InlineChoice(stringResource(R.string.settings_language), languages.map { it.nativeName },
+                languages.indexOf(current), icon = icon("globe")) { i ->
+                if (languages[i] != current) app.renotion.i18n.applyLanguage(context, languages[i])
             }
-        }) { languageOpen = true },
+        }) {},
         sectionLink(SettingsSection.Advanced, onOpen = onOpen),
     )
     val connectorLink = connector?.let {

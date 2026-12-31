@@ -65,6 +65,7 @@ import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Motion
 import androidx.compose.animation.core.tween
 import app.renotion.ui.theme.Presence
+import app.renotion.ui.theme.morphSurface
 import app.renotion.ui.theme.Swap
 import app.renotion.ui.theme.enterFade
 import app.renotion.ui.theme.presence
@@ -347,7 +348,7 @@ private fun PhoneEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: 
                     Preview(state, Modifier.fillMaxSize())
                     app.renotion.ui.theme.ProjectTransition(state.projectId, Modifier.fillMaxSize())
                     (state.drawing as? app.renotion.editor.PointMode)?.let { PointOverlay(state, it, Modifier.fillMaxSize()) }
-                    Presence(state.previewPanelOpen) {
+                    app.renotion.ui.theme.MorphPresence(state.previewPanelOpen) {
                         PreviewModePanel(state, Modifier.align(Alignment.CenterEnd).tutorialGuard(any = true), previewAnchor.rect)
                     }
                     AnimateButton(state, Modifier.align(Alignment.BottomEnd))
@@ -385,7 +386,7 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
         when {
             state.sourcePick != null -> "pick"
             state.drawing is app.renotion.editor.PointMode -> "points" to state.easingOpen
-            state.addOpen -> "add"
+            state.addOpen -> if (app.renotion.platform.PlatformFeatures.desktop) "add" else "button"
             MultiSelect.active -> "multi"
             state.selectedId == null -> "button"
             state.panel == EditorPanel.Tools -> if (state.volumeOpen) "volume" to state.easingOpen else "tools"
@@ -406,6 +407,23 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
                 }
             } else {
                 Box(lower.height(PanelHeight).background(Am.Panel).tutorialTarget("panel")) { (state.drawing as? app.renotion.editor.PointMode)?.let { PointPanel(state, it) } }
+            }
+            !app.renotion.platform.PlatformFeatures.desktop && (state.addOpen || (!MultiSelect.active && state.selectedId == null)) -> {
+                val anchor = remember { app.renotion.ui.theme.LaunchBounds() }
+                val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+                androidx.compose.runtime.LaunchedEffect(state.addOpen) {
+                    val goal = if (state.addOpen) 1f else 0f
+                    progress.animateTo(goal, androidx.compose.animation.core.tween(
+                        (500 * kotlin.math.abs(goal - progress.value)).toInt(), easing = androidx.compose.animation.core.LinearEasing))
+                }
+                if (!state.addOpen && progress.value == 0f) {
+                    if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)
+                    AddButton(state, Modifier.align(Alignment.BottomEnd).tutorialTarget("add"), anchor)
+                } else {
+                    AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel")
+                        .morphSurface(anchor.rect, Am.Button, { progress.value },
+                            androidx.compose.ui.res.painterResource(R.drawable.symbol_add), Am.Accent, Am.OnAccent, 16.dp), addLibrary)
+                }
             }
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)
             MultiSelect.active -> MultiBar(state, lower.height(48.dp))

@@ -152,7 +152,7 @@ const val WindowFadeMs = 140
 
 private const val StillOpenMs = 250L
 
-class WindowFade internal constructor(private val scope: kotlinx.coroutines.CoroutineScope, private val onClose: () -> Unit) {
+class WindowFade internal constructor(private val scope: kotlinx.coroutines.CoroutineScope, private val morph: Boolean, private val onClose: () -> Unit) {
     internal val alpha = Animatable(0f)
     private var closing = false
 
@@ -160,7 +160,8 @@ class WindowFade internal constructor(private val scope: kotlinx.coroutines.Coro
         if (closing) return
         closing = true
         scope.launch {
-            alpha.animateTo(0f, tween(Motion.ExitMs, easing = Motion.EaseIn))
+            if (morph) alpha.animateTo(0f, tween(MorphMillis, easing = androidx.compose.animation.core.LinearEasing))
+            else alpha.animateTo(0f, tween(Motion.ExitMs, easing = Motion.EaseIn))
             onClose()
             kotlinx.coroutines.delay(StillOpenMs)
             closing = false
@@ -176,9 +177,9 @@ fun rememberWindowFade(onClose: () -> Unit): WindowFade = rememberWindowFade(onC
 internal fun rememberWindowFade(onClose: () -> Unit, morph: Boolean): WindowFade {
     val scope = rememberCoroutineScope()
     val latest by androidx.compose.runtime.rememberUpdatedState(onClose)
-    val fade = remember { WindowFade(scope) { latest() } }
+    val fade = remember { WindowFade(scope, morph) { latest() } }
     LaunchedEffect(fade) {
-        if (morph) fade.alpha.animateTo(1f, tween(360, easing = androidx.compose.animation.core.LinearEasing))
+        if (morph) fade.alpha.animateTo(1f, tween(MorphMillis, easing = androidx.compose.animation.core.LinearEasing))
         else fade.alpha.animateTo(1f, tween(WindowFadeMs, easing = Motion.EaseOut))
     }
     return fade
@@ -641,7 +642,7 @@ internal fun TemplateTransition(origin: LaunchBounds, close: () -> Unit, content
             close()
         } else p.animateTo(1f, tween(340, easing = androidx.compose.animation.core.LinearEasing))
     }
-    Box(Modifier.fillMaxSize().morphSurface(rect, Am.HomeBg) { p.value }.background(Am.HomeBg).staggerItem(0) { p.value }) {
+    Box(Modifier.fillMaxSize().morphSurface(rect, Am.HomeBg, { p.value }).background(Am.HomeBg)) {
         content { closing = true }
     }
 }

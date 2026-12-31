@@ -1,6 +1,15 @@
 package app.renotion.ui.home
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -159,29 +168,65 @@ internal fun HomeBottomNavigation(
     val entries = destinations.take(pager.pageCount)
     val colors = MaterialTheme.colorScheme
     val light = Am.homeIsLight
-    val glassTint = if (light) Color(0xFFF8F8F8) else Color(0xFF242424)
+    val glassTint = if (light) Color(0xFFFFFFFF) else Color(0xFF303030)
     val innerTint = colors.primary.copy(alpha = 1f)
     var pull by remember { mutableFloatStateOf(0f) }
     val resistance = remember { androidx.compose.animation.core.Animatable(0f) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val haptics = LocalHapticFeedback.current
     val feedback by rememberUpdatedState(vibrate)
+    var pressed by remember { mutableStateOf(false) }
+    var speed by remember { mutableFloatStateOf(0f) }
+    val press by animateFloatAsState(if (pressed) 1f else 0f, spring(1f, 1000f), label = "lens")
+    val bounce by animateFloatAsState(if (pressed) 1f else 0f, spring(.65f, 250f), label = "lift")
+    val stretchVelocity by animateFloatAsState(speed, spring(.5f, 300f), label = "stretch")
+    val lensLayer = rememberGraphicsLayer()
+    val lens = if (android.os.Build.VERSION.SDK_INT >= 33 && backdrop != null)
+        remember { runCatching { PillLens() }.getOrNull() } else null
+    fun bounds(width: Float, height: Float, inset: Float): Rect {
+        val progress = pager.currentPage + pager.currentPageOffsetFraction
+        return pillBounds(width, height, inset, entries.size, progress, rtl, pull + resistance.value, bounce, stretchVelocity)
+    }
     Row(
         modifier.heightIn(min = HomeNavHeight)
             .shadow(5.dp, CircleShape, clip = false).clip(CircleShape)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(false, PointerEventPass.Initial)
+                    pressed = bounds(size.width.toFloat(), size.height.toFloat(), 5.dp.toPx()).contains(down.position)
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        pressed = false
+                        speed = 0f
+                    }
+                }
+            }
+            .drawWithCache {
+                onDrawWithContent {
+                    if (press <= .001f || lens == null || android.os.Build.VERSION.SDK_INT < 33) {
+                        drawContent()
+                    } else {
+                        val area = bounds(size.width, size.height, 5.dp.toPx())
+                        lensLayer.record { this@onDrawWithContent.drawContent() }
+                        lensLayer.renderEffect = lens.effect(area, press, density)
+                        drawLayer(lensLayer)
+                    }
+                }
+            }
             .glassBackdrop(backdrop, backdropOrigin, glassTint, 0.55f, blurRadius = 19.dp)
             .drawWithCache {
                 onDrawBehind {
-                    val inset = 5.dp.toPx()
-                    val step = (size.width - 2 * inset) / entries.size
-                    val progress = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, entries.lastIndex.toFloat())
-                    val visual = if (rtl) entries.lastIndex - progress else progress
-                    val edge = pull + resistance.value
-                    val stretch = abs(pager.currentPageOffsetFraction) * 0.22f + abs(edge)
-                    val pill = Size((step * (1f + stretch) - 4.dp.toPx()).coerceAtLeast(1f), (size.height - 2 * inset) / (1f + stretch * 0.55f))
-                    val place = Offset(inset + step * visual + (step - pill.width) / 2 + edge * step * 0.42f, (size.height - pill.height) / 2)
-                    val round = CornerRadius(pill.height / 2)
-                    drawRoundRect(innerTint, topLeft = place, size = pill, cornerRadius = round)
+                    val area = bounds(size.width, size.height, 5.dp.toPx())
+                    val round = CornerRadius(area.height / 2f)
+                    drawRoundRect(innerTint, area.topLeft, area.size, round, alpha = 1f - .89f * press)
+                    if (press > 0f) drawRoundRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = .26f), Color.Transparent, Color.Black.copy(alpha = .08f)),
+                            area.top, area.bottom),
+                        area.topLeft, area.size, round, alpha = press)
                 }
             }
             .pointerInput(pager, rtl, haptics) {
@@ -195,6 +240,7 @@ internal fun HomeBottomNavigation(
                 try {
                     detectHorizontalDragGestures(
                         onDragStart = {
+                            pressed = true
                             velocity.resetTracking()
                             lastMove = 0L
                             excess = 0f
@@ -236,6 +282,7 @@ internal fun HomeBottomNavigation(
                             change.consume()
                             val slot = ((size.width - 10.dp.toPx()) / entries.size).coerceAtLeast(1f)
                             velocity.addPosition(change.uptimeMillis, change.position)
+                            speed = (abs(delta) / slot * 6f).coerceAtMost(1f)
                             lastMove = System.nanoTime()
                             val raw = position + (if (rtl) -delta else delta) / slot
                             position = homeDragPosition(position, delta, slot, rtl, entries.lastIndex)
@@ -258,7 +305,7 @@ internal fun HomeBottomNavigation(
         entries.forEachIndexed { index, destination ->
             val selected = pager.settledPage == index
             val strength = (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - index)).coerceIn(0f, 1f)
-            val tint = if (pager.currentPage == index) colors.onPrimary else colors.onSurface
+            val tint = if (pager.currentPage == index && press < .5f) colors.onPrimary else colors.onSurface
             Column(
                 Modifier.weight(1f).heightIn(min = HomeNavHeight).clip(CircleShape)
                     .selectable(selected, role = Role.Tab) { onPage(index) }
@@ -266,9 +313,13 @@ internal fun HomeBottomNavigation(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
             ) {
+                val zoom = Modifier.size(22.dp).graphicsLayer {
+                    scaleX = 1f + .2f * strength * bounce
+                    scaleY = scaleX
+                }
                 if (destination.icon == destination.selectedIcon) {
-                    Icon(painterResource(destination.icon), null, Modifier.size(22.dp), tint = tint)
-                } else Box(Modifier.size(22.dp)) {
+                    Icon(painterResource(destination.icon), null, zoom, tint = tint)
+                } else Box(zoom) {
                     Icon(painterResource(destination.icon), null, Modifier.size(22.dp), tint = tint.copy(alpha = 1f - strength))
                     Icon(painterResource(destination.selectedIcon), null, Modifier.size(22.dp), tint = tint.copy(alpha = strength))
                 }
@@ -328,3 +379,50 @@ internal fun HomeNavigationRail(
 
 internal fun homeReleasePage(position: Float, velocity: Float, last: Int): Int =
     (position + (velocity * 0.095f).coerceIn(-0.42f, 0.42f)).roundToInt().coerceIn(0, last)
+
+internal fun pillBounds(
+    width: Float, height: Float, inset: Float, count: Int, progress: Float, rtl: Boolean,
+    pull: Float, lift: Float, speed: Float,
+): Rect {
+    val step = ((width - 2 * inset) / count).coerceAtLeast(1f)
+    val position = progress.coerceIn(0f, count - 1f)
+    val visual = if (rtl) count - 1f - position else position
+    val stretch = abs(position - position.roundToInt()) * .22f + abs(pull) + speed.coerceIn(0f, 1f) * .18f
+    val w = (step * (1f + stretch + lift * .08f) - inset * .8f).coerceIn(1f, width.coerceAtLeast(1f))
+    val h = ((height - 2 * inset + inset * lift) / (1f + stretch * .55f)).coerceAtLeast(1f)
+    val x = (inset + step * (visual + .5f + pull * .42f) - w / 2).coerceIn(0f, (width - w).coerceAtLeast(0f))
+    return Rect(Offset(x, (height - h) / 2), Size(w, h))
+}
+
+@androidx.annotation.RequiresApi(33)
+private class PillLens {
+    private val shader = android.graphics.RuntimeShader("""
+        uniform shader content;
+        uniform float4 capsule;
+        uniform float pressure;
+        uniform float dp;
+        half4 main(float2 p) {
+            float2 q = p - capsule.xy;
+            float r = min(capsule.z, capsule.w);
+            float span = capsule.z - r;
+            q.x -= clamp(q.x, -span, span);
+            float depth = r - length(q);
+            if (depth <= 0.0) return content.eval(p);
+            float edge = 1.0 - smoothstep(0.0, 10.0 * dp, depth);
+            float2 offset = q / max(1.0, r) * (14.0 * dp * pressure * edge);
+            half4 pixel = content.eval(p - offset);
+            pixel.r = content.eval(p - offset * 1.04).r;
+            pixel.b = content.eval(p - offset * 0.96).b;
+            float shade = 1.0 - smoothstep(0.0, 8.0 * dp, depth);
+            float reflection = (-q.y / max(r, 1.0) * 0.16 - 0.03) * shade;
+            return mix(content.eval(p), half4(clamp(pixel.rgb + half3(reflection), 0.0, 1.0), pixel.a),
+                half(pressure * smoothstep(0.0, dp, depth)));
+        }
+    """)
+    fun effect(rect: Rect, pressure: Float, density: Float): androidx.compose.ui.graphics.RenderEffect {
+        shader.setFloatUniform("capsule", rect.center.x, rect.center.y, rect.width / 2, rect.height / 2)
+        shader.setFloatUniform("pressure", pressure.coerceIn(0f, 1f))
+        shader.setFloatUniform("dp", density)
+        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+    }
+}

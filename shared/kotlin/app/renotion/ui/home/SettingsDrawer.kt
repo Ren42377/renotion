@@ -137,7 +137,7 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
 }
 
 internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")
-internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")
+internal val QuickAll = QuickDefault + (if (DESK) listOf("accent", "font") else emptyList()) + listOf("duration", "vibration", "transition")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() } ?: QuickDefault
 
@@ -198,10 +198,7 @@ private fun Pill(label: String, fill: Color, ink: Color, modifier: Modifier = Mo
 @Composable
 internal fun CustomizationAppearanceRows(settings: AppSettings) {
     ThemeRow(settings)
-    if (settings.theme == Themes.SYSTEM && !app.renotion.platform.PlatformFeatures.desktop) {
-        Divider(16.dp)
-        BackgroundRow(settings)
-    }
+    if (!DESK) return
     if (DESK) {
         Divider(16.dp)
         HomePictureRows(settings)
@@ -444,9 +441,7 @@ private fun ChoicesBlock(@StringRes label: Int, note: (@Composable () -> Unit)? 
         if (note != null) Box(Modifier.padding(start = 5.dp, end = 5.dp, bottom = 8.dp)) { note() }
         return
     }
-    PickerRow(label) { wide ->
-        androidx.compose.runtime.CompositionLocalProvider(LocalWidePicker provides wide) { choices() }
-    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalChoiceTitle provides stringResource(label)) { choices() }
     if (note != null) {
         note()
         Spacer(Modifier.height(8.dp))
@@ -748,6 +743,12 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, onChan
 
 @Composable
 private fun DurationRow(settings: AppSettings) {
+    if (!DESK) {
+        val durations = AppSettings.LAYER_DURATIONS
+        InlineChoice(stringResource(R.string.new_layer_length), durations.map { "${it}s" },
+            durations.indexOf(settings.defaultLayerDuration)) { settings.defaultLayerDuration = durations[it] }
+        return
+    }
     var open by remember { mutableStateOf(false) }
     val bubble = LocalSettingsBubble.current
     val shape = RoundedCornerShape(10.dp)
@@ -780,6 +781,7 @@ private fun DurationRow(settings: AppSettings) {
 
 @Composable
 private fun ThemeRow(settings: AppSettings) {
+    if (!DESK) { ThemeSelector(settings); return }
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var making by remember { mutableStateOf(false) }
@@ -1024,17 +1026,12 @@ private fun OptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-private val LocalWidePicker = androidx.compose.runtime.compositionLocalOf { false }
+private val LocalChoiceTitle = androidx.compose.runtime.compositionLocalOf { "" }
 
 @Composable
 private fun Choices(labels: List<Int>, chosen: Int, onPick: (Int) -> Unit) {
     if (!DESK) {
-        var open by remember { mutableStateOf(false) }
-        PickerBox(stringResource(labels.getOrElse(chosen) { R.string.settings_choose_option }), null, open, { open = true }, { open = false }, LocalWidePicker.current) {
-            labels.forEachIndexed { index, label ->
-                ThemeItem(stringResource(label), index == chosen) { open = false; onPick(index) }
-            }
-        }
+        InlineChoice(LocalChoiceTitle.current, labels.map { stringResource(it) }, chosen, onPick = onPick)
         return
     }
     val shape = RoundedCornerShape(6.dp)
