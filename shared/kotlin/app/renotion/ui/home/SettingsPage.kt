@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import app.renotion.ui.AppDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -111,8 +110,6 @@ internal enum class SettingsSection(@StringRes val title: Int, val icon: String)
     Tools(R.string.home_tab_tools, "tools"),
     Advanced(R.string.settings_section_advanced, "alert"),
 }
-
-private val Ease = tween<Float>(280, easing = FastOutSlowInEasing)
 
 @Composable
 internal fun SettingsPage(

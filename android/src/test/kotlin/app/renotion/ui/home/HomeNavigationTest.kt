@@ -8,6 +8,24 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeNavigationTest {
+    @Test fun liquidChoiceRespectsDirectionBoundsAndCancellation() {
+        assertEquals(0, selectorIndex(10f, 90f, 3, false))
+        assertEquals(2, selectorIndex(10f, 90f, 3, true))
+        assertEquals(0, selectorIndex(280f, 90f, 3, true))
+        assertEquals(2, selectorStop(0, 2, .1f, false, false, 2))
+        assertEquals(1, selectorStop(0, 2, 1.4f, true, false, 2))
+        assertEquals(2, selectorStop(0, 1, 3f, true, false, 2))
+        assertEquals(0, selectorStop(0, 1, 1.8f, true, true, 2))
+    }
+
+    @Test fun addCategoryMotionStartsBelowAndSettlesInPlace() {
+        assertEquals(12f, app.renotion.ui.editor.categoryTranslation(0f, false), 0f)
+        assertEquals(28f, app.renotion.ui.editor.categoryTranslation(0f, true), 0f)
+        assertEquals(0f, app.renotion.ui.editor.categoryTranslation(1f, true), 0f)
+        assertEquals(100, app.renotion.ui.editor.CategoryExitMs)
+        assertEquals(240, app.renotion.ui.editor.CategoryEnterMs)
+    }
+
     @Test fun glassTracksTheSamePageInBothDirections() {
         fun pill(position: Float, rtl: Boolean, speed: Float = 0f) =
             pillBounds(410f, 64f, 5f, 4, position, rtl, 0f, 0f, speed)

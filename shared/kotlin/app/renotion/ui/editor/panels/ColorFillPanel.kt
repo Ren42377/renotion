@@ -146,6 +146,29 @@ private val TabActive get() = Am.PanelInset
 @Composable
 private fun FillTabs(state: EditorState, layer: Layer, media: Boolean, modifier: Modifier, onMediaTab: (Boolean) -> Unit) {
     val type = layer.fillType
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        val stored = layer.node["fillImage"] != null || layer.node["fillVideo"] != null
+        val mediaEnabled = stored || layer.kind in listOf("text", "shape", "embedScene")
+        app.renotion.ui.home.GlassSegmentedSelector(
+            listOf(R.string.none, R.string.color, R.string.a11y_gradient, R.string.add_tab_media).map { stringResource(it) },
+            if (media) 3 else listOf("none", "color", "gradient", "media").indexOf(type),
+            { i ->
+                if (i < 3) {
+                    onMediaTab(false)
+                    state.editSelected { l ->
+                        val next = l.withFill(listOf("none", "color", "gradient")[i])
+                        if (i == 2 && next.node.child("gradient") == null) next.withGradient(next.gradient) else next
+                    }
+                } else if (mediaEnabled && type != "media") {
+                    if (stored) state.editSelected { it.withFill("media") } else onMediaTab(true)
+                }
+            }, modifier,
+            icons = listOf(PanelIcons.FillNone, PanelIcons.PaintBucket, PanelIcons.FillGradient, PanelIcons.FillMedia)
+                .map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) },
+            iconOnly = true, dimmed = if (mediaEnabled) emptySet() else setOf(3),
+        )
+        return
+    }
     Row(modifier.clip(PanelShape), Arrangement.spacedBy(3.px)) {
         FillTab(PanelIcons.FillNone, stringResource(R.string.none), active = !media && type == "none", enabled = true) { onMediaTab(false); state.editSelected { it.withFill("none") } }
         FillTab(PanelIcons.PaintBucket, stringResource(R.string.color), active = !media && type == "color", enabled = true) { onMediaTab(false); state.editSelected { it.withFill("color") } }

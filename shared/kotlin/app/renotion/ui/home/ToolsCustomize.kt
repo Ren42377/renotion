@@ -214,7 +214,7 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
     val defaultHidden = if (project) emptySet() else DefaultHiddenTools
     val defaultOrder = toolOrder(emptyList(), project)
     val canReset = order != defaultOrder || hidden != defaultHidden
-    ToolSheet(stringResource(R.string.tools_customize), { if (changed) asking = true else onClose() }, bottom = {
+    ToolSheet(stringResource(R.string.tools_customize), { if (changed) asking = true else onClose() }, fromFab = true, bottom = {
         Row(Modifier.fillMaxWidth().background(Am.Card).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             if (changed) {
                 BigButton(stringResource(R.string.discard), Modifier.weight(1f), primary = false) { load() }
@@ -227,8 +227,10 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
     }) {
         Spacer(Modifier.height(12.dp))
         if (!app.renotion.platform.PlatformFeatures.desktop) {
-            GlassSegmentedSelector(listOf(stringResource(R.string.tools_customize_page), stringResource(R.string.tools_customize_project)),
-                tab, { board.dragging = null; tab = it })
+            app.renotion.ui.theme.OnMorphSurface(Am.HomeAccent) {
+                GlassSegmentedSelector(listOf(stringResource(R.string.tools_customize_page), stringResource(R.string.tools_customize_project)),
+                    tab, { board.dragging = null; tab = it })
+            }
         } else Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card).padding(4.dp).selectableGroup()) {
             listOf(R.string.tools_customize_page, R.string.tools_customize_project).forEachIndexed { i, label ->
                 val on = tab == i
@@ -255,7 +257,7 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
                 }
             }
             if (off.isNotEmpty()) {
-                Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = Am.HomeDim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = if (app.renotion.platform.PlatformFeatures.desktop) Am.HomeDim else Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     off.forEach { id -> key(id) { CustomizeRow(id, false, Modifier, { write(order, hidden - id) }) { Spacer(Modifier.size(44.dp)) } } }
                 }
@@ -373,7 +375,7 @@ private fun ProjectToolsEditor(order: List<String>, hidden: Set<String>, shown: 
             }
         }
         if (off.isNotEmpty()) {
-            Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = Am.HomeDim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = if (app.renotion.platform.PlatformFeatures.desktop) Am.HomeDim else Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             BoxWithConstraints(Modifier.fillMaxWidth().background(Am.Panel, RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
                 BlockGrid(maxOf(1, (maxWidth / 80.dp).toInt()), 0, Modifier.fillMaxWidth()) {
                     off.forEach { id -> key(id) { ToolBlock(id, false, drop, vibrate, scope) } }

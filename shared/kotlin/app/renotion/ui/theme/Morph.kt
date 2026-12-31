@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.*
@@ -32,6 +33,23 @@ import app.renotion.platform.PlatformFeatures
 
 private val MorphCurve = androidx.compose.animation.core.CubicBezierEasing(.65f, 0f, .35f, 1f)
 internal const val MorphMillis = 500
+// Local controls can sit directly on an inverted FAB surface. Do not
+// change the global editor palette or the colours of project content.
+@Composable
+internal fun OnMorphSurface(surface: Color, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ink = morphInk(surface, colors.primary, colors.onPrimary)
+    MaterialTheme(colorScheme = colors.copy(
+        surface = surface, onSurface = ink, primary = ink, onPrimary = surface,
+        onSurfaceVariant = ink.copy(alpha = .82f),
+    )) {
+        CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink, content = content)
+    }
+}
+
+internal fun morphInk(surface: Color, primary: Color, onPrimary: Color) =
+    if (surface == primary) onPrimary else Accents.on(surface)
+
 internal data class MorphFrame(val bounds: Rect, val radius: Float, val incoming: Float, val outgoing: Float)
 
 internal fun morphFrame(start: Rect, end: Rect, startRadius: Float, endRadius: Float, progress: Float): MorphFrame {
@@ -59,7 +77,7 @@ private fun Modifier.waitForContainer(progress: () -> Float) = pointerInput(prog
 @Composable
 internal fun Modifier.morphSurface(
     source: Rect, color: Color, progress: () -> Float,
-    glyph: Painter? = null, startColor: Color = color, glyphTint: Color = Am.OnAccent,
+    glyph: Painter? = null, glyphTint: Color = Am.OnAccent,
     endRadius: androidx.compose.ui.unit.Dp = 24.dp,
 ): Modifier {
     var origin by remember { mutableStateOf(Offset.Unspecified) }
@@ -74,7 +92,7 @@ internal fun Modifier.morphSurface(
             mask.reset()
             mask.addRoundRect(RoundRect(bounds, CornerRadius(frame.radius)))
             clipPath(mask) {
-                drawRect(androidx.compose.ui.graphics.lerp(startColor, color, MorphCurve.transform(t)), bounds.topLeft, bounds.size)
+                drawRect(color, bounds.topLeft, bounds.size)
                 if (glyph != null && frame.outgoing > 0f && !source.isEmpty) {
                     val edge = 24.dp.toPx()
                     translate(start.center.x - edge / 2, start.center.y - edge / 2) {

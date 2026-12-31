@@ -580,6 +580,10 @@ internal fun Line(label: String, modifier: Modifier = Modifier, control: @Compos
 
 @Composable
 internal fun Choices(options: List<String>, chosen: Int, onChoose: (Int) -> Unit) {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        app.renotion.ui.home.GlassSegmentedSelector(options, chosen, onChoose, Modifier.height(32.dp))
+        return
+    }
     Row(Modifier.height(32.dp).background(Am.PanelInset, ChoiceShape).padding(2.dp)) {
         options.forEachIndexed { i, label ->
             val bg = animatedColor(if (i == chosen) Am.Accent else Color.Transparent)

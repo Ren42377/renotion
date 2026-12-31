@@ -651,7 +651,10 @@ private fun EffectChoice(param: EffectParam, raw: String, enabled: Boolean, effe
     val sheet = pictures != null
     fun pick(i: Int) = set(formatFloats(floatArrayOf(i.toFloat())))
     ChoiceRow(param.label, enabled) { rail ->
-        if (param.options.size <= 3) Row(Modifier.weight(1f).height(if (rail) 34.dp else 30.dp).clip(PanelShape).selectableGroup(), Arrangement.spacedBy(1.dp)) {
+        if (param.options.size <= 3 && !app.renotion.platform.PlatformFeatures.desktop) {
+            app.renotion.ui.home.GlassSegmentedSelector(param.options.toList(), chosen, { pick(it) },
+                Modifier.weight(1f).height(if (rail) 34.dp else 30.dp), enabled = enabled)
+        } else if (param.options.size <= 3) Row(Modifier.weight(1f).height(if (rail) 34.dp else 30.dp).clip(PanelShape).selectableGroup(), Arrangement.spacedBy(1.dp)) {
             val locale = LocalConfiguration.current.locales[0]
             param.options.forEachIndexed { i, option ->
                 val on = i == chosen

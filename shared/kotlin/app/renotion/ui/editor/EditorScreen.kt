@@ -421,8 +421,8 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
                     AddButton(state, Modifier.align(Alignment.BottomEnd).tutorialTarget("add"), anchor)
                 } else {
                     AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel")
-                        .morphSurface(anchor.rect, Am.Button, { progress.value },
-                            androidx.compose.ui.res.painterResource(R.drawable.symbol_add), Am.Accent, Am.OnAccent, 16.dp), addLibrary)
+                        .morphSurface(anchor.rect, Am.Accent, { progress.value },
+                            androidx.compose.ui.res.painterResource(R.drawable.symbol_add), Am.OnAccent, 16.dp), addLibrary)
                 }
             }
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)

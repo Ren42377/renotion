@@ -408,11 +408,18 @@ private fun ToolCard(
 @Composable
 internal fun ToolSheet(
     title: String, onBack: () -> Unit, bounded: Boolean = false, closeButton: Boolean = false, scrollable: Boolean = true, bottom: @Composable ColumnScope.() -> Unit = {},
-    side: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    side: (@Composable ColumnScope.() -> Unit)? = null, fromFab: Boolean = false, content: @Composable ColumnScope.() -> Unit,
 ) {
     val launch = LocalToolLaunch.current
     val source = remember { launch.take() }
     val morph = !PlatformFeatures.desktop && !source.isEmpty
+    val fab = fromFab && !PlatformFeatures.desktop
+    val shell = when {
+        fab -> Am.HomeAccent
+        morph -> Am.Card
+        else -> Am.SheetBg
+    }
+    val ink = if (fab) Am.OnAccent else Am.HomeInk
     val fade = app.renotion.ui.theme.rememberWindowFade(onBack, morph)
     val progress = remember(fade) { { fade.alpha.value } }
     Dialog(fade::close, sheetDialogProperties()) {
@@ -420,9 +427,9 @@ internal fun ToolSheet(
         app.renotion.platform.InstantSheet()
         val body: @Composable (Boolean) -> Unit = { twoColumns ->
             val columnScroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
-            DialogStatusBarIcons(darkIcons = Am.Card.luminance() > 0.5f)
-            Column(Modifier.fillMaxSize().background(Am.SheetBg).navigationBarsPadding()) {
-                TitleBar(title, if (closeButton) HomeIcons.Close else ExportIcons.Back, stringResource(if (closeButton) R.string.action_close else R.string.home_back), fade::close)
+            DialogStatusBarIcons(darkIcons = shell.luminance() > 0.5f)
+            Column(Modifier.fillMaxSize().background(shell).navigationBarsPadding()) {
+                TitleBar(title, if (closeButton) HomeIcons.Close else ExportIcons.Back, stringResource(if (closeButton) R.string.action_close else R.string.home_back), fade::close, surface = shell, ink = ink)
                 if (twoColumns && side != null) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f).fillMaxHeight().then(columnScroll).padding(start = 16.dp), content = content)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -439,9 +446,9 @@ internal fun ToolSheet(
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize().then(
-            if (morph) Modifier.morphSurface(source, Am.SheetBg, progress,
-                if (title == stringResource(R.string.tools_customize)) androidx.compose.ui.graphics.vector.rememberVectorPainter(app.renotion.ui.editor.DrawingIcons.Tune) else null,
-                Am.HomeAccent, Am.OnAccent, 0.dp) else Modifier.windowFade(fade)
+            if (morph) Modifier.morphSurface(source, shell, progress,
+                if (fab) androidx.compose.ui.graphics.vector.rememberVectorPainter(app.renotion.ui.editor.DrawingIcons.Tune) else null,
+                ink, 0.dp) else Modifier.windowFade(fade)
         )) {
             if (maxWidth > maxHeight && maxWidth - 48.dp >= app.renotion.ui.adaptive.WideFrom) {
                 val twoColumns = side != null && maxWidth - 48.dp >= FramedTwoColumns
@@ -462,7 +469,7 @@ internal fun ToolSheet(
                 Box(Modifier.size(width, height).shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).pointerInput(Unit) { detectTapGestures { } }) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalWide provides false) { body(twoColumns) }
                 }
-            } else if (bounded || LocalWide.current) BoxWithConstraints(Modifier.fillMaxSize().background(Am.SheetBg), contentAlignment = Alignment.Center) {
+            } else if (bounded || LocalWide.current) BoxWithConstraints(Modifier.fillMaxSize().background(shell), contentAlignment = Alignment.Center) {
                 val twoColumns = side != null && maxWidth >= WideToolSheet && maxWidth > maxHeight
                 Box(Modifier.widthIn(max = if (twoColumns) 1040.dp else 680.dp).fillMaxSize()) { body(twoColumns) }
             } else PhoneScreen { body(false) }

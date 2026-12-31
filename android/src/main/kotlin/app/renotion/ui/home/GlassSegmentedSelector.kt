@@ -4,6 +4,12 @@ package app.renotion.ui.home
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import app.renotion.ui.tutorial.tutorialTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,13 +30,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -64,6 +69,19 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import kotlin.math.abs
 
+internal fun selectorIndex(x: Float, width: Float, count: Int, rtl: Boolean): Int {
+    if (count <= 1) return 0
+    val index = (x / width.coerceAtLeast(1f)).toInt().coerceIn(0, count - 1)
+    return if (rtl) count - 1 - index else index
+}
+
+internal fun selectorStop(current: Int, tap: Int, position: Float, dragged: Boolean, cancelled: Boolean, last: Int): Int =
+    when {
+        cancelled -> current
+        dragged -> position.fastRoundToInt()
+        else -> tap
+    }.coerceIn(0, last.coerceAtLeast(0))
+
 @Composable
 internal fun GlassSegmentedSelector(
     labels: List<String>,
@@ -71,7 +89,11 @@ internal fun GlassSegmentedSelector(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     icons: List<Painter> = emptyList(),
-    onScrub: (reader: (() -> Float)?) -> Unit = {}
+    onScrub: (reader: (() -> Float)?) -> Unit = {},
+    iconOnly: Boolean = false,
+    enabled: Boolean = true,
+    dimmed: Set<Int> = emptySet(),
+    targets: Map<Int, String> = emptyMap(),
 ) {
     if (labels.isEmpty()) {
         return
@@ -79,6 +101,7 @@ internal fun GlassSegmentedSelector(
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val lastIndex = labels.lastIndex
     val safeSelectedIndex = selectedIndex.fastCoerceIn(0, lastIndex)
+    val committed by rememberUpdatedState(safeSelectedIndex)
     val backdrop = LocalGlassBackdrop.current
     val containerBackdrop = rememberLayerBackdrop()
     val indicatorBackdrop = rememberCombinedBackdrop(backdrop, containerBackdrop)
@@ -86,12 +109,15 @@ internal fun GlassSegmentedSelector(
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentOnScrub by rememberUpdatedState(onScrub)
     val touchSlop = LocalViewConfiguration.current.touchSlop
-    var currentIndex by remember { mutableIntStateOf(safeSelectedIndex) }
+    val hasSelection = selectedIndex in labels.indices
+    val useLens = supportsRefraction && androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated
     var scrubbing by remember { mutableStateOf(false) }
     BoxWithConstraints(
         modifier = modifier
+            .widthIn(max = (labels.size * 240).dp)
             .fillMaxWidth()
-            .height(if (icons.isEmpty()) SELECTOR_HEIGHT else SELECTOR_WITH_ICONS_HEIGHT)
+            .height(if (icons.isEmpty() || iconOnly) SELECTOR_HEIGHT else SELECTOR_WITH_ICONS_HEIGHT)
+            .alpha(if (enabled) 1f else .4f)
     ) {
         val segmentWidth = maxWidth / labels.size
         val segmentWidthPx = (constraints.maxWidth.toFloat() / labels.size).coerceAtLeast(1f)
@@ -110,21 +136,17 @@ internal fun GlassSegmentedSelector(
                 onDragStarted = { dragPosition ->
                     travel = 0f
                     scrubbing = false
-                    downIndex = (dragPosition.x / segmentWidthPx).toInt().fastCoerceIn(0, lastIndex)
-                    if (rtl) downIndex = lastIndex - downIndex
+                    downIndex = selectorIndex(dragPosition.x, segmentWidthPx, lastIndex + 1, rtl)
                     dragAnchor = value
                     dragDistance = 0f
                 },
                 onDragStopped = {
                     scrubbing = false
-                    val selected = if (travel < touchSlop) {
-                        downIndex
-                    } else {
-                        targetValue.fastRoundToInt().fastCoerceIn(0, lastIndex)
-                    }
-                    currentIndex = selected
-                    animateToValue(selected.toFloat(), pressed = false)
+                    val selected = selectorStop(committed, downIndex, dragAnchor + dragDistance / segmentWidthPx,
+                        travel >= touchSlop, false, lastIndex)
                     currentOnSelect(selected)
+                    // Keep an unavailable or confirmation-gated option unselected.
+                    animateToValue(committed.toFloat(), pressed = false)
                 },
                 onDrag = { _, dragAmount ->
                     travel += abs(dragAmount.x)
@@ -138,20 +160,15 @@ internal fun GlassSegmentedSelector(
                 },
                 onDragCanceled = {
                     scrubbing = false
-                    animateToValue(currentIndex.toFloat(), pressed = false)
+                    animateToValue(selectorStop(committed, downIndex, targetValue, false, true, lastIndex).toFloat(), pressed = false)
                 }
             )
         }
         LaunchedEffect(dragAnimation, selectedIndex) {
             val safeIndex = selectedIndex.fastCoerceIn(0, lastIndex)
-            currentIndex = safeIndex
             if (!dragAnimation.isGestureActive) {
                 dragAnimation.animateToValue(safeIndex.toFloat(), pressed = false)
             }
-        }
-        LaunchedEffect(dragAnimation) {
-            withFrameNanos { }
-            dragAnimation.prewarm()
         }
         val positionReader: () -> Float = remember(dragAnimation) { { dragAnimation.value } }
         val scrubActive = scrubbing
@@ -168,7 +185,7 @@ internal fun GlassSegmentedSelector(
 
         SelectorTrack(modifier = Modifier.matchParentSize())
         SelectorMirror(
-            labels = labels,
+            labels = labels, iconOnly = iconOnly, dimmed = dimmed,
             icons = icons,
             dragAnimation = dragAnimation,
             segmentWidthPx = segmentWidthPx,
@@ -176,17 +193,15 @@ internal fun GlassSegmentedSelector(
             modifier = Modifier.matchParentSize()
         )
         SelectorLabels(
-            labels = labels,
+            labels = labels, iconOnly = iconOnly, dimmed = dimmed, enabled = enabled, targets = targets,
             icons = icons,
-            isSelected = { index -> index == currentIndex },
+            isSelected = { index -> index == selectedIndex },
             onItemClick = { index ->
-                currentIndex = index
-                dragAnimation.animateToValue(index.toFloat(), pressed = false)
                 currentOnSelect(index)
             },
             modifier = Modifier.matchParentSize()
         )
-        Box(
+        if (hasSelection) Box(
             modifier = Modifier
                 .width(segmentWidth)
                 .fillMaxHeight()
@@ -195,7 +210,7 @@ internal fun GlassSegmentedSelector(
                     backdrop = indicatorBackdrop,
                     shape = { androidx.compose.foundation.shape.CircleShape },
                     effects = {
-                        if (supportsRefraction) {
+                        if (useLens && dragAnimation.pressProgress > .001f) {
                             val strength = dragAnimation.pressProgress
                             lens(
                                 SELECTOR_LENS_HEIGHT.toPx() * strength,
@@ -225,7 +240,7 @@ internal fun GlassSegmentedSelector(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .then(dragAnimation.modifier)
+                .then(if (enabled) dragAnimation.modifier else Modifier)
         )
     }
 }
@@ -254,6 +269,7 @@ private fun SelectorTrack(modifier: Modifier = Modifier) {
 
 @Composable
 private fun SelectorMirror(
+    iconOnly: Boolean, dimmed: Set<Int>,
     labels: List<String>,
     icons: List<Painter>,
     dragAnimation: DampedDragAnimation,
@@ -316,7 +332,7 @@ private fun SelectorMirror(
             }
     ) {
         SelectorRow(
-            labels = labels,
+            labels = labels, iconOnly = iconOnly, dimmed = dimmed,
             icons = icons,
             color = contentColor,
             itemModifier = {
@@ -332,6 +348,7 @@ private fun SelectorMirror(
 
 @Composable
 private fun SelectorLabels(
+    iconOnly: Boolean, dimmed: Set<Int>, targets: Map<Int, String>, enabled: Boolean,
     labels: List<String>,
     icons: List<Painter>,
     isSelected: (Int) -> Boolean,
@@ -339,15 +356,16 @@ private fun SelectorLabels(
     modifier: Modifier = Modifier
 ) {
     SelectorRow(
-        labels = labels,
+        labels = labels, iconOnly = iconOnly, dimmed = dimmed,
         icons = icons,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.selectableGroup(),
         itemModifier = { index ->
-            Modifier.semantics(mergeDescendants = true) {
+            Modifier.tutorialTarget(targets[index]).semantics(mergeDescendants = true) {
+                if (iconOnly) contentDescription = labels[index]
                 role = Role.Tab
                 selected = isSelected(index)
-                onClick {
+                if (!enabled) disabled() else onClick {
                     onItemClick(index)
                     true
                 }
@@ -358,6 +376,7 @@ private fun SelectorLabels(
 
 @Composable
 private fun SelectorRow(
+    iconOnly: Boolean, dimmed: Set<Int>,
     labels: List<String>,
     icons: List<Painter>,
     color: Color,
@@ -370,10 +389,12 @@ private fun SelectorRow(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .then(itemModifier(index)),
+                    .then(itemModifier(index)).alpha(if (index in dimmed) .45f else 1f),
                 contentAlignment = Alignment.Center
             ) {
-                SelectorLabel(
+                if (iconOnly && index in icons.indices) {
+                    Icon(icons[index], null, Modifier.size(24.dp), tint = color)
+                } else SelectorLabel(
                     label = label,
                     icon = icons.getOrNull(index),
                     color = color
@@ -394,8 +415,9 @@ private fun SelectorLabel(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, 14.sp),
             color = color,
-            modifier = modifier
+            modifier = modifier.padding(horizontal = 3.dp)
         )
         return
     }
@@ -413,6 +435,7 @@ private fun SelectorLabel(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
+            maxLines = 1, autoSize = TextAutoSize.StepBased(9.sp, 14.sp),
             color = color
         )
     }
@@ -431,9 +454,9 @@ private fun indicatorScaleY(animation: DampedDragAnimation): Float {
 }
 
 private const val TRACK_ALPHA = 0.06f
-private const val DARK_TRACK_ALPHA = 0.035f
-private const val BORDER_ALPHA = 0.08f
-private const val DARK_BORDER_ALPHA = 0.06f
+private const val DARK_TRACK_ALPHA = 0.11f
+private const val BORDER_ALPHA = 0f
+private const val DARK_BORDER_ALPHA = 0f
 private const val SELECTOR_TINT_ALPHA = 1f
 private const val SELECTOR_PRESSED_SHADE_ALPHA = 0.03f
 private const val MIRROR_RIM_PRESSED_ALPHA = 0.3f

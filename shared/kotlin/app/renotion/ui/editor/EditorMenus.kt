@@ -795,7 +795,7 @@ private fun Dropdown(text: String, swatch: Int? = null, options: @Composable Col
         app.renotion.ui.theme.MorphPresence(open) {
             app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
                 app.renotion.ui.theme.MorphColumn(pivot,
-                    Modifier.width(180.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)
+                    Modifier.width(180.dp).heightIn(max = 330.dp).clip(FieldShape).background(Am.Card)
                         .verticalScroll(rememberScrollState()),
                 ) { options { open = false } }
             }
@@ -863,7 +863,7 @@ private fun SavedSizesButton(settings: app.renotion.library.AppSettings, width: 
         app.renotion.ui.theme.MorphPresence(open) {
             app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
                 app.renotion.ui.theme.MorphColumn(pivot,
-                    Modifier.width(240.dp).heightIn(max = 330.dp).clip(FieldShape).background(MenuBg)
+                    Modifier.width(240.dp).heightIn(max = 330.dp).clip(FieldShape).background(Am.Card)
                         .verticalScroll(rememberScrollState()),
                 ) {
                     PickRow(stringResource(R.string.newproject_save_size_title), divider = saved.isNotEmpty()) { open = false; naming = true }

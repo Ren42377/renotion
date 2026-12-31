@@ -289,7 +289,12 @@ private fun CyclicBar(state: EditorState, easing: Easing) {
     val alt = (easing.p.getOrNull(6) ?: 0f) >= 0.5f
     val latest by rememberUpdatedState(easing)
     Column(Modifier.fillMaxWidth().background(Am.Field).padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (!app.renotion.platform.PlatformFeatures.desktop) {
+            app.renotion.ui.home.GlassSegmentedSelector(
+                listOf(R.string.loop_repeat, R.string.loop_ping_pong, R.string.loop_alternating).map { stringResource(it) },
+                if (alt) 2 else if (crest < .9f) 1 else 0,
+                { state.setEasing(latest.withCyclic(crest = if (it == 1) .5f else 1f, alt = it == 2)) }, Modifier.height(24.dp))
+        } else Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             CyclicModeChip(stringResource(R.string.loop_repeat), !alt && crest >= 0.9f, Modifier.weight(1f).fillMaxHeight()) {
                 state.setEasing(latest.withCyclic(crest = 1f, alt = false))
             }

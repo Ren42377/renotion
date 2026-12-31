@@ -1206,6 +1206,7 @@ internal fun Modifier.fadingHeader(source: androidx.compose.ui.graphics.layer.Gr
         }
         .glassBackdrop(source, origin, Am.HomeBg, .35f, 20.dp, underlay = Am.HomeBg)
 
+@Composable
 internal fun Modifier.safeHeader() = windowInsetsPadding(
     WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)

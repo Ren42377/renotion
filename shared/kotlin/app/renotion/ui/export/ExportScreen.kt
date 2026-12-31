@@ -1449,6 +1449,18 @@ private fun audioHint(s: ExportSettings): UiText =
 private fun <T> Segments(options: List<Choice<T>>, selected: T, label: @Composable (T) -> String, onReason: (UiText) -> Unit, onPick: (T) -> Unit) {
     val size = if (DESK) 13.sp else if (options.size > 4) 13.sp else 15.sp
     val ask = LocalRiskAsk.current
+    if (!DESK) {
+        app.renotion.ui.home.GlassSegmentedSelector(
+            options.map { (if (it.risky) "⚠ " else "") + label(it.value) },
+            options.indexOfFirst { it.value == selected },
+            { index ->
+                val choice = options[index]
+                choice.tap(choice.value == selected, ask, onReason) { onPick(choice.value) }
+            },
+            dimmed = options.indices.filterTo(mutableSetOf()) { !options[it].enabled && !options[it].risky },
+        )
+        return
+    }
     Row(Modifier.fillMaxWidth().height(if (DESK) 36.dp else 42.dp).clip(RoundedCornerShape(4.dp)).background(Am.Card).padding(3.dp)) {
         options.forEach { c ->
             val on = c.value == selected

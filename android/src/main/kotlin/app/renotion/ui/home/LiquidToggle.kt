@@ -61,7 +61,10 @@ internal fun GlassSwitch(
 
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
-    val dragWidth = with(density) { 20.dp.toPx() }
+    val hardware = androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
+    val ratio = if (constraints.hasBoundedWidth) (maxWidth / 64.dp).coerceIn(.45f, 1f) else 1f
+    val dragWidth = with(density) { (20.dp * ratio).toPx() }
 
     val animationScope = rememberCoroutineScope()
     val currentChecked by rememberUpdatedState(checked)
@@ -131,7 +134,7 @@ internal fun GlassSwitch(
     )
 
     Box(
-        modifier = modifier
+        modifier = Modifier
             .alpha(if (enabled) 1f else 0.4f)
             .then(if (enabled && interactive) dampedDragAnimation.modifier else Modifier)
             .then(
@@ -159,13 +162,13 @@ internal fun GlassSwitch(
                 .drawBehind {
                     drawRect(lerp(trackColor, accentColor, dampedDragAnimation.value))
                 }
-                .size(64.dp, 28.dp)
+                .size(64.dp * ratio, 28.dp * ratio)
         )
 
         Box(
             modifier = Modifier
                 .graphicsLayer {
-                    val padding = 2.dp.toPx()
+                    val padding = 2.dp.toPx() * ratio
                     translationX =
                         if (isLtr) {
                             lerp(padding, padding + dragWidth, dampedDragAnimation.value)
@@ -178,7 +181,7 @@ internal fun GlassSwitch(
                     shape = { androidx.compose.foundation.shape.CircleShape },
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
-                        if (android.os.Build.VERSION.SDK_INT >= 33 && progress > 0f) lens(5.dp.toPx() * progress, 10.dp.toPx() * progress, chromaticAberration = true)
+                        if (hardware && android.os.Build.VERSION.SDK_INT >= 33 && progress > 0f) lens(5.dp.toPx() * progress, 10.dp.toPx() * progress, chromaticAberration = true)
                     },
                     highlight = {
                         Highlight.Ambient.copy(
@@ -204,7 +207,8 @@ internal fun GlassSwitch(
                         drawRect(surfaceColor.copy(alpha = 1f - dampedDragAnimation.pressProgress))
                     }
                 )
-                .size(40.dp, 24.dp)
+                .size(40.dp * ratio, 24.dp * ratio)
         )
     }
+}
 }

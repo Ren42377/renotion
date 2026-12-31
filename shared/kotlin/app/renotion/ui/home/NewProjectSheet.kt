@@ -328,7 +328,7 @@ fun NewProjectSheet(
     val close: () -> Unit = { if (!creating) closing = true }
     LaunchedEffect(closing) {
         if (closing) {
-            morph.animateTo(0f, androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.LinearEasing))
+            morph.animateTo(0f, androidx.compose.animation.core.tween((500 * morph.value).toInt(), easing = androidx.compose.animation.core.LinearEasing))
             onClose()
         } else morph.animateTo(1f, androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.LinearEasing))
     }
@@ -369,9 +369,9 @@ fun NewProjectSheet(
                     .padding(horizontal = if (wide) 24.dp else 8.dp, vertical = 8.dp)
                     .widthIn(max = 480.dp).fillMaxWidth()
                     .graphicsLayer { translationY = drag * morph.value }
-                    .morphSurface(source, colors.surfaceContainerHigh, { morph.value }, painterResource(R.drawable.symbol_add), colors.primary, colors.onPrimary, 28.dp),
+                    .morphSurface(source, colors.primary, { morph.value }, painterResource(R.drawable.symbol_add), colors.onPrimary, 28.dp),
                 shape = MaterialTheme.shapes.extraLarge,
-                color = colors.surfaceContainerHigh, contentColor = colors.onSurface,
+                color = colors.primary, contentColor = colors.onPrimary,
             ) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(32.dp).pointerInput(creating, closing) {
@@ -380,7 +380,7 @@ fun NewProjectSheet(
                             onDragEnd = { if (drag > 48.dp.toPx()) close() else drag = 0f },
                         ) { change, dy -> change.consume(); drag = (drag + dy).coerceAtLeast(0f) }
                     }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(36.dp, 4.dp).background(colors.onSurface.copy(alpha = 0.55f), CircleShape))
+                        Box(Modifier.size(36.dp, 4.dp).background(colors.onPrimary.copy(alpha = 0.55f), CircleShape))
                     }
                     ProjectForm(form, settings, scroll, creating, failed, close, create)
                 }
@@ -404,7 +404,7 @@ private fun ProjectForm(
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_new_project), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
             IconButton(onClick = onClose, enabled = !creating) {
-                Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel))
+                Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel), tint = colors.onPrimary)
             }
         }
         Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large)
@@ -420,7 +420,7 @@ private fun ProjectForm(
                 liveRegion = LiveRegionMode.Polite
             }, color = colors.onPrimary, style = MaterialTheme.typography.bodyMedium)
         }
-        Button(onClick = onCreate, enabled = !creating, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+        Button(onClick = onCreate, enabled = !creating, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.onPrimary, contentColor = colors.primary),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project))

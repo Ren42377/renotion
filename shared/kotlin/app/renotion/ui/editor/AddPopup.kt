@@ -1,6 +1,11 @@
 package app.renotion.ui.editor
 
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import app.renotion.ui.home.GlassSegmentedSelector
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -189,7 +194,7 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
                     if (selectedTab == 1) MediaPickBar(state, library)
                 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalSideLibrary provides true) {
-                    Swap(selectedTab, Modifier.weight(1f).fillMaxWidth(), rise = 0.dp) { TabPage(selectedTab, state, library) }
+                    AddCategoryContent(selectedTab, state, library, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }) {
@@ -213,20 +218,82 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
         }
         return
     }
-    Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(PopupBar)) {
+    val phone = !app.renotion.platform.PlatformFeatures.desktop
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(if (phone) colors.primary else PopupBar)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
                 val tabWidth = ((maxWidth - 12.dp) / Tabs.size).coerceAtLeast(48.dp)
                 val scroll = androidx.compose.foundation.rememberScrollState()
-                Row(Modifier.fillMaxHeight().scrollShade(scroll.canScrollBackward, scroll.canScrollForward, vertical = false, depth = 36.dp).horizontalScroll(scroll).padding(start = 6.dp)) {
+                if (phone) {
+                    app.renotion.ui.theme.OnMorphSurface(colors.primary) {
+                        GlassSegmentedSelector(
+                            Tabs.map { stringResource(it.label) }, selectedTab, { selectedTab = it },
+                            Modifier.padding(horizontal = 6.dp, vertical = 4.dp).tutorialGuard(),
+                            icons = Tabs.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it.icon) },
+                            iconOnly = true, targets = mapOf(1 to "add_tab_media", 2 to "add_tab_audio"),
+                        )
+                    }
+                } else Row(Modifier.fillMaxHeight().scrollShade(scroll.canScrollBackward, scroll.canScrollForward, vertical = false, depth = 36.dp).horizontalScroll(scroll).padding(start = 6.dp)) {
                     Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
                 }
                 if (selectedTab == 1) MediaPickBar(state, library)
             }
-            val body = Modifier.weight(1f).fillMaxWidth().background(Am.Panel).tutorialTarget(if (selectedTab == 1) "add_media" else if (selectedTab == 2) "add_audio" else null)
-            Swap(selectedTab, body, rise = 0.dp) { TabPage(selectedTab, state, library) }
+            val body = Modifier.weight(1f).fillMaxWidth()
+                .then(if (phone) Modifier.padding(start = 6.dp, bottom = 5.dp).clip(RoundedCornerShape(14.dp)) else Modifier)
+                .background(Am.Panel)
+            AddCategoryContent(selectedTab, state, library, body)
         }
-        QuickBar(state, Modifier.width(64.dp).fillMaxHeight())
+        QuickBar(state, Modifier.width(64.dp).fillMaxHeight().then(
+            if (phone) Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)).background(Am.Button) else Modifier
+        ))
+    }
+}
+
+internal const val CategoryExitMs = 100
+internal const val CategoryEnterMs = 240
+
+internal fun categoryTranslation(progress: Float, entering: Boolean) =
+    (if (entering) 28f else 12f) * (1f - progress.coerceIn(0f, 1f))
+
+@Composable
+private fun AddCategoryContent(requested: Int, state: EditorState, library: AddLibrary, modifier: Modifier) {
+    if (app.renotion.platform.PlatformFeatures.desktop) {
+        Swap(requested, modifier, rise = 0.dp) { TabPage(requested, state, library) }
+        return
+    }
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var visible by remember { mutableIntStateOf(requested) }
+    val opacity = remember { Animatable(1f) }
+    var entering by remember { mutableStateOf(false) }
+    var startOffset by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    LaunchedEffect(requested) {
+        if (requested != visible) {
+            // One live page at a time. A new request supersedes the previous destination.
+            startOffset = categoryTranslation(opacity.value, entering)
+            entering = false
+            opacity.animateTo(0f, tween((CategoryExitMs * opacity.value).toInt()))
+            visible = requested
+        }
+        entering = true
+        opacity.animateTo(1f, tween((CategoryEnterMs * (1f - opacity.value)).toInt(), easing = Motion.EaseOut))
+    }
+    Box(modifier.clipToBounds()) {
+        Box(Modifier.fillMaxSize().graphicsLayer {
+            alpha = opacity.value
+            val offset = categoryTranslation(opacity.value, entering)
+            translationY = (if (entering) offset else maxOf(offset, startOffset)).dp.toPx()
+        }.tutorialTarget(when (visible) { 1 -> "add_media"; 2 -> "add_audio"; else -> null })
+            .pointerInput(requested, visible) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        if (requested != visible || opacity.value < .9f) e.changes.forEach { it.consume() }
+                    }
+                }
+            }) {
+            saved.SaveableStateProvider(visible) { TabPage(visible, state, library) }
+        }
     }
 }
 

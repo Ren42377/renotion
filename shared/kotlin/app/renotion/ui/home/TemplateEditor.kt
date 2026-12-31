@@ -224,7 +224,7 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
     val loaded by produceState<Result<Scene?>?>(null, templateId) { value = Result.success(withContext(Dispatchers.IO) { TemplateStore(context).load(templateId) }) }
     val template = loaded?.getOrNull()
     if (template == null) {
-        if (loaded == null) Box(Modifier.fillMaxSize().background(Am.TopBar).pointerInput(Unit) {}) else SideEffect(onClose)
+        if (loaded == null) Box(Modifier.fillMaxSize().background(if (app.renotion.platform.PlatformFeatures.desktop) Am.TopBar else Am.Card).pointerInput(Unit) {}) else SideEffect(onClose)
         return
     }
     val slots = remember(template) { slotsOf(template) }
@@ -295,7 +295,7 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
     }
     fun timecode(ms: Int) = TimelineMath.timecode((ms * template.fps / 1000f).roundToInt(), template.fps)
 
-    Box(Modifier.fillMaxSize().background(Am.TopBar).systemBarsPadding().pointerInput(Unit) {}, Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(if (app.renotion.platform.PlatformFeatures.desktop) Am.TopBar else Am.Card).systemBarsPadding().pointerInput(Unit) {}, Alignment.TopCenter) {
     BoxWithConstraints(Modifier.then(if (app.renotion.ui.adaptive.deskLayout) Modifier.widthIn(max = 1280.dp) else Modifier).fillMaxSize()) {
     val wide = maxWidth >= WideFrom && maxWidth > maxHeight
     Column(Modifier.fillMaxSize()) {

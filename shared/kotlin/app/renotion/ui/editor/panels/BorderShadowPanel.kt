@@ -193,6 +193,12 @@ internal fun BorderShadowPanel(state: EditorState, layer: Layer, modifier: Modif
 
 @Composable
 private fun RailBorderShadowTabs() {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        app.renotion.ui.home.GlassSegmentedSelector(TabNames.map { stringResource(it) }, tab,
+            { tab = it; endPicker = -1 }, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            icons = TabIcons.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) })
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(44.dp).clip(PanelShape).background(ButtonBg).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (i in 0..2) {
             val active = tab == i

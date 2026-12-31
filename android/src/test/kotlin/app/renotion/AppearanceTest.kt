@@ -17,6 +17,28 @@ import java.io.File
 import kotlin.math.abs
 
 class AppearanceTest {
+    @Test fun adjacentSurfacesAndMorphContentsStayDistinct() {
+        for (palette in listOf(monochromePalette(0f), monochromePalette(1f))) {
+            val scheme = requireNotNull(palette.systemColors)
+            val surfaces = listOf(palette.HomeBg, palette.Card, palette.PanelInset, palette.Field)
+            assertEquals(surfaces.size, surfaces.distinct().size)
+            assertEquals(palette.HomeBg, palette.PreviewBg)
+            assertEquals(palette.Accent, scheme.primary)
+            for (bg in listOf(palette.Accent, palette.Card, scheme.secondaryContainer)) {
+                val fg = app.renotion.ui.theme.morphInk(bg, scheme.primary, scheme.onPrimary)
+                assertTrue(Accents.contrast(fg, bg) >= 4.5f)
+            }
+        }
+    }
+
+    @Test fun previewThemeChangeInvalidatesViewAndSurvivesFrameCopies() {
+        val day = app.renotion.engine.PreviewView(0, 1f, 5f, 6f, backgroundArgb = 0xfffafafa.toInt())
+        val night = day.copy(backgroundArgb = 0xff000000.toInt())
+        assertTrue(day != night)
+        assertEquals(night.backgroundArgb, night.copy(timeMs = 150, scale = 2f).backgroundArgb)
+        assertEquals(day.dx, night.dx, 0f)
+    }
+
     @Test fun monochromeRemainsLegibleAndPoppinsIsBundled() {
         assertEquals(Color.Black, monochromePalette(1f).HomeBg)
         assertEquals(Color(0xFFFAFAFA), monochromePalette(0f).HomeBg)

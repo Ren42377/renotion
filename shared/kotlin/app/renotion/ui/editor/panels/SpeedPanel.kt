@@ -151,6 +151,12 @@ fun SpeedPanel(state: EditorState, layer: Layer, modifier: Modifier = Modifier) 
 
 @Composable
 private fun SpeedTabs(current: Int, count: Int, modifier: Modifier, locked: Boolean, choose: (Int) -> Unit) {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        app.renotion.ui.home.GlassSegmentedSelector(SpeedTabNames.take(count).map { stringResource(it) },
+            current, { if (!locked || it == 2) choose(it) }, modifier.width(92.dp * count).height(28.dp),
+            dimmed = if (locked) setOf(0, 1) else emptySet())
+        return
+    }
     Row(modifier.height(28.dp).clip(PanelShape).background(Am.Field)) {
         for (option in 0 until count) {
             val chosen = option == current

@@ -347,7 +347,11 @@ internal fun AiNoiseDialog(tools: AiTools) {
                 Box(Modifier.padding(top = 8.dp)) {
                     EdgeSlider(stringResource(R.string.audio_param_amount), tools.noiseAmount, 0..100) { tools.noiseAmount = it }
                 }
-                Row(Modifier.padding(top = 4.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset).padding(3.dp).selectableGroup()) {
+                if (!app.renotion.platform.PlatformFeatures.desktop) {
+                    app.renotion.ui.home.GlassSegmentedSelector(
+                        listOf(stringResource(R.string.ai_noise_quality), stringResource(R.string.ai_noise_fast)),
+                        if (tools.noiseFast) 1 else 0, { tools.noiseFast = it == 1 }, Modifier.padding(top = 4.dp))
+                } else Row(Modifier.padding(top = 4.dp).fillMaxWidth().height(44.dp).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset).padding(3.dp).selectableGroup()) {
                     for ((fast, label) in listOf(false to R.string.ai_noise_quality, true to R.string.ai_noise_fast)) {
                         val on = tools.noiseFast == fast
                         Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(5.dp)).background(if (on) Am.FieldHi else Color.Transparent)
@@ -573,6 +577,13 @@ internal fun AiProgressDialog(tools: AiTools) {
 @Composable
 internal fun <T> Pills(options: List<T>, selected: T, enabled: Boolean, label: @Composable (T) -> String, risk: (T) -> Risk? = { null },
                       ask: (Risk?, () -> Unit) -> Unit = { _, go -> go() }, onPick: (T) -> Unit) {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        app.renotion.ui.home.GlassSegmentedSelector(
+            options.map { (if (risk(it) != null) "⚠ " else "") + label(it) }, options.indexOf(selected),
+            { i -> if (options[i] != selected) ask(risk(options[i])) { onPick(options[i]) } },
+            Modifier.padding(top = 6.dp), enabled = enabled)
+        return
+    }
     Row(Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 36.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(6.dp)).background(Am.PanelInset)) {
         for (option in options) {
             val on = option == selected

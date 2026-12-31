@@ -141,16 +141,18 @@ private fun Body(text: String) = Text(text, color = Am.HomeInk, fontSize = 14.sp
 @Composable
 internal fun TitleBar(
     title: String, icon: ImageVector, description: String, onClick: () -> Unit,
-    action: ImageVector? = null, actionDescription: String = "", onAction: () -> Unit = {},
+    action: ImageVector? = null, actionDescription: String = "",
+    surface: androidx.compose.ui.graphics.Color = Am.Card,
+    ink: androidx.compose.ui.graphics.Color = Am.Navy, onAction: () -> Unit = {},
 ) {
-    Box(Modifier.fillMaxWidth().background(Am.Card).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar)).height(49.dp)) {
+    Box(Modifier.fillMaxWidth().background(surface).windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar)).height(49.dp)) {
         Box(Modifier.size(44.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-            Icon(icon, description, Modifier.size(24.dp), tint = Am.Navy)
+            Icon(icon, description, Modifier.size(24.dp), tint = ink)
             HoldName(description)
         }
-        Text(title, Modifier.align(Alignment.Center), color = Am.Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.align(Alignment.Center), color = ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         if (action != null) Box(Modifier.align(Alignment.TopEnd).size(44.dp).clickable(onClick = onAction), contentAlignment = Alignment.Center) {
-            Icon(action, actionDescription, Modifier.size(24.dp), tint = Am.Navy)
+            Icon(action, actionDescription, Modifier.size(24.dp), tint = ink)
             HoldName(actionDescription)
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(0.7.dp).background(Am.HomeLine))

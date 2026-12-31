@@ -160,7 +160,7 @@ class WindowFade internal constructor(private val scope: kotlinx.coroutines.Coro
         if (closing) return
         closing = true
         scope.launch {
-            if (morph) alpha.animateTo(0f, tween(MorphMillis, easing = androidx.compose.animation.core.LinearEasing))
+            if (morph) alpha.animateTo(0f, tween((MorphMillis * alpha.value).toInt(), easing = androidx.compose.animation.core.LinearEasing))
             else alpha.animateTo(0f, tween(Motion.ExitMs, easing = Motion.EaseIn))
             onClose()
             kotlinx.coroutines.delay(StillOpenMs)
@@ -638,11 +638,11 @@ internal fun TemplateTransition(origin: LaunchBounds, close: () -> Unit, content
     var closing by remember { androidx.compose.runtime.mutableStateOf(false) }
     LaunchedEffect(closing) {
         if (closing) {
-            p.animateTo(0f, tween(200, easing = Motion.EaseIn))
+            p.animateTo(0f, tween((MorphMillis * p.value).toInt(), easing = androidx.compose.animation.core.LinearEasing))
             close()
-        } else p.animateTo(1f, tween(340, easing = androidx.compose.animation.core.LinearEasing))
+        } else p.animateTo(1f, tween(MorphMillis, easing = androidx.compose.animation.core.LinearEasing))
     }
-    Box(Modifier.fillMaxSize().morphSurface(rect, Am.HomeBg, { p.value }).background(Am.HomeBg)) {
+    Box(Modifier.fillMaxSize().morphSurface(rect, Am.Card, { p.value }).background(Am.Card)) {
         content { closing = true }
     }
 }

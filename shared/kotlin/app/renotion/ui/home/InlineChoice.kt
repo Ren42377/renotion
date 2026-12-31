@@ -80,7 +80,7 @@ internal fun InlineChoice(
     val gap by animateDpAsState(if (expanded) 5.dp else 0.dp, tween(260, easing = Snappy), label = "gap")
     val radius by animateDpAsState(if (expanded) 22.dp else 6.dp, tween(260, easing = Snappy), label = "radius")
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(280, easing = Snappy), label = "chevron")
-    val fill by animateColorAsState(if (expanded) c.surfaceContainerHigh else c.surface, tween(240, easing = Snappy), label = "surface")
+    val fill = c.surface
     Column(modifier.fillMaxWidth().padding(vertical = gap).clip(RoundedCornerShape(radius)).background(fill)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .clickable(enabled = enabled, role = Role.Button) { active.value = if (expanded) null else id }
@@ -104,7 +104,7 @@ internal fun InlineChoice(
                 androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
                 labels.forEachIndexed { i, label ->
                     val chosen = i == selected
-                    val color by animateColorAsState(if (chosen) c.primary else c.surface, tween(180, easing = Snappy), label = "option")
+                    val color by animateColorAsState(if (chosen) c.primary else c.surfaceContainer, tween(180, easing = Snappy), label = "option")
                     val ink = if (chosen) c.onPrimary else c.onSurface
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(color)
                         .selectable(chosen, role = Role.RadioButton) { active.value = null; onPick(i) }
