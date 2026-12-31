@@ -1,0 +1,11 @@
+<resources>
+    <color name="mw_surface">#0</color>
+    <color name="mw_ink">#0</color>
+    <color name="mw_muted">#0</color>
+    <color name="mw_chip">#0</color>
+    <color name="mw_live">#0</color>
+    <color name="mw_waiting">#0</color>
+    <color name="mw_danger"># </color>
+    <color name="mw_ripple">#F</color>
+    <color name="mw_inverse_ripple">#F</color>
+</resources>

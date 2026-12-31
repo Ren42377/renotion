@@ -306,7 +306,7 @@ private fun Main(
     SettingsList(stringResource(R.string.settings), scroll, bottomPadding, 16.dp) {
         SettingsGroup(R.string.settings_group_general, general + listOfNotNull(connectorLink))
         SettingsGroup(R.string.settings_group_workspace, work)
-        SettingsGroup(R.string.settings_section_support, help)
+        SettingsGroup(R.string.settings_section_diagnostics, help)
     }
 }
 

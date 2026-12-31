@@ -242,6 +242,10 @@ class MainActivity : ComponentActivity() {
         getSystemService(android.hardware.input.InputManager::class.java)?.registerInputDeviceListener(devices, null)
         store = ProjectStore(this)
         app.renotion.ui.theme.Themes.device = app.renotion.ui.theme.Themes.deviceFor(false, resources.configuration.smallestScreenWidthDp)
+        app.renotion.ui.editor.panels.NativeSwitch.draw = { checked, enabled, _, modifier, change ->
+            app.renotion.ui.home.GlassSwitch(checked, change, modifier, enabled)
+            true
+        }
         settings = AppSettings(this, mono = ::monochromePalette)
         followScreenSize(resources.configuration)
         if (BuildConfig.DEBUG) app.renotion.platform.DeskDetect.forced = intent.getBooleanExtra("desklayout", false)

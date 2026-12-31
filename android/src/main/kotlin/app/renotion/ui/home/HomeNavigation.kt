@@ -395,12 +395,13 @@ internal fun pillBounds(
 }
 
 @androidx.annotation.RequiresApi(33)
-private class PillLens {
+internal class PillLens {
     private val shader = android.graphics.RuntimeShader("""
         uniform shader content;
         uniform float4 capsule;
         uniform float pressure;
         uniform float dp;
+        uniform float2 optics;
         half4 main(float2 p) {
             float2 q = p - capsule.xy;
             float r = min(capsule.z, capsule.w);
@@ -408,8 +409,8 @@ private class PillLens {
             q.x -= clamp(q.x, -span, span);
             float depth = r - length(q);
             if (depth <= 0.0) return content.eval(p);
-            float edge = 1.0 - smoothstep(0.0, 10.0 * dp, depth);
-            float2 offset = q / max(1.0, r) * (14.0 * dp * pressure * edge);
+            float edge = 1.0 - smoothstep(0.0, optics.x * dp, depth);
+            float2 offset = q / max(1.0, r) * (optics.y * dp * pressure * edge);
             half4 pixel = content.eval(p - offset);
             pixel.r = content.eval(p - offset * 1.04).r;
             pixel.b = content.eval(p - offset * 0.96).b;
@@ -419,10 +420,11 @@ private class PillLens {
                 half(pressure * smoothstep(0.0, dp, depth)));
         }
     """)
-    fun effect(rect: Rect, pressure: Float, density: Float): androidx.compose.ui.graphics.RenderEffect {
+    fun effect(rect: Rect, pressure: Float, density: Float, edge: Float = 10f, bend: Float = 14f): androidx.compose.ui.graphics.RenderEffect {
         shader.setFloatUniform("capsule", rect.center.x, rect.center.y, rect.width / 2, rect.height / 2)
         shader.setFloatUniform("pressure", pressure.coerceIn(0f, 1f))
         shader.setFloatUniform("dp", density)
+        shader.setFloatUniform("optics", edge, bend)
         return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
     }
 }

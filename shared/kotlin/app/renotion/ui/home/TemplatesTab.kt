@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridIndexed
@@ -92,7 +93,7 @@ private val Grey get() = Am.HomeDim
 private val FactText get() = Am.HomeDim
 
 @Composable
-fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) -> Unit, modifier: Modifier = Modifier, query: String = "", engine: (() -> app.renotion.engine.EngineThread)? = null, presetsOnly: Boolean = false, bottomPadding: Dp = 0.dp) {
+fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) -> Unit, modifier: Modifier = Modifier, query: String = "", engine: (() -> app.renotion.engine.EngineThread)? = null, presetsOnly: Boolean = false, bottomPadding: Dp = 0.dp, topPadding: Dp = 0.dp) {
     val context = LocalContext.current
     val templates = remember { TemplateStore(context) }
     val presets = remember { PresetStore(context) }
@@ -110,18 +111,27 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
     val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
     val wide = LocalWide.current || LocalTablet.current || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
 
+    val scrollTabs = topPadding > 0.dp && !presetsOnly &&
+        (if (sub == 0) shownTemplates.isNotEmpty() else shownPresets.isNotEmpty())
+    val tabs: @Composable () -> Unit = {
+        Column(Modifier.padding(horizontal = if (scrollTabs) 0.dp else 16.dp)) {
+            Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SubChip(stringResource(R.string.template_my_templates), sub == 0) { sub = 0; menu = null }
+                SubChip(stringResource(R.string.template_my_presets), sub == 1) { sub = 1; menu = null }
+            }
+            Spacer(Modifier.height(13.dp))
+        }
+    }
     Column(modifier.fillMaxSize()) {
         if (presetsOnly) {
             Spacer(Modifier.height(8.dp))
             PresetTools(savedPresets.isNotEmpty()) { rev++ }
-        } else {
-        Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SubChip(stringResource(R.string.template_my_templates), sub == 0) { sub = 0; menu = null }
-            SubChip(stringResource(R.string.template_my_presets), sub == 1) { sub = 1; menu = null }
+            Spacer(Modifier.height(13.dp))
+        } else if (!scrollTabs) {
+            Spacer(Modifier.height(topPadding))
+            tabs()
         }
-        }
-        Spacer(Modifier.height(13.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (sub == 0) {
                 if (savedTemplates.isEmpty()) EmptyText(stringResource(R.string.template_none), bottomPadding)
@@ -136,20 +146,28 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                     )
                 }
                 LazyVerticalGrid(
-                    if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 28.dp + bottomPadding),
+                    if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (scrollTabs) topPadding else 24.dp, bottom = 28.dp + bottomPadding),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) { gridIndexed(shownTemplates, key = { _, t -> t.id }) { index, t -> templateCard(t, Modifier.enterOnce(seenCards, t.id, index).animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
+                ) {
+                    if (scrollTabs) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column { tabs(); Spacer(Modifier.height(24.dp)) }
+                    }
+                    gridIndexed(shownTemplates, key = { _, t -> t.id }) { index, t -> templateCard(t, Modifier.enterOnce(seenCards, t.id, index).animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) }
+                }
             } else {
                 if (savedPresets.isEmpty()) EmptyText(stringResource(R.string.template_no_presets), bottomPadding)
                 else if (shownPresets.isEmpty()) NoMatches(query, R.string.search_no_presets, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
                 Column(Modifier.fillMaxSize()) {
-                    if (savedPresets.isNotEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            stringResource(R.string.delete_all), Modifier.clickable { deletingName = null; confirm = R.string.template_delete_all_presets to { scope.launch { withContext(Dispatchers.IO) { presets.deleteAll() }; rev++ } } }.padding(vertical = 12.dp),
-                            color = Am.Navy, fontSize = 15.sp,
-                        )
+                    val deletePresets: @Composable () -> Unit = {
+                        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = if (scrollTabs) 0.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                stringResource(R.string.delete_all), Modifier.clickable { deletingName = null; confirm = R.string.template_delete_all_presets to { scope.launch { withContext(Dispatchers.IO) { presets.deleteAll() }; rev++ } } }.padding(vertical = 12.dp),
+                                color = Am.Navy, fontSize = 15.sp,
+                            )
+                        }
                     }
+                    if (!scrollTabs && savedPresets.isNotEmpty()) deletePresets()
                     val presetCard: @Composable (SavedPreset, Modifier) -> Unit = { p, itemModifier ->
                         Card(itemModifier.heightIn(min = 96.dp), onClick = null) {
                             Box(Modifier.padding(8.dp).size(80.dp).clip(RoundedCornerShape(8.dp)).checkerboard(5.dp)) {
@@ -166,9 +184,14 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
                     }
                     LazyVerticalGrid(
                         if (wide) GridCells.Adaptive(312.dp) else GridCells.Fixed(1), Modifier.weight(1f).fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp + bottomPadding),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = if (scrollTabs) topPadding else 12.dp, bottom = 28.dp + bottomPadding),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) { gridItems(shownPresets, key = { it.id }) { presetCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) } }
+                    ) {
+                        if (scrollTabs) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column { tabs(); deletePresets(); Spacer(Modifier.height(12.dp)) }
+                        }
+                        gridItems(shownPresets, key = { it.id }) { presetCard(it, Modifier.animateItem(fadeInSpec = Motion.fast(), placementSpec = Motion.enter(), fadeOutSpec = Motion.exit())) }
+                    }
                 }
             }
         }

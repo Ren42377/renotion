@@ -41,6 +41,7 @@ internal fun Modifier.glassBackdrop(
     tint: Color,
     opacity: Float,
     blurRadius: Dp,
+    underlay: Color? = null,
 ): Modifier {
     val sample = if (source != null) rememberGraphicsLayer() else null
     var origin by remember { mutableStateOf(Offset.Unspecified) }
@@ -56,6 +57,8 @@ internal fun Modifier.glassBackdrop(
             ) {
                 val offset = origin - behind
                 sample.record(size = sampleSize) {
+                    // Transparent gaps between cards must not expose the sharp original underneath.
+                    underlay?.let { drawRect(it) }
                     translate(padding - offset.x, padding - offset.y) { drawLayer(source) }
                 }
                 sample.renderEffect = blur

@@ -47,11 +47,11 @@ private fun McpDialog(session: McpSession) {
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Lokal · HP ini",Modifier.weight(1f),color=Am.Navy)
-                androidx.compose.material3.Switch(session.local,session::enableLocal)
+                app.renotion.ui.home.GlassSwitch(session.local,session::enableLocal)
             }
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Wi-Fi · jaringan yang sama",Modifier.weight(1f),color=Am.Navy)
-                androidx.compose.material3.Switch(session.lan,{ on ->
+                app.renotion.ui.home.GlassSwitch(session.lan,{ on ->
                     if (on && !canUseLan(ctx)) network.launch(LAN_PERMISSION) else session.enableLan(on)
                 })
             }

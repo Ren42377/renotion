@@ -144,7 +144,7 @@ internal fun ThinSlider(
 }
 
 @Composable
-internal fun PanelSwitch(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) = ThinSwitch(on, modifier, onChange = onChange)
+internal fun PanelSwitch(on: Boolean, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) = ThinSwitch(on, if (app.renotion.platform.PlatformFeatures.desktop) modifier else modifier.size(48.dp, 27.dp), onChange = onChange)
 
 @Composable
 internal fun ColourSwatch(argb: Int, size: Dp, modifier: Modifier = Modifier, round: Boolean = false, onClick: (() -> Unit)? = null) {

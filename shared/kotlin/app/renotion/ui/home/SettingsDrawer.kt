@@ -736,7 +736,7 @@ internal fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, onChan
             ThinSwitch(checked, Modifier.clearAndSetSemantics {}, enabled = enabled, offTrack = Am.SwitchOff,
                 onTrack = Am.HomeAccent.copy(alpha = 0.5f), onThumb = Am.HomeAccent, onChange = onChange)
         } else {
-            androidx.compose.material3.Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+            ThinSwitch(checked, Modifier.clearAndSetSemantics {}, enabled = enabled, onChange = onChange)
         }
     }
 }

@@ -71,14 +71,14 @@ internal object McpWidgetUpdates {
 
     private fun state(context: Context): WidgetState {
         val session = McpService.session?.takeIf { it.enabled }
-            ?: return WidgetState(0L, R.string.mw_off, context.getString(R.string.mw_off_info), 0xffa6acb8.toInt())
-        val amber = 0xffffb454.toInt()
+            ?: return WidgetState(0L, R.string.mw_off, context.getString(R.string.mw_off_info), context.getColor(R.color.mw_muted))
+        val amber = context.getColor(R.color.mw_waiting)
         if (!session.listening) return WidgetState(session.startedAt, R.string.mw_starting, context.getString(R.string.mw_preparing), amber)
         if (!session.paired) return WidgetState(session.startedAt, R.string.mw_pair, context.getString(R.string.mw_pair_info), amber)
         val app = session.app
         // Keep project names, pairing codes and command parameters off the home screen.
         val detail = context.getString(R.string.mw_scene,session.online.size,app.jobs)
-        return WidgetState(session.startedAt, R.string.mw_on, detail, 0xff65ddbb.toInt())
+        return WidgetState(session.startedAt, R.string.mw_on, detail, context.getColor(R.color.mw_live))
     }
 
     // Reuse the notification monitor. The launcher runs the clock, so idle time
@@ -110,7 +110,7 @@ internal object McpWidgetUpdates {
         val wide = width >= 230f
         val active = state.since > 0
         val largeFont = ctx.resources.configuration.fontScale > 1.18f
-        val details = height >= 142f && !largeFont
+        val details = wide && height >= 142f && !largeFont
         fun open(action: String) = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java)
             .setAction(action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), FLAGS)
         val editor = open(Intent.ACTION_MAIN)
@@ -120,28 +120,33 @@ internal object McpWidgetUpdates {
             .setData(android.net.Uri.parse("renotion:/" + state.since)), FLAGS)
         return RemoteViews(ctx.packageName, R.layout.mcp_widget).apply {
             fun show(id: Int, visible: Boolean) = setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
-            show(R.id.mw_name, wide)
-            show(R.id.mw_art, wide)
+            show(R.id.mw_name, wide && !largeFont)
+            show(R.id.mw_info, wide)
+            show(R.id.mw_compact, !wide)
+            setTextViewText(R.id.mw_compact, ctx.getString(state.title))
+            setContentDescription(R.id.mw_compact, ctx.getString(state.title) + ". " + state.detail)
             show(R.id.mw_secondary, wide)
             show(R.id.mw_detail, details)
             show(R.id.mw_clock, wide && active && !largeFont)
             setChronometer(R.id.mw_clock, state.since, null, active && wide && !largeFont)
             setTextColor(R.id.mw_dot, state.tint)
             setTextViewText(R.id.mw_state, ctx.getString(state.title))
-            setTextViewTextSize(R.id.mw_state, TypedValue.COMPLEX_UNIT_SP, if (wide) 19f else 13f)
+            setTextViewTextSize(R.id.mw_state, TypedValue.COMPLEX_UNIT_SP, if (largeFont) 13f else 16f)
             setTextViewText(R.id.mw_detail, state.detail)
             setContentDescription(R.id.mw_info, ctx.getString(state.title) + ". " + state.detail)
             val primary = when {
                 !wide && active -> R.string.mw_end_short
-                !wide && largeFont -> R.string.mw_short
+                largeFont -> R.string.mw_short
                 active -> R.string.mw_manage
                 else -> R.string.mw_setup
             }
             setTextViewText(R.id.mw_primary, ctx.getString(primary))
-            setTextViewText(R.id.mw_secondary, ctx.getString(if (active) R.string.mw_end else R.string.mw_editor))
-            setTextColor(R.id.mw_secondary, if (active) 0xffffaaac.toInt() else 0xfff2f3f5.toInt())
+            setTextViewText(R.id.mw_secondary, ctx.getString(if (!active) R.string.mw_editor else if (largeFont) R.string.mw_end_short else R.string.mw_end))
+            setTextColor(R.id.mw_secondary, ctx.getColor(if (active) R.color.mw_danger else R.color.mw_ink))
             setOnClickPendingIntent(R.id.mw_open, editor)
             setOnClickPendingIntent(R.id.mw_info, settings)
+            setOnClickPendingIntent(R.id.mw_compact, settings)
+            setOnClickPendingIntent(R.id.mw_detail, settings)
             setOnClickPendingIntent(R.id.mw_refresh, check)
             setOnClickPendingIntent(R.id.mw_primary, if (!wide && active) stop else settings)
             setOnClickPendingIntent(R.id.mw_secondary, if (active) stop else editor)

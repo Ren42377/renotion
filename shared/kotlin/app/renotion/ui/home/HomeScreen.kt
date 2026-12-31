@@ -111,6 +111,9 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -379,7 +382,7 @@ fun HomeScreen(
                                 ToolsTab(fill, store, settings, page == card && customizingTools, { customizingTools = it },
                                     onImportLink = { onImportLink?.invoke() }, topPadding = inset, bottomPadding = contentBottom) { id -> version++; onOpen(id) }
                             } else if (card == 1) {
-                                TemplatesTab(version + changes, onTemplate, onTemplateProject, fill.padding(top = inset), query, engine, bottomPadding = contentBottom)
+                                TemplatesTab(version + changes, onTemplate, onTemplateProject, fill, query, engine, bottomPadding = contentBottom, topPadding = inset)
                             } else if (tab == 2) {
                                 Column(fill.padding(top = inset)) {
                                     Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
@@ -412,9 +415,22 @@ fun HomeScreen(
                         }
                         if (card != settingsDestination) {
                             Box(Modifier.fillMaxWidth().onSizeChanged { inset = with(density) { it.height.toDp() } }
-                                .clip(androidx.compose.ui.graphics.RectangleShape)
-                                .glassBackdrop(glass, { origin }, MaterialTheme.colorScheme.surfaceContainerLow, .62f, 18.dp)
                                 .pointerInput(Unit) {}) {
+                                // Mask just the backdrop, keeping labels and controls sharp.
+                                Box(Modifier.matchParentSize()
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithCache {
+                                        val fade = Brush.verticalGradient(
+                                            0f to Color.Black, .48f to Color.Black,
+                                            .68f to Color.Black.copy(alpha = .78f),
+                                            .85f to Color.Black.copy(alpha = .24f), 1f to Color.Transparent,
+                                        )
+                                        onDrawWithContent {
+                                            drawContent()
+                                            drawRect(fade, blendMode = BlendMode.DstIn)
+                                        }
+                                    }
+                                    .glassBackdrop(glass, { origin }, Am.HomeBg, .35f, 20.dp, underlay = Am.HomeBg))
                                 val picked = if (card == 0 && chosen.isNotEmpty()) shown.filter { it.id in chosen } else emptyList()
                                 if (selecting) SelectionBar(
                                     picked.size, picked.size == 1, picked.none { it.damaged },
@@ -527,7 +543,12 @@ private fun TopBar(search: String?, page: Int, onSearch: (String?) -> Unit) {
             enter = fadeIn(fade),
             exit = fadeOut(fade),
         ) {
-            Text("Renotion", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
+            val title = when (page) {
+                1 -> stringResource(R.string.home_tab_templates)
+                2 -> stringResource(R.string.home_tab_tools)
+                else -> "Renotion"
+            }
+            Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.matchParentSize().padding(start = 16.dp, end = 56.dp), contentAlignment = Alignment.CenterEnd) {
