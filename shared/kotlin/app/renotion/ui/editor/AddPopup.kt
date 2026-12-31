@@ -62,6 +62,8 @@ import app.renotion.library.TemplateStore
 import app.renotion.ui.home.EmbedRequest
 import app.renotion.ui.home.rememberFileBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
@@ -229,7 +231,9 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
                     app.renotion.ui.theme.OnMorphSurface(colors.primary) {
                         GlassSegmentedSelector(
                             Tabs.map { stringResource(it.label) }, selectedTab, { selectedTab = it },
-                            Modifier.padding(horizontal = 6.dp, vertical = 4.dp).tutorialGuard(),
+                            Modifier.horizontalScroll(scroll).width(tabWidth * Tabs.size + 12.dp)
+                                .padding(horizontal = 6.dp, vertical = 4.dp).tutorialGuard(),
+                            scrollable = tabWidth * Tabs.size + 12.dp > maxWidth,
                             icons = Tabs.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it.icon) },
                             iconOnly = true, targets = mapOf(1 to "add_tab_media", 2 to "add_tab_audio"),
                         )
@@ -265,24 +269,26 @@ private fun AddCategoryContent(requested: Int, state: EditorState, library: AddL
     val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var visible by remember { mutableIntStateOf(requested) }
     val opacity = remember { Animatable(1f) }
-    var entering by remember { mutableStateOf(false) }
-    var startOffset by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val offset = remember { Animatable(0f) }
     LaunchedEffect(requested) {
+        // Cancelling either phase keeps the current position and opacity for the next request.
         if (requested != visible) {
-            // One live page at a time. A new request supersedes the previous destination.
-            startOffset = categoryTranslation(opacity.value, entering)
-            entering = false
-            opacity.animateTo(0f, tween((CategoryExitMs * opacity.value).toInt()))
+            val exit = tween<Float>((CategoryExitMs * opacity.value).toInt())
+            coroutineScope {
+                launch { offset.animateTo(offset.value + categoryTranslation(0f, false), exit) }
+                opacity.animateTo(0f, exit)
+            }
+            offset.snapTo(categoryTranslation(0f, true))
             visible = requested
         }
-        entering = true
-        opacity.animateTo(1f, tween((CategoryEnterMs * (1f - opacity.value)).toInt(), easing = Motion.EaseOut))
+        val enter = tween<Float>((CategoryEnterMs * (1f - opacity.value)).toInt(), easing = Motion.EaseOut)
+        launch { offset.animateTo(0f, enter) }
+        opacity.animateTo(1f, enter)
     }
     Box(modifier.clipToBounds()) {
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = opacity.value
-            val offset = categoryTranslation(opacity.value, entering)
-            translationY = (if (entering) offset else maxOf(offset, startOffset)).dp.toPx()
+            translationY = offset.value.dp.toPx()
         }.tutorialTarget(when (visible) { 1 -> "add_media"; 2 -> "add_audio"; else -> null })
             .pointerInput(requested, visible) {
                 awaitPointerEventScope {
@@ -508,8 +514,8 @@ private fun TemplateCell(template: SavedTemplate, modifier: Modifier, onClick: (
 @Composable
 private fun QuickBar(state: EditorState, modifier: Modifier, close: Boolean = true) {
     Column(modifier) {
-        QuickItem(R.string.add_quick_freehand_brush, ChromeIcons.Freehand, height = 61.dp, iconTop = 7.dp, labelTop = 35.dp, onClick = { state.startFreehand() })
-        QuickItem(R.string.add_quick_pen_tool, ChromeIcons.VectorDrawing, height = 61.dp, iconTop = 6.5.dp, labelTop = 35.dp, onClick = { state.startVectorDrawing() })
+        QuickItem(R.string.add_quick_freehand_brush, ChromeIcons.Freehand, height = 50.dp, iconTop = 3.dp, labelTop = 29.dp, onClick = { state.startFreehand() })
+        QuickItem(R.string.add_quick_pen_tool, ChromeIcons.VectorDrawing, height = 50.dp, iconTop = 3.dp, labelTop = 29.dp, onClick = { state.startVectorDrawing() })
         QuickItem(R.string.add_quick_text, ChromeIcons.TextTool, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp, target = "add_text", onClick = { state.addText() })
         QuickItem(R.string.add_quick_captions, ChromeIcons.Captions, height = 48.dp, iconTop = 4.dp, labelTop = 31.dp, onClick = { state.addOpen = false; state.captionsOpen = true })
         if (close) BarButton(ChromeIcons.CloseThick, stringResource(R.string.action_close), Modifier.fillMaxWidth().weight(1f)) { state.addOpen = false }

@@ -379,12 +379,13 @@ private fun ToolCard(
     val theme = androidx.compose.material3.MaterialTheme
     val missing = engine == Engine.Missing || engine is Engine.Getting || engine is Engine.Failed
     Row(
-        modifier.fillMaxWidth().heightIn(min = 104.dp).clip(theme.shapes.large).background(theme.colorScheme.surfaceContainerLow)
+        modifier.fillMaxWidth().heightIn(min = 104.dp).clip(theme.shapes.large)
+            .background(if (PlatformFeatures.desktop) theme.colorScheme.surfaceContainerLow else Am.SheetBg)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(theme.colorScheme.tertiaryContainer, theme.shapes.medium), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(56.dp).alpha(if (missing) 0.45f else 1f).background(if (PlatformFeatures.desktop) theme.colorScheme.tertiaryContainer else Am.Card, theme.shapes.medium), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(28.dp), tint = theme.colorScheme.onTertiaryContainer)
         }
         Spacer(Modifier.width(16.dp))
@@ -414,11 +415,7 @@ internal fun ToolSheet(
     val source = remember { launch.take() }
     val morph = !PlatformFeatures.desktop && !source.isEmpty
     val fab = fromFab && !PlatformFeatures.desktop
-    val shell = when {
-        fab -> Am.HomeAccent
-        morph -> Am.Card
-        else -> Am.SheetBg
-    }
+    val shell = if (fab) Am.HomeAccent else Am.SheetBg
     val ink = if (fab) Am.OnAccent else Am.HomeInk
     val fade = app.renotion.ui.theme.rememberWindowFade(onBack, morph)
     val progress = remember(fade) { { fade.alpha.value } }

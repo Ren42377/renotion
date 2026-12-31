@@ -37,15 +37,17 @@ private val RenotionType = Typography().let { type ->
 
 internal fun monochromePalette(fraction: Float): Palette {
     val t = fraction.coerceIn(0f, 1f)
-    val dark = t >= .5f
     fun tone(day: Long, night: Long) = lerp(Color(day), Color(night), t)
-    val base = if (dark) darkColorScheme() else lightColorScheme()
     val bg = tone(0xFFFAFAFA, 0xFF000000)
+    fun highContrast(surface: Color) = if (Accents.contrast(surface, Color.Black) >= 4.5f) Color.Black else Color.White
+    val dark = highContrast(bg) == Color.White
+    val base = if (dark) darkColorScheme() else lightColorScheme()
     val card = tone(0xFFFFFFFF, 0xFF141416)
     val variant = tone(0xFFD6D6D6, 0xFF16161A)
     val ink = if (dark) Color.White else Color.Black
     val inverse = if (dark) Color.Black else Color.White
-    val primary = if (dark) Color.White else Color(0xFF0A0A0A)
+    val primary = if (dark) Color.White else if (t == 0f) Color(0xFF0A0A0A) else Color.Black
+    val muted = tone(0xFF59595E, 0xFFB7B7BF).takeIf { Accents.contrast(it, card) >= 4.5f } ?: highContrast(card)
     val scheme = base.copy(
         primary = primary, onPrimary = inverse, surfaceTint = primary,
         primaryContainer = tone(0xFFE2E2E2, 0xFF3A3A3A), onPrimaryContainer = ink,
@@ -55,7 +57,7 @@ internal fun monochromePalette(fraction: Float): Palette {
         tertiaryContainer = tone(0xFFF2F2F2, 0xFF242424), onTertiaryContainer = ink,
         background = bg, onBackground = ink, surface = card, onSurface = ink,
         surfaceDim = bg, surfaceBright = tone(0xFFFFFFFF, 0xFF3F3F3F),
-        surfaceVariant = variant, onSurfaceVariant = tone(0xFF59595E, 0xFFB7B7BF),
+        surfaceVariant = variant, onSurfaceVariant = muted,
         surfaceContainerLowest = bg, surfaceContainerLow = card,
         surfaceContainer = tone(0xFFEFEFF1, 0xFF202024),
         surfaceContainerHigh = tone(0xFFE4E4E7, 0xFF303035),
@@ -65,7 +67,7 @@ internal fun monochromePalette(fraction: Float): Palette {
     )
     return systemPaletteFrom(scheme, dark).copy(
         HomeBg = bg, PreviewBg = bg, TimelineBg = card,
-        Button = scheme.surfaceContainerHigh, SheetBg = scheme.surfaceContainer,
+        Button = tone(0xFFD1D1D6, 0xFF3A3A40), SheetBg = scheme.surfaceContainer,
         Field = scheme.surfaceContainerHigh, Well = scheme.surfaceContainerHighest,
         HomeDrawer = card, SelectionBorder = primary,
     )

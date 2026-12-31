@@ -8,6 +8,7 @@ import app.renotion.ui.theme.pressScale
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -676,14 +677,33 @@ private fun ProjectsPane(
         val controls: @Composable () -> Unit = {
             Column(Modifier.fillMaxWidth().padding(top = topPadding)) {
                 Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-                ProjectSections(tab, onTab)
-                if (shown.isNotEmpty()) {
-                    Spacer(Modifier.height(13.dp))
-                    ListHeader(byName) { settings.sortBy = if (it) "name" else "date" }
+                val gutter = if (shown.isEmpty()) 16.dp else 0.dp
+                Column(Modifier.padding(horizontal = gutter)) {
+                    ProjectSections(tab, Modifier, onTab)
+                    val importFile = onUpload.takeIf { settings.xmlUpload }
+                    val importLink = onImportLink.takeIf { tab == 0 }
+                    val hasImports = importFile != null || importLink != null
+                    val sort: @Composable () -> Unit = {
+                        SortControl(byName) { settings.sortBy = if (it) "name" else "date" }
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                        val count = listOfNotNull(importFile, importLink).size
+                        val stacked = (maxWidth < (132 + 104 * count).dp || LocalDensity.current.fontScale > 1.15f)
+                        if (stacked && hasImports) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                HomeImportRow(tab == 1, importFile, Modifier.fillMaxWidth(), importLink)
+                                if (shown.isNotEmpty()) Box(Modifier.align(Alignment.End)) { sort() }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                if (hasImports) HomeImportRow(tab == 1, importFile, Modifier.weight(1f), importLink)
+                                else Spacer(Modifier.weight(1f))
+                                if (shown.isNotEmpty()) sort()
+                            }
+                        }
+                    }
                 }
-                if (settings.xmlUpload || (tab == 0 && onImportLink != null)) HomeImportRow(
-                    tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onImportLink,
-                )
             }
         }
         if (shown.isNotEmpty()) ProjectGrid(rows, gridState, wide, bottomPadding, controls, card)
@@ -802,27 +822,27 @@ internal fun listRows(list: List<ProjectInfo>, byName: Boolean, dates: DateTimeF
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ProjectSections(tab: Int, onTab: (Int) -> Unit) {
+private fun ProjectSections(tab: Int, modifier: Modifier = Modifier.padding(horizontal = 16.dp), onTab: (Int) -> Unit) {
     val titles = listOf(R.string.home_tab_projects, R.string.home_tab_assets, R.string.presets)
-    GlassSegmentedSelector(titles.map { stringResource(it) }, tab, onTab, Modifier.padding(horizontal = 16.dp))
+    GlassSegmentedSelector(titles.map { stringResource(it) }, tab, onTab, modifier)
 }
 
 @Composable
-private fun ListHeader(byName: Boolean, onSort: (Boolean) -> Unit) {
+private fun SortControl(byName: Boolean, onSort: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Spacer(Modifier.weight(1f))
-        Box {
-            Row(Modifier.height(48.dp).clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.mw_sort_order), null, Modifier.size(20.dp), tint = Am.Navy)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(if (byName) R.string.home_sort_name else R.string.home_sort_date), color = Am.Navy, fontSize = 15.sp)
-                Icon(HomeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.Navy)
-            }
-            RefMenu(open, { open = false }, Am.Card, RoundedCornerShape(14.dp), Modifier.width(211.dp)) {
-                SortRow(stringResource(R.string.home_sort_name), byName) { open = false; onSort(true) }
-                SortRow(stringResource(R.string.home_sort_date), !byName) { open = false; onSort(false) }
-            }
+    val sortDescription = stringResource(if (byName) R.string.home_sort_by_name else R.string.home_sort_by_date)
+    Box {
+        Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+            .semantics { contentDescription = sortDescription }
+            .clickable { open = true }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.mw_sort_order), null, Modifier.size(20.dp), tint = Am.Navy)
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(if (byName) R.string.home_sort_name else R.string.home_sort_date), color = Am.Navy, fontSize = 15.sp)
+            Icon(HomeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.Navy)
+        }
+        RefMenu(open, { open = false }, Am.PanelInset, RoundedCornerShape(14.dp), Modifier.width(211.dp)) {
+            SortRow(stringResource(R.string.home_sort_name), byName) { open = false; onSort(true) }
+            SortRow(stringResource(R.string.home_sort_date), !byName) { open = false; onSort(false) }
         }
     }
 }

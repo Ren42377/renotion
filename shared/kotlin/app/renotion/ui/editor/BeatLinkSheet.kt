@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -165,7 +166,11 @@ internal fun BeatLinkSheet(state: EditorState, source: Layer, onClose: () -> Uni
         val targetRow = rememberLazyListState(candidates.indexOfFirst { it.id == target?.id }.coerceAtLeast(0))
         LazyRow(Modifier.fillMaxWidth(), state = targetRow, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(candidates) { layer ->
-                BeatTagPill(layer.shownName(), selected = layer.id == target?.id) { targetId = layer.id }
+                if (app.renotion.platform.PlatformFeatures.desktop) {
+                    BeatTagPill(layer.shownName(), selected = layer.id == target?.id) { targetId = layer.id }
+                } else app.renotion.ui.home.GlassSegmentedSelector(
+                    listOf(layer.shownName()), if (layer.id == target?.id) 0 else -1, { targetId = layer.id },
+                    Modifier.width(132.dp).height(38.dp), scrollable = true)
             }
         }
         Spacer(Modifier.height(12.dp))

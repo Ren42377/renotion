@@ -3,7 +3,6 @@ package app.renotion.ui.home
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -17,24 +16,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.renotion.i18n.text
 import app.renotion.R
 import app.renotion.library.AppSettings
-import kotlin.math.roundToInt
 
 @Composable
 internal fun ThemeSelector(settings: AppSettings, showTitle: Boolean = true) {
     val modes = settings.themes
     val colors = MaterialTheme.colorScheme
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val index = modes.indexOfFirst { it.first == settings.theme }.coerceAtLeast(0)
     var reader by remember { mutableStateOf<(() -> Float)?>(null) }
     LaunchedEffect(reader) {

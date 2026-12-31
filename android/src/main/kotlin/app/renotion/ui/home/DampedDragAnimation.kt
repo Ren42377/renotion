@@ -29,6 +29,7 @@ internal class DampedDragAnimation(
     private val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
     private val onDragStopped: DampedDragAnimation.() -> Unit,
     private val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
+    private val claimDrag: (Offset) -> Boolean = { true },
     private val onDragCanceled: DampedDragAnimation.() -> Unit = onDragStopped
 ) {
 
@@ -60,6 +61,7 @@ internal class DampedDragAnimation(
     val modifier: Modifier = Modifier.pointerInput(this) {
         try {
             inspectDragGestures(
+                claimDrag = claimDrag,
                 onDragStart = { down ->
                     isGestureActive = true
                     onDragStarted(down.position)
@@ -79,6 +81,10 @@ internal class DampedDragAnimation(
                 onDrag(size, dragAmount)
             }
         } finally {
+            if (isGestureActive) {
+                onDragCanceled()
+                release()
+            }
             isGestureActive = false
         }
     }
@@ -139,11 +145,4 @@ internal class DampedDragAnimation(
         val targetVelocity = velocityTracker.calculateVelocity().x / span
         animationScope.launch { velocityAnimation.animateTo(targetVelocity, velocityAnimationSpec) }
     }
-
-    suspend fun prewarm() {
-        pressProgressAnimation.snapTo(PREWARM_PROGRESS)
-        pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec)
-    }
 }
-
-private const val PREWARM_PROGRESS = 0.05f

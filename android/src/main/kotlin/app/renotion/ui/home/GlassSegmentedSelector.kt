@@ -3,7 +3,6 @@ package app.renotion.ui.home
 
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -91,6 +90,7 @@ internal fun GlassSegmentedSelector(
     icons: List<Painter> = emptyList(),
     onScrub: (reader: (() -> Float)?) -> Unit = {},
     iconOnly: Boolean = false,
+    scrollable: Boolean = false,
     enabled: Boolean = true,
     dimmed: Set<Int> = emptySet(),
     targets: Map<Int, String> = emptyMap(),
@@ -121,7 +121,7 @@ internal fun GlassSegmentedSelector(
     ) {
         val segmentWidth = maxWidth / labels.size
         val segmentWidthPx = (constraints.maxWidth.toFloat() / labels.size).coerceAtLeast(1f)
-        val dragAnimation = remember(animationScope, segmentWidthPx, lastIndex, rtl) {
+        val dragAnimation = remember(animationScope, segmentWidthPx, lastIndex, rtl, scrollable) {
             var travel = 0f
             var downIndex = safeSelectedIndex
             var dragAnchor = 0f
@@ -133,6 +133,7 @@ internal fun GlassSegmentedSelector(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = SELECTOR_PRESSED_SCALE,
+                claimDrag = { !scrollable || (lastIndex > 0 && selectorIndex(it.x, segmentWidthPx, lastIndex + 1, rtl) == committed) },
                 onDragStarted = { dragPosition ->
                     travel = 0f
                     scrubbing = false
@@ -257,13 +258,6 @@ private fun SelectorTrack(modifier: Modifier = Modifier) {
                 ),
                 shape = androidx.compose.foundation.shape.CircleShape
             )
-            .border(
-                width = 1.dp,
-                color = colors.onSurface.copy(
-                    alpha = lerp(BORDER_ALPHA, DARK_BORDER_ALPHA, darkFraction)
-                ),
-                shape = androidx.compose.foundation.shape.CircleShape
-            )
     )
 }
 
@@ -281,7 +275,6 @@ private fun SelectorMirror(
     val darkFraction = if (MaterialTheme.colorScheme.primary == Color.White) 1f else 0f
     val surfaceColor = colors.surface
     val trackAlpha = lerp(TRACK_ALPHA, DARK_TRACK_ALPHA, darkFraction)
-    val rimAlpha = lerp(BORDER_ALPHA, DARK_BORDER_ALPHA, darkFraction)
     val rimColor = colors.onSurface
     val trackColor = colors.onSurface
     val tintColor = colors.primary
@@ -307,7 +300,7 @@ private fun SelectorMirror(
                 )
                 val rimWidth = MIRROR_RIM_WIDTH.toPx()
                 drawRoundRect(
-                    color = rimColor.copy(alpha = lerp(rimAlpha, MIRROR_RIM_PRESSED_ALPHA, press)),
+                    color = rimColor.copy(alpha = MIRROR_RIM_PRESSED_ALPHA * press),
                     topLeft = Offset(rimWidth / 2f, rimWidth / 2f),
                     size = Size(size.width - rimWidth, size.height - rimWidth),
                     cornerRadius = CornerRadius((size.height - rimWidth) / 2f),
@@ -455,8 +448,6 @@ private fun indicatorScaleY(animation: DampedDragAnimation): Float {
 
 private const val TRACK_ALPHA = 0.06f
 private const val DARK_TRACK_ALPHA = 0.11f
-private const val BORDER_ALPHA = 0f
-private const val DARK_BORDER_ALPHA = 0f
 private const val SELECTOR_TINT_ALPHA = 1f
 private const val SELECTOR_PRESSED_SHADE_ALPHA = 0.03f
 private const val MIRROR_RIM_PRESSED_ALPHA = 0.3f

@@ -39,6 +39,15 @@ class AppearanceTest {
         assertEquals(day.dx, night.dx, 0f)
     }
 
+    @Test fun draggingThemePreservesTextContrastBetweenStops() {
+        for (i in 0..20) {
+            val p = monochromePalette(i / 20f)
+            assertTrue(Accents.contrast(p.HomeInk, p.HomeBg) >= 4.5f)
+            assertTrue(Accents.contrast(p.HomeMid, p.Card) >= 4.5f)
+            assertTrue(Accents.contrast(p.OnAccent, p.Accent) >= 4.5f)
+        }
+    }
+
     @Test fun monochromeRemainsLegibleAndPoppinsIsBundled() {
         assertEquals(Color.Black, monochromePalette(1f).HomeBg)
         assertEquals(Color(0xFFFAFAFA), monochromePalette(0f).HomeBg)

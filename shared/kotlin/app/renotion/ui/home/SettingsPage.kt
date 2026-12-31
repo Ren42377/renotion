@@ -1,6 +1,8 @@
 package app.renotion.ui.home
 
 import app.renotion.ui.theme.enterFade
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
 import androidx.annotation.StringRes
 import app.renotion.ui.AppDialog
@@ -217,7 +219,13 @@ private fun panelBrush(): Brush {
 
 @Composable
 private fun SettingsBubble(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(panelBrush())) { content() }
+    val backdrop = rememberLayerBackdrop()
+    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)) {
+        Box(Modifier.matchParentSize().layerBackdrop(backdrop).background(panelBrush()))
+        androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+            Column(Modifier.fillMaxWidth()) { content() }
+        }
+    }
 }
 
 private data class SettingsLink(

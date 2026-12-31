@@ -245,7 +245,12 @@ internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, o
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        CategoryRow(chipScroll) {
+        if (!app.renotion.platform.PlatformFeatures.desktop) {
+            val categories = TransitionCategory.entries
+            LiquidCategoryRow(chipScroll, categories.map { stringResource(it.label) }, (category?.ordinal ?: -1) + 1) {
+                category = categories.getOrNull(it - 1)
+            }
+        } else CategoryRow(chipScroll) {
             CategoryChip(stringResource(R.string.animation_category_all), category == null) { category = null }
             TransitionCategory.entries.forEach { cat -> CategoryChip(stringResource(cat.label), category == cat) { category = cat } }
         }
@@ -301,7 +306,12 @@ internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() ->
     Row(Modifier.fillMaxWidth().height(40.dp).tutorialTarget("animation_tabs".takeIf { onPick != null }), verticalAlignment = Alignment.CenterVertically) {
         Choices(listOf(stringResource(R.string.animation_in), stringResource(R.string.animation_out), stringResource(R.string.animation_loop)), tab) { tab = it }
     }
-    CategoryRow(chipScroll) {
+    if (!app.renotion.platform.PlatformFeatures.desktop && !loop) {
+        LiquidCategoryRow(chipScroll, MotionCategory.entries.map { stringResource(it.label) }, (activeCategory?.ordinal ?: -1) + 1,
+            if (onPick != null) mapOf(MotionCategory.Shake.ordinal + 1 to "animation_shake") else emptyMap()) {
+            category = MotionCategory.entries.getOrNull(it - 1)
+        }
+    } else CategoryRow(chipScroll) {
         CategoryChip(stringResource(R.string.animation_category_all), activeCategory == null) {
             if (!loop) category = null
         }
@@ -348,6 +358,18 @@ internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() ->
     )
     val note = if (record?.transition == true) stringResource(R.string.animation_replaces_transition) else ""
     Text(note, Modifier.fillMaxWidth().height(36.dp), color = Am.OnDarkDim, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2)
+}
+
+@Composable
+private fun LiquidCategoryRow(
+    scroll: ScrollState, names: List<String>, selected: Int,
+    targets: Map<Int, String> = emptyMap(), onSelect: (Int) -> Unit,
+) {
+    val labels = listOf(stringResource(R.string.animation_category_all)) + names
+    CategoryRow(scroll) {
+        app.renotion.ui.home.GlassSegmentedSelector(labels, selected, onSelect,
+            Modifier.width(92.dp * labels.size).height(36.dp), scrollable = true, targets = targets)
+    }
 }
 
 @Composable

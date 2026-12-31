@@ -18,7 +18,7 @@ internal suspend fun PointerInputScope.inspectDragGestures(
     onDragStart: (down: PointerInputChange) -> Unit = {},
     onDragEnd: (change: PointerInputChange) -> Unit = {},
     onDragCancel: () -> Unit = {},
-    claimDrag: Boolean = true,
+    claimDrag: (Offset) -> Boolean = { true },
     onDrag: (change: PointerInputChange, dragAmount: Offset) -> Unit
 ) {
     awaitEachGesture {
@@ -29,12 +29,13 @@ internal suspend fun PointerInputScope.inspectDragGestures(
         onDrag(initialDown, Offset.Zero)
         val upEvent = awaitDrag(
             pointerId = initialDown.id,
-            claimDrag = claimDrag,
+            claimDrag = claimDrag(down.position),
             onDrag = onDrag
         )
         if (upEvent == null) {
             onDragCancel()
         } else {
+            upEvent.consume()
             onDragEnd(upEvent)
         }
     }
@@ -70,11 +71,12 @@ private suspend inline fun AwaitPointerEventScope.awaitDrag(
                 return null
             }
             if (abs(totalX) > touchSlop) {
+                if (!claimDrag) return null
                 claimed = true
             }
         }
         onDrag(change, delta)
-        if (claimed && claimDrag) {
+        if (claimed) {
             change.consume()
         }
         pointer = change.id

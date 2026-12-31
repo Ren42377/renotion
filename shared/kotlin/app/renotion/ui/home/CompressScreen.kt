@@ -425,8 +425,13 @@ internal fun Label(text: String) = Text(text, Modifier.padding(top = 16.dp, bott
 
 @Composable
 internal fun Chips(options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
-    if (!app.renotion.platform.PlatformFeatures.desktop && enabled && options.size in 2..4) {
-        GlassSegmentedSelector(options, selected, onPick)
+    if (!app.renotion.platform.PlatformFeatures.desktop && options.size >= 2) {
+        if (options.size <= 4) GlassSegmentedSelector(options, selected, onPick, enabled = enabled)
+        else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            options.chunked(4).forEachIndexed { row, values ->
+                GlassSegmentedSelector(values, selected - row * 4, { onPick(it + row * 4) }, enabled = enabled)
+            }
+        }
         return
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

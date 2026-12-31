@@ -126,6 +126,15 @@ internal fun ColorFillPanel(state: EditorState, layer: Layer, mediaTab: Boolean,
 @Composable
 private fun MediaFitRow(state: EditorState, layer: Layer, modifier: Modifier) {
     val current = MediaFillMode.entries.firstOrNull { it.xml == layer.node["mediaFillMode"] } ?: MediaFillMode.Fill
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        app.renotion.ui.home.GlassSegmentedSelector(MediaFillMode.entries.map { mode ->
+            stringResource(when (mode) { MediaFillMode.Fill -> R.string.media_fill_fill; MediaFillMode.Fit -> R.string.media_fill_fit; MediaFillMode.Stretch -> R.string.media_fill_stretch })
+        }, current.ordinal, { i ->
+            val mode = MediaFillMode.entries[i]
+            if (mode != current) state.editSelected { it.copy(node = it.node.with("mediaFillMode", mode.xml)) }
+        }, modifier)
+        return
+    }
     Row(modifier.clip(PanelShape), Arrangement.spacedBy(3.px)) {
         for (mode in MediaFillMode.entries) {
             val active = mode == current

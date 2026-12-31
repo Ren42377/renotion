@@ -408,7 +408,7 @@ private fun ProjectForm(
             }
         }
         Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large)
-            .background(colors.surfaceContainerLow).verticalScroll(scroll)) {
+            .background(colors.surfaceContainer).verticalScroll(scroll)) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
                 ChoiceGroup { ProjectFields(form, settings, card = true) }
             }

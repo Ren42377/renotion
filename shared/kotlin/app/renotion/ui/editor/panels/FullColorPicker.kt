@@ -125,8 +125,16 @@ internal fun FullColorPicker(settings: app.renotion.library.AppSettings, request
         PhoneFit(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.captionBar))) { Column(Modifier.fillMaxSize()) {
             val compactBar = deskLayout || app.renotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
             Row(Modifier.fillMaxWidth().height(if (compactBar) 56.dp else 127.px)) {
-                TopTab(PanelIcons.ColorWheel, stringResource(R.string.a11y_color_wheel), tab == 0, if (compactBar) Modifier.width(72.dp) else Modifier.weight(469f)) { tab = 0 }
-                TopTab(PanelIcons.RgbSliders, stringResource(R.string.a11y_color_sliders), tab == 1, if (compactBar) Modifier.width(72.dp) else Modifier.weight(470f)) { tab = 1 }
+                if (!app.renotion.platform.PlatformFeatures.desktop) {
+                    app.renotion.ui.home.GlassSegmentedSelector(
+                        listOf(stringResource(R.string.a11y_color_wheel), stringResource(R.string.a11y_color_sliders)),
+                        tab, { tab = it }, if (compactBar) Modifier.width(144.dp) else Modifier.weight(939f),
+                        icons = listOf(PanelIcons.ColorWheel, PanelIcons.RgbSliders).map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) },
+                        iconOnly = true)
+                } else {
+                    TopTab(PanelIcons.ColorWheel, stringResource(R.string.a11y_color_wheel), tab == 0, if (compactBar) Modifier.width(72.dp) else Modifier.weight(469f)) { tab = 0 }
+                    TopTab(PanelIcons.RgbSliders, stringResource(R.string.a11y_color_sliders), tab == 1, if (compactBar) Modifier.width(72.dp) else Modifier.weight(470f)) { tab = 1 }
+                }
                 if (compactBar) Spacer(Modifier.weight(1f))
                 Box((if (compactBar) Modifier.width(96.dp) else Modifier.weight(141f)).fillMaxHeight().background(CloseBg).clickable(onClick = close), Alignment.Center) {
                     PanelIcon(PanelIcons.Check, Am.OnDark, size = 27.dp, description = stringResource(R.string.done))

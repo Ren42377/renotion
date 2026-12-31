@@ -137,7 +137,7 @@ private fun LinkImportButton(modifier: Modifier, onLink: () -> Unit) {
         HomeImportButton(HomeIcons.Link, stringResource(R.string.home_import_link_row), Modifier.fillMaxSize()) { menu = LinkMenu.Main }
         NativeMenu.overlay?.invoke(Modifier.matchParentSize(), stringResource(R.string.home_import_link_row), items)
         Box(Modifier.align(Alignment.BottomEnd)) {
-            RefMenu(menu != LinkMenu.None, { menu = LinkMenu.None }, Am.Card, RoundedCornerShape(18.dp), Modifier.width(260.dp).padding(vertical = 6.dp)) {
+            RefMenu(menu != LinkMenu.None, { menu = LinkMenu.None }, Am.PanelInset, RoundedCornerShape(18.dp), Modifier.width(260.dp).padding(vertical = 6.dp)) {
                 AnimatedContent(menu, transitionSpec = { fadeIn(Motion.fast()) togetherWith fadeOut(Motion.fast()) }, label = "linkMenu") { active ->
                     when (active) {
                         LinkMenu.ScanFrom -> Column {
@@ -202,14 +202,14 @@ private fun LinkMenuRow(label: String, icon: androidx.compose.ui.graphics.vector
 @Composable
 private fun HomeImportButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.fillMaxHeight().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier.fillMaxHeight().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Am.PanelInset)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = Am.Navy)
-        Text(stringResource(if (icon == HomeIcons.ImportFile) R.string.home_file_short else R.string.home_link_short),
-            Modifier.weight(1f).clearAndSetSemantics { contentDescription = label }, color = Am.Navy,
+        Text(if (app.renotion.platform.PlatformFeatures.desktop) label else stringResource(if (icon == HomeIcons.ImportFile) R.string.home_file_short else R.string.home_link_short),
+            Modifier.weight(1f, fill = false).clearAndSetSemantics { contentDescription = label }, color = Am.Navy,
             fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     }
 }
