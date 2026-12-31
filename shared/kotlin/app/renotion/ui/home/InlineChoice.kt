@@ -75,6 +75,12 @@ internal fun InlineChoice(
     val inline = LocalOpenChoice.current != null
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(200, easing = Snappy), label = "chevron")
     val shape = RoundedCornerShape(if (inline) 6.dp else 16.dp)
+    // A 320dp menu fits up to six 48dp rows. Open long lists at the
+    // current value, with the stagger starting at the first visible row.
+    val first = (selected - 2).coerceIn(0, (labels.size - 6).coerceAtLeast(0))
+    val rowOffset = with(androidx.compose.ui.platform.LocalDensity.current) { (52.dp * first).roundToPx() }
+    val scroll = rememberScrollState(rowOffset)
+    LaunchedEffect(expanded) { if (expanded) scroll.scrollTo(rowOffset) }
     val options: @Composable ColumnScope.() -> Unit = {
         Column(Modifier.fillMaxWidth().padding(8.dp).selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -82,7 +88,7 @@ internal fun InlineChoice(
                 val chosen = i == selected
                 val color = if (chosen) c.primary else c.surfaceContainer
                 val ink = if (chosen) c.onPrimary else c.onSurface
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal(i)
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal(i - first)
                     .clip(RoundedCornerShape(14.dp)).background(color)
                     .selectable(chosen, role = Role.RadioButton) { active.value = null; onPick(i) }
                     .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
@@ -128,10 +134,10 @@ internal fun InlineChoice(
             if (inline) AnimatedVisibility(expanded,
                 enter = expandVertically(tween(240, easing = Snappy), expandFrom = Alignment.Top) + fadeIn(tween(140, 70, Snappy)),
                 exit = shrinkVertically(tween(180, easing = Snappy), shrinkTowards = Alignment.Top) + fadeOut(tween(100))) {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), content = options)
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(scroll), content = options)
             }
         }
         if (!inline) RefMenu(expanded, { active.value = null }, c.surface, shape,
-            Modifier.width(triggerWidth), maxHeight = 320.dp, content = options)
+            Modifier.width(triggerWidth), maxHeight = 320.dp, scroll = scroll, content = options)
     }
 }

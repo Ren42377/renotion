@@ -349,9 +349,10 @@ class MainActivity : ComponentActivity() {
                 val homeVisible by remember { androidx.compose.runtime.derivedStateOf { homeAlpha.value > 0f } }
                 val returning = returningHome
                 var homeLoaded by remember(returning) { mutableStateOf(false) }
-                var waitingForPreview by remember { mutableStateOf(false) }
+                // Keep an existing progress indicator through the handoff from
+                // loading to rendering, then fade it out with the previous screen.
+                val enteringEditor = open != null && returning == null && homeVisible
                 LaunchedEffect(open, returning) {
-                    waitingForPreview = false
                     when {
                         open == null -> homeAlpha.snapTo(1f)
                         returning != null -> {
@@ -361,14 +362,12 @@ class MainActivity : ComponentActivity() {
                             returning.complete(Unit)
                         }
                         homeAlpha.value > 0f -> {
-                            waitingForPreview = true
                             kotlinx.coroutines.withTimeoutOrNull(1800) {
                                 open.engine.presented.first { surface ->
                                     surface != null && surface === (open.previewSurface as? android.view.SurfaceView)?.holder?.surface
                                 }
                             }
                             androidx.compose.runtime.withFrameNanos { }
-                            waitingForPreview = false
                             homeAlpha.animateTo(0f, androidx.compose.animation.core.tween(250))
                         }
                     }
@@ -444,7 +443,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 app.renotion.mcp.AccessIndicator(ready = first == null && startupChecked)
-                if ((opening || openingProject || waitingForPreview) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
+                if ((opening || openingProject || enteringEditor) && !addedEffects.handlingProject) {
+                    Box(Modifier.fillMaxSize().graphicsLayer {
+                        alpha = if (enteringEditor) homeAlpha.value else 1f
+                    }) {
+                        OpeningOverlay(fading = { enteringEditor && homeAlpha.value < 1f }) { openJob?.cancel() }
+                    }
+                }
                 AddedEffectDialogs(addedEffects, showImport = first == null && (!addedEffectsOnHome || open == null))
                 chooseLinkApp?.let { link ->
                     AppDialog(

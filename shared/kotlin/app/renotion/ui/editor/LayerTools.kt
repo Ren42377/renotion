@@ -83,6 +83,7 @@ import app.renotion.ui.editor.effects.AiProgressDialog
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import app.renotion.editor.EditorPanel
 import app.renotion.editor.EditorState
 import app.renotion.editor.KeypadRequest
@@ -173,7 +174,13 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
         ElementProperties(state, { properties = false }, modifier)
         return
     }
-    Column(modifier.background(Am.Panel).deskVerticalScroll().padding(start = 62.px, top = 42.px, end = 62.px)) {
+    // Give enlarged labels more room without covering the selected timeline row.
+    val phone = !app.renotion.platform.PlatformFeatures.desktop && !side
+    val growth = if (phone) ((androidx.compose.ui.platform.LocalDensity.current.fontScale - 1f) / .3f).coerceIn(0f, 1f) else 0f
+    val extra = 5.dp * growth
+    val edge = 62.px - extra * 2
+    val rowHeight = 160.px + extra
+    Column(modifier.background(Am.Panel).deskVerticalScroll().padding(start = edge, top = 42.px - extra, end = edge)) {
         Row(Modifier.fillMaxWidth().height(107.px)) {
             SmallTool(PanelIcons.Speed, stringResource(R.string.a11y_speed), Modifier.width(183.px), ToolShape, enabled = still?.speedable == true) { state.panel = EditorPanel.Speed }
             Spacer(Modifier.width(17.px))
@@ -203,7 +210,7 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             SmallTool(if (muted) PanelIcons.AudioMuted else AudioIcons.Speaker, stringResource(R.string.volume_volume), Modifier.width(183.px).tutorialTarget("tool_volume"), ToolShape,
                 enabled = sound, iconSize = if (muted) 24.dp else 32.dp) { state.volumeOpen = true }
         }
-        Spacer(Modifier.height(28.px))
+        Spacer(Modifier.height(28.px - extra))
         val kind = still?.kind
         if (kind == "camera" && moving) state.selectedId?.let { CameraMovesSheet(state, it) { moving = false } }
         val presets = Tile(Presets) { openPresets(state) }
@@ -293,16 +300,16 @@ fun LayerTools(state: EditorState, modifier: Modifier = Modifier, side: Boolean 
             if (still != null && still.keyframedRefs().isNotEmpty()) Tile(LoopTool) { state.loopOpen = true } else null,
         ) + rememberToolButtons(state, still).map { button -> Tile(Tool(0, button.icon, 19.4f, button.label), enabled = !button.busy, onClick = button.press) }
         if (side) (rows.flatten() + more).let { tiles -> sideColumns(tiles.size, LocalSideHeight.current).let { TileRows(tiles.chunked(it), it) } }
-        else if (more.isEmpty()) TileRows(rows, null)
+        else if (more.isEmpty()) TileRows(rows, null, rowHeight)
         else key(state.selectedId) {
             val pages = listOf(rows) + more.chunked(4).chunked(rows.size)
             val pager = rememberPagerState(state.toolPage.takeIf { it.first == state.selectedId }?.second?.coerceIn(0, pages.lastIndex) ?: 0) { pages.size }
             androidx.compose.runtime.LaunchedEffect(pager) { androidx.compose.runtime.snapshotFlow { pager.currentPage }.collect { state.toolPage = state.selectedId to it } }
-            val height = (rows.size * 160 + (rows.size - 1) * 17).px
+            val height = rowHeight * rows.size + 17.px * (rows.size - 1)
             Box {
                 HorizontalPager(pager, Modifier.fillMaxWidth().height(height), pageSpacing = 17.px, verticalAlignment = Alignment.Top,
                     flingBehavior = PagerDefaults.flingBehavior(pager, snapAnimationSpec = tween(ToolPageSnapMs, easing = FastOutSlowInEasing))) { page ->
-                    Column { TileRows(pages[page], if (page == 0) null else 4) }
+                    Column { TileRows(pages[page], if (page == 0) null else 4, rowHeight) }
                 }
                 val at = { pager.currentPage + pager.currentPageOffsetFraction }
                 Box(
@@ -372,10 +379,10 @@ private val SideToolsTop = 57.dp
 private val SideToolsRow = 63.dp
 
 @Composable
-private fun TileRows(rows: List<List<Tile>>, columns: Int?) {
+private fun TileRows(rows: List<List<Tile>>, columns: Int?, rowHeight: Dp = 160.px) {
     rows.forEachIndexed { i, row ->
         if (i > 0) Spacer(Modifier.height(17.px))
-        Row(Modifier.fillMaxWidth().height(if (deskLayout) 68.dp else 160.px), Arrangement.spacedBy(17.px)) {
+        Row(Modifier.fillMaxWidth().height(if (deskLayout) 68.dp else rowHeight), Arrangement.spacedBy(17.px)) {
             for (tile in row) ToolButton(tile.tool, Modifier.weight(1f).tutorialTarget(if (tile.tool === MoveTransform) "tool_transform" else if (tile.tool === Effects) "tool_effects" else null), tile.enabled, tile.active, tile.onLongClick, tile.menu, tile.onClick)
             if (columns != null) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -468,6 +475,19 @@ private fun ToolButton(tool: Tool, modifier: Modifier, enabled: Boolean = true, 
             .then(if (enabled) Modifier.combinedClickable(press, LocalIndication.current, onLongClick = onLongClick, onClick = onClick) else Modifier),
     ) {
         menu?.invoke()
+        if (!app.renotion.platform.PlatformFeatures.desktop) {
+            val label = tool.text ?: stringResource(tool.label)
+            Column(Modifier.fillMaxSize().padding(horizontal = 2.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+                PanelIcon(tool.icon, if (active) Am.Accent else Am.OnDark, size = 21.dp)
+                Text(label, color = ToolLabel, lineHeight = 1.18.em,
+                    maxLines = if (label.any { it.isWhitespace() }) 2 else 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(6.5.sp, 10.sp, .5.sp))
+            }
+            return@Box
+        }
         PanelIcon(tool.icon, if (active) Am.Accent else Am.OnDark, Modifier.align(Alignment.TopCenter).offset(y = (tool.iconY - 12f).dp))
         Text(
             tool.text ?: stringResource(tool.label), Modifier.align(Alignment.TopCenter).offset(y = 32.dp).fillMaxWidth().height(if (deskLayout) 30.dp else 24.dp).padding(horizontal = 4.dp)

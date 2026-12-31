@@ -91,10 +91,17 @@ import app.renotion.i18n.text
 import app.renotion.i18n.txt
 
 @Composable
-fun OpeningOverlay(onCancel: () -> Unit) {
+fun OpeningOverlay(fading: () -> Boolean = { false }, onCancel: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(340); shown = true; delay(4660); slow = true }
+    val transitioning by androidx.compose.runtime.rememberUpdatedState(fading)
+    LaunchedEffect(Unit) {
+        delay(340)
+        if (transitioning()) return@LaunchedEffect
+        shown = true
+        delay(4660)
+        slow = true
+    }
     Box(
         Modifier.fillMaxSize().background(if (shown) Color.Black.copy(alpha = if (slow) 0.6f else 0.35f) else Color.Transparent).pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,

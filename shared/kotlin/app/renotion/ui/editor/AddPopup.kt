@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import app.renotion.editor.EditorState
 import app.renotion.editor.addShape
 import app.renotion.editor.addText
@@ -119,6 +120,7 @@ internal fun AddActionTile(
     modifier: Modifier,
     enabled: Boolean = true,
     active: Boolean = false,
+    toolLabel: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -133,7 +135,11 @@ internal fun AddActionTile(
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = tint)
-        Text(label, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 3,
+        if (toolLabel && !app.renotion.platform.PlatformFeatures.desktop) {
+            Text(label, color = tint, style = MaterialTheme.typography.labelMedium, lineHeight = 1.2.em,
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 12.sp, .5.sp),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        } else Text(label, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 3,
             overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
@@ -460,11 +466,11 @@ internal fun ProjectToolsGrid(state: EditorState, modifier: Modifier) {
         items(tools, key = { it }) { id ->
             val tool = app.renotion.ui.home.toolInfo(id)
             AddActionTile(stringResource(tool.title), tool.icon,
-                Modifier.testTag("project-grid-tool-$id").fillMaxWidth().height(84.dp)) { state.openTool(id, importLink) }
+                Modifier.testTag("project-grid-tool-$id").fillMaxWidth().heightIn(min = 84.dp), toolLabel = true) { state.openTool(id, importLink) }
         }
         items(userTools, key = { app.renotion.ui.home.UserToolPrefix + it.key }) { tool ->
             val icon = remember(tool.hash) { app.renotion.ui.home.toolLogo(tool) } ?: app.renotion.ui.home.HomeIcons.ToolsTab
-            AddActionTile(tool.manifest.name, icon, Modifier.fillMaxWidth().height(84.dp)) { state.openUserTool(tool.key, tool.manifest.panel) }
+            AddActionTile(tool.manifest.name, icon, Modifier.fillMaxWidth().heightIn(min = 84.dp), toolLabel = true) { state.openUserTool(tool.key, tool.manifest.panel) }
         }
     }
 }

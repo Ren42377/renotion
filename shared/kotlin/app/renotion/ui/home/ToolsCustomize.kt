@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.zIndex
 import app.renotion.R
 import app.renotion.library.AppSettings
@@ -381,14 +382,14 @@ private fun ProjectToolsEditor(order: List<String>, hidden: Set<String>, shown: 
                     key(UserToolPrefix + tool.key) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             Icon(remember(tool.hash) { toolLogo(tool) } ?: HomeIcons.ToolsTab, null, Modifier.size(28.dp), tint = Am.OnDark)
-                            Text(tool.manifest.name, Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
+                            ProjectToolLabel(tool.manifest.name)
                         }
                     }
                 }
             }
         }
         if (off.isNotEmpty()) {
-            Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = if (app.renotion.platform.PlatformFeatures.desktop) Am.HomeDim else Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = Am.HomeDim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             BoxWithConstraints(Modifier.fillMaxWidth().background(Am.Panel, RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
                 BlockGrid(maxOf(1, (maxWidth / 80.dp).toInt()), 0, Modifier.fillMaxWidth()) {
                     off.forEach { id -> key(id) { ToolBlock(id, false, drop, vibrate, scope) } }
@@ -413,6 +414,14 @@ private fun BlockGrid(columns: Int, minRows: Int, modifier: Modifier, content: @
 }
 
 @Composable
+private fun ProjectToolLabel(title: String) {
+    Text(title, Modifier.padding(top = 6.dp, start = 3.dp, end = 3.dp), color = Am.OnDark,
+        lineHeight = 1.2.em, textAlign = TextAlign.Center, maxLines = 2,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 12.sp, .5.sp),
+        overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
 private fun ToolBlock(id: String, shown: Boolean, drop: BlockDrop, vibrate: Boolean, scope: kotlinx.coroutines.CoroutineScope) {
     val board = drop.board
     val tool = toolInfo(id)
@@ -428,7 +437,7 @@ private fun ToolBlock(id: String, shown: Boolean, drop: BlockDrop, vibrate: Bool
     ) {
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = if (shown || lifted) 1f else 0.6f }.clearAndSetSemantics { contentDescription = title }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(tool.icon, null, Modifier.size(28.dp), tint = Am.OnDark)
-            Text(title, Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), color = Am.OnDark, fontSize = 12.sp, lineHeight = 14.sp, textAlign = TextAlign.Center, maxLines = 3)
+            ProjectToolLabel(title)
         }
         val action = stringResource(if (shown) R.string.added_effect_remove else R.string.palette_add)
         Box(
@@ -632,7 +641,7 @@ private fun CustomizeRow(id: String, on: Boolean, modifier: Modifier, onToggle: 
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(tool.title), color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(tool.about), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(tool.about), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 17.sp)
         }
         end()
     }
