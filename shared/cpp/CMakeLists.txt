@@ -42,7 +42,10 @@ add_library(deep_filter OBJECT deepfilter/deepfilter.cpp)
 set_target_properties(deep_filter PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(deep_filter PRIVATE -O3 -fvisibility=hidden)
 
-add_library(amengine SHARED ndk_images.cpp preview.cpp camera.cpp depth.cpp drawing.cpp effects.cpp easing.cpp encoder_copy.cpp engine.cpp gl_yuv.cpp interpolation.cpp jni.cpp model.cpp motion.cpp particles.cpp pieces3d.cpp scene.cpp shapes.cpp styles.cpp text.cpp textanim.cpp warp.cpp xml.cpp denoise_jni.cpp audio_dsp.cpp audio_fx_jni.cpp)
+# The workflow also uses this list to identify engine-only edits.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/engine.sources")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/engine.sources" ENGINE_SOURCES)
+add_library(amengine SHARED ${ENGINE_SOURCES})
 target_include_directories(amengine PRIVATE ${SKIA_DIR} ${SKIA_DIR}/third_party/externals/expat/expat/lib ${SKIA_DIR}/third_party/externals/icu/source/common)
 target_compile_definitions(amengine PRIVATE
     NDEBUG SK_GANESH SK_GRAPHITE SK_VULKAN SK_GL SK_ENABLE_PRECOMPILE SK_DISABLE_TRACING
@@ -59,6 +62,11 @@ target_link_libraries(amengine PRIVATE
     -Wl,--start-group ${SKIA_LIBS} -Wl,--end-group
     -Wl,--gc-sections
     rnnoise absent_bg motion_tracker face_detector deep_filter m vulkan android nativewindow jnigraphics mediandk EGL GLESv3 log)
+
+# In this mode Gradle packages the other JNI libraries from a matching cache.
+if(REN_ENGINE_ONLY)
+    return()
+endif()
 
 set(LAME_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/lame)
 set(LAME_SOURCES bitstream encoder fft gain_analysis id3tag lame mpglib_interface newmdct presets psymodel quantize

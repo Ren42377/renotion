@@ -68,38 +68,68 @@ jobs:
           # The third_party tree includes pinned gitlinks even before submodule checkout.
           native=$(git rev-parse HEAD:shared/cpp HEAD:third_party HEAD:android/build.gradle.kts | git hash-object --stdin)
           echo "native=$native" >> "$GITHUB_OUTPUT"
-          bundle=$({
-            echo "$native"
+          # Only direct engine compilation units may vary on a partial hit.
+          # Changes to any header, source list, toolchain or gitlink invalidate it.
+          exclusions=()
+          while IFS= read -r src; do
+            [[ "$src" =~ ^[a-zA-Z0-9_]+\.cpp$ && -f "shared/cpp/$src" ]]
+            exclusions+=(":(exclude)shared/cpp/$src")
+          done < shared/cpp/engine.sources
+          support=$({
+            git ls-files --stage -- shared/cpp "${exclusions[@]}"
+            git rev-parse HEAD:third_party HEAD:android/build.gradle.kts
             git rev-parse HEAD:tools/build_gn.sh HEAD:tools/build_skia.sh HEAD:tools/skia_sync.py HEAD:tools/skia-args.gn HEAD:tools/skia-patches HEAD:.gitmodules HEAD:build.gradle.kts HEAD:gradle HEAD:gradle.properties HEAD:settings.gradle.kts
             rustc -Vv
           } | sha256sum | cut -d' ' -f1)
-          echo "bundle=$bundle" >> "$GITHUB_OUTPUT"
+          echo "support=$support" >> "$GITHUB_OUTPUT"
           echo "workers=$(nproc) memory=$(free -h | grep Mem)"
           echo "Workers: $(nproc)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Restore exact ARM64 libraries
+      - name: Restore ARM64 libraries by dependency set
         id: native
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: .ci-native
-          key: jni-v1-ndk30-${{ env.VARIANT }}-${{ steps.toolchain.outputs.bundle }}
+          key: jni-v2-ndk30-${{ env.VARIANT }}-${{ steps.toolchain.outputs.support }}-${{ steps.toolchain.outputs.native }}
+          restore-keys: jni-v2-ndk30-${{ env.VARIANT }}-${{ steps.toolchain.outputs.support }}-
+
+      - name: Select native build mode
+        env:
+          EXACT: ${{ steps.native.outputs.cache-hit }}
+          MATCH: ${{ steps.native.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          mode=full
+          if [[ -n "$MATCH" ]]; then
+            (cd .ci-native && sha256sum --check SHA256SUMS)
+            if [[ "$EXACT" == true ]]; then
+              mode=cached
+            else
+              mode=engine
+              rm ".ci-native/$VARIANT/arm64-v8a/libamengine.so"
+            fi
+          fi
+          echo "NATIVE_MODE=$mode" >> "$GITHUB_ENV"
+          echo "Native build: $mode" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Prepare SDK and missing native dependencies
-        env:
-          CACHED: ${{ steps.native.outputs.cache-hit }}
         run: |
           set -euo pipefail
           packages=("platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370")
-          if [[ "$CACHED" != true ]]; then
+          if [[ "$NATIVE_MODE" != cached ]]; then
             packages+=("cmake;3.31.6")
-            git submodule update --init --recursive --depth 1 --jobs 4 & modules=$!
-            rustup target add aarch64-linux-android & rust=$!
+            if [[ "$NATIVE_MODE" == full ]]; then
+              git submodule update --init --recursive --depth 1 --jobs 4 & modules=$!
+              rustup target add aarch64-linux-android & rust=$!
+            fi
             (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build ccache) & apt=$!
           fi
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${packages[@]}"
-          if [[ "$CACHED" != true ]]; then
-            wait "$modules" || git submodule update --init --recursive --jobs 4
-            wait "$rust"
+          if [[ "$NATIVE_MODE" != cached ]]; then
+            if [[ "$NATIVE_MODE" == full ]]; then
+              wait "$modules" || git submodule update --init --recursive --jobs 4
+              wait "$rust"
+            fi
             wait "$apt"
           fi
 
@@ -155,17 +185,19 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
-          CACHED: ${{ steps.native.outputs.cache-hit }}
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_MAXSIZE: 1G
           CCACHE_COMPILERCHECK: content
         run: |
           set -euo pipefail
           args=()
-          if [[ "$CACHED" == true ]]; then
-            (cd .ci-native && sha256sum --check SHA256SUMS)
+          if [[ "$NATIVE_MODE" != full ]]; then
             args+=("-PrenotionNativeBundle=$VARIANT")
-          else
+          fi
+          if [[ "$NATIVE_MODE" == engine ]]; then
+            args+=("-PrenotionEngineOnly=true")
+          fi
+          if [[ "$NATIVE_MODE" != cached ]]; then
             ccache --zero-stats
           fi
           workers=$(nproc)
@@ -173,8 +205,12 @@ jobs:
           ./gradlew ":app:assembleFoss${VARIANT^}" "${args[@]}" --no-daemon --build-cache --max-workers="$workers" \
             -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.build.report.output=file \
             -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
-          if [[ "$CACHED" != true ]]; then
-            ccache --show-stats
+          if [[ "$NATIVE_MODE" != cached ]]; then
+            ccache --show-stats | tee -a "$GITHUB_STEP_SUMMARY"
+            # Ninja records elapsed milliseconds per output, including links.
+            find android/.cxx -name .ninja_log -exec awk -F '\t' '
+              $4 ~ /\.(so|o)$/ { print $2-$1, $4 }
+            ' {} + | sort -rn | sed -n '1,10p'
             dest=".ci-native/$VARIANT/arm64-v8a"
             mkdir -p "$dest"
             # Only CMake outputs, never libraries brought in by Android dependencies.
@@ -188,9 +224,10 @@ jobs:
             test -s ".ci-native/$VARIANT/arm64-v8a/lib$lib.so"
           done
           du -sh android/build/kotlin android/build/intermediates/*kot* android/build/tmp/kotlin-classes .ci-native 2>/dev/null || true
-          echo "Native cache hit: ${CACHED:-false}" >> "$GITHUB_STEP_SUMMARY"
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
-          unzip -t "$RUNNER_TEMP/unsigned.apk" 'lib/*/libamexpr.so'
+          for lib in .ci-native/"$VARIANT"/arm64-v8a/*.so; do
+            unzip -p "$RUNNER_TEMP/unsigned.apk" "lib/arm64-v8a/${lib##*/}" | cmp - "$lib"
+          done
           nm="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
           for lib in amengine amexpr; do
             unzip -p "$RUNNER_TEMP/unsigned.apk" "lib/arm64-v8a/lib$lib.so" > "$RUNNER_TEMP/lib$lib.so"
