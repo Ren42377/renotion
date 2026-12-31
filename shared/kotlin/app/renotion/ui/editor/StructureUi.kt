@@ -293,7 +293,8 @@ private class ModelTooLarge : Exception()
 @Composable
 internal fun MultiBar(state: EditorState, modifier: Modifier) {
     val layers = state.chosenLayers
-    val sheets = rememberSelectionSheets(state)
+    val ids = layers.map { it.id }
+    val sheets = rememberSelectionSheets(state, ids)
     val cuts = sheets.cuts
     BoxWithConstraints(modifier.padding(6.dp)) {
     val cell = minOf(40.dp, maxWidth / 8.7f)
@@ -339,8 +340,7 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
                         MenuRow(stringResource(R.string.multi_animation)) {
                             closeMore()
                             state.playing = false
-                            val ids = layers.map { it.id }.toSet()
-                            if (layers.any { it.canAnimate }) sheets.animation = ids
+                            if (layers.any { it.canAnimate }) sheets.animation = ids.toSet()
                             else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
                         }
                         MenuRow(stringResource(R.string.multi_presets)) {
@@ -559,9 +559,8 @@ internal class SelectionSheets {
 }
 
 @Composable
-internal fun rememberSelectionSheets(state: EditorState): SelectionSheets {
+internal fun rememberSelectionSheets(state: EditorState, ids: List<Long>): SelectionSheets {
     val sheets = remember(state) { SelectionSheets() }
-    val ids = state.chosenLayers.map { it.id }
     sheets.cuts = remember(state.scene, ids) {
         if (ids.size == 2) listOfNotNull(state.scene.cutBetween(ids[0], ids[1])?.let { it.first.id to it.second.id })
         else state.scene.selectedCuts(ids.toSet())

@@ -16,7 +16,6 @@ import android.view.View
 import android.widget.RemoteViews
 import app.renotion.MainActivity
 import app.renotion.R
-import app.renotion.i18n.inAppLanguage
 import app.absentmotion.mcp.McpWidget as InstalledMcpWidget
 import java.text.DateFormat
 import java.util.Date
@@ -38,7 +37,7 @@ open class McpWidget : AppWidgetProvider() {
         when (intent.action) {
             CHECK -> {
                 McpWidgetUpdates.refresh(context, force = true)
-                val ctx = context.inAppLanguage()
+                val ctx = context
                 val time = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date())
                 android.widget.Toast.makeText(ctx, ctx.getString(R.string.mw_updated, time), android.widget.Toast.LENGTH_SHORT).show()
             }
@@ -89,7 +88,7 @@ internal object McpWidgetUpdates {
     fun refresh(base: Context, force: Boolean = false) {
         if (!force && present == false) return
         runCatching {
-            val localized = base.inAppLanguage()
+            val localized = base
             val config = Configuration(localized.resources.configuration)
             if (Build.VERSION.SDK_INT >= 31) {
                 val mode = when (base.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("monoTheme", null)) {

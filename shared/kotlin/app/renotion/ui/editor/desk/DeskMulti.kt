@@ -94,7 +94,8 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var parentMenu by remember { mutableStateOf(false) }
-    val sheets = rememberSelectionSheets(state)
+    val ids = layers.map { it.id }
+    val sheets = rememberSelectionSheets(state, ids)
     val cuts = sheets.cuts
     var stretch by remember { mutableStateOf<Set<Long>?>(null) }
     stretch?.let { StretchSheet(state, it) { stretch = null } }
@@ -135,8 +136,7 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
         MultiTile(PanelIcons.Effects, R.string.effects_paste_all, some && copied, if (copied) null else noEffects) { pasteEffectsOnSelection(state, context) },
         MultiTile(PanelIcons.Animate, R.string.multi_animation, some) {
             state.playing = false
-            val ids = layers.map { it.id }.toSet()
-            if (layers.any { it.canAnimate }) sheets.animation = ids
+            if (layers.any { it.canAnimate }) sheets.animation = ids.toSet()
             else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
         },
         MultiTile(PanelIcons.Speed, R.string.multi_stretch_timing, layers.any { it.endTime > it.startTime }) { state.playing = false; stretch = layers.map { it.id }.toSet() },
