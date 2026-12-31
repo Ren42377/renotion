@@ -37,9 +37,8 @@ open class McpWidget : AppWidgetProvider() {
         when (intent.action) {
             CHECK -> {
                 McpWidgetUpdates.refresh(context, force = true)
-                val ctx = context
                 val time = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date())
-                android.widget.Toast.makeText(ctx, ctx.getString(R.string.mw_updated, time), android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, context.getString(R.string.mw_updated, time), android.widget.Toast.LENGTH_SHORT).show()
             }
             END -> {
                 // A cached launcher action must never end a newer session.
@@ -88,8 +87,7 @@ internal object McpWidgetUpdates {
     fun refresh(base: Context, force: Boolean = false) {
         if (!force && present == false) return
         runCatching {
-            val localized = base
-            val config = Configuration(localized.resources.configuration)
+            val config = Configuration(base.resources.configuration)
             if (Build.VERSION.SDK_INT >= 31) {
                 val mode = when (base.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("monoTheme", null)) {
                     "Dark" -> Configuration.UI_MODE_NIGHT_YES
@@ -98,7 +96,7 @@ internal object McpWidgetUpdates {
                 }
                 config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
             }
-            val context = localized.createConfigurationContext(config)
+            val context = base.createConfigurationContext(config)
             val state = state(context).copy(night = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
             if (!force && state == last) return
             val manager = AppWidgetManager.getInstance(context)

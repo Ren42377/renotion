@@ -32,7 +32,7 @@ class McpService : Service() {
         val stop = PendingIntent.getService(this, ID, Intent(this, McpService::class.java).setAction("disconnect"), flags)
         val open = PendingIntent.getActivity(this, ID, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
-        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_notification)
+        return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.renotion_mark)
             .setContentTitle("Renotion MCP").setContentText(message).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(false).setDeleteIntent(stop)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

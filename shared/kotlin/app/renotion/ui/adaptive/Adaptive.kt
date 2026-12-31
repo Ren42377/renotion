@@ -21,10 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
+import app.renotion.R
+import app.renotion.ui.theme.Am
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -80,17 +81,19 @@ fun AdaptiveWindow(maxCardWidth: Dp, maxCardHeight: Dp, heightRatio: Float? = nu
     }
 }
 
-private val LogoPrimary = Color(0xFF6750A4)
-
-private val LogoMark: ImageVector = ImageVector.Builder("RenotionLogo", 108.dp, 108.dp, 108f, 108f).apply {
-    addPath(addPathNodes("M38,74 L38,34 L55,34 C64,34 70,39 70,47 C70,55 64,60 55,60 L38,60 M53,60 L71,74"),
-        stroke = SolidColor(Color.White), strokeLineWidth = 7f, strokeLineCap = StrokeCap.Round)
-}.build()
-
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(LogoPrimary)) {
-        Image(LogoMark, null, Modifier.fillMaxSize())
+    val background = Am.HomeBg
+    val ink = Am.HomeInk
+    val bg = background.luminance()
+    val fg = ink.luminance()
+    val contrast = (maxOf(bg, fg) + 0.05f) / (minOf(bg, fg) + 0.05f)
+    val mark = if (contrast >= 4.5f) ink else if (bg > 0.179f) Color.Black else Color.White
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(painterResource(R.drawable.renotion_mark), null, Modifier.fillMaxSize(0.8f), colorFilter = ColorFilter.tint(mark))
     }
 }
 

@@ -206,7 +206,7 @@ open class RunService internal constructor(private val run: BackgroundRun, priva
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         } else {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
-            post(NotificationCompat.Builder(this, Channel).setSmallIcon(R.drawable.ic_notification)
+            post(NotificationCompat.Builder(this, Channel).setSmallIcon(R.drawable.renotion_mark)
                 .setContentTitle(getString(when {
                     outcome -> run.doneText
                     run.title == R.string.export_running_ai_smooth -> R.string.ai_smooth_download_failed
@@ -228,7 +228,7 @@ open class RunService internal constructor(private val run: BackgroundRun, priva
     private var leftShown: String? = null
 
     private fun progressNotification(percent: Int) = NotificationCompat.Builder(this, Channel)
-        .setSmallIcon(R.drawable.ic_notification)
+        .setSmallIcon(R.drawable.renotion_mark)
         .setContentTitle(getString(run.title))
         .setContentText(java.text.NumberFormat.getPercentInstance().format(percent / 100.0).let { text ->
             timeLeft(this, android.os.SystemClock.elapsedRealtime() - run.startedAt, run.progress).also { leftShown = it }?.let { "$text \u00B7 $it" } ?: text
