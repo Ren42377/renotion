@@ -12,6 +12,8 @@ plugins {
 val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
 val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")
 require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }
+// Only CI supplies a verified set of libraries for the selected variant.
+val nativeBundle = providers.gradleProperty("renotionNativeBundle").orNull
 val toolVerificationOff = providers.gradleProperty("toolVerificationOff").orNull == "true"
 if (toolVerificationOff && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true) || it == "build" || it == "assemble" }) {
     throw GradleException("toolVerificationOff is for debug builds only: release builds always check tool signatures")
@@ -40,12 +42,12 @@ android {
         versionName = appVersion.getProperty("versionName")
         buildConfigField("boolean", "TOOL_VERIFY_OFF", "false")
         buildConfigField("boolean", "MCP_ENABLED", "true")
-        externalNativeBuild {
+        if (nativeBundle == null) externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_static") }
         }
     }
 
-    externalNativeBuild {
+    if (nativeBundle == null) externalNativeBuild {
         cmake {
             path = file("../shared/cpp/CMakeLists.txt")
             version = "3.31.6"
@@ -96,6 +98,10 @@ android {
     }
 
     sourceSets {
+        nativeBundle?.let { bundle ->
+            require(appAbi == "arm64-v8a" && bundle in listOf("debug", "release"))
+            named(bundle) { jniLibs.srcDir(rootProject.file(".ci-native/$bundle")) }
+        }
         named("main") {
             kotlin.directories += "../shared/kotlin"
             res.directories += "../shared/res"

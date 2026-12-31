@@ -28,6 +28,10 @@ env:
 
 jobs:
   build:
+    # Separate setup-gradle cache histories for debug and R8 release outputs.
+    strategy:
+      matrix:
+        variant: [ "${{ inputs.variant }}" ]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -54,26 +58,68 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
 
-      - name: Select JDK 21 and install the Android toolchain
+      - name: Identify Android build inputs
         id: toolchain
         run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-          rustup target add aarch64-linux-android
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ninja-build ccache
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
-          # Tree IDs include the pinned submodule revisions without scanning the checkout.
-          echo "native=$(git rev-parse HEAD:shared/cpp HEAD:third_party HEAD:android/build.gradle.kts | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+          # The third_party tree includes pinned gitlinks even before submodule checkout.
+          native=$(git rev-parse HEAD:shared/cpp HEAD:third_party HEAD:android/build.gradle.kts | git hash-object --stdin)
+          echo "native=$native" >> "$GITHUB_OUTPUT"
+          bundle=$({
+            echo "$native"
+            git rev-parse HEAD:tools/build_gn.sh HEAD:tools/build_skia.sh HEAD:tools/skia_sync.py HEAD:tools/skia-args.gn HEAD:tools/skia-patches HEAD:.gitmodules HEAD:build.gradle.kts HEAD:gradle HEAD:gradle.properties HEAD:settings.gradle.kts
+            rustc -Vv
+          } | sha256sum | cut -d' ' -f1)
+          echo "bundle=$bundle" >> "$GITHUB_OUTPUT"
+          echo "workers=$(nproc) memory=$(free -h | grep Mem)"
+          echo "Workers: $(nproc)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Restore exact ARM64 libraries
+        id: native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .ci-native
+          key: jni-v1-ndk30-${{ env.VARIANT }}-${{ steps.toolchain.outputs.bundle }}
+
+      - name: Prepare SDK and missing native dependencies
+        env:
+          CACHED: ${{ steps.native.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          packages=("platforms;android-37.0" "build-tools;37.0.0" "ndk;30.0.16248370")
+          if [[ "$CACHED" != true ]]; then
+            packages+=("cmake;3.31.6")
+            git submodule update --init --recursive --depth 1 --jobs 4 & modules=$!
+            rustup target add aarch64-linux-android & rust=$!
+            (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build ccache) & apt=$!
+          fi
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "${packages[@]}"
+          if [[ "$CACHED" != true ]]; then
+            wait "$modules" || git submodule update --init --recursive --jobs 4
+            wait "$rust"
+            wait "$apt"
+          fi
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+      - name: Restore incremental Kotlin state
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            .gradle/*/executionHistory
+            .gradle/buildOutputCleanup
+            android/build/kotlin
+            android/build/intermediates/built_in_kotlinc
+            android/build/intermediates/kotlin
+            android/build/tmp/kotlin-classes
+          key: kotlin-v1-${{ env.VARIANT }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', '*.gradle.kts', 'android/build.gradle.kts', 'gradle.properties') }}-${{ github.sha }}
+          restore-keys: kotlin-v1-${{ env.VARIANT }}-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', '*.gradle.kts', 'android/build.gradle.kts', 'gradle.properties') }}-
+
       - name: Restore Skia for ARM64
+        if: steps.native.outputs.cache-hit != 'true'
         id: skia
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -87,17 +133,18 @@ jobs:
             third_party/skia/out/android-arm64/*.a
 
       - name: Compile Skia
-        if: steps.skia.outputs.cache-hit != 'true'
+        if: steps.native.outputs.cache-hit != 'true' && steps.skia.outputs.cache-hit != 'true'
         run: tools/build_skia.sh
 
       - name: Cache Skia before building the APK
-        if: steps.skia.outputs.cache-hit != 'true'
+        if: steps.native.outputs.cache-hit != 'true' && steps.skia.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: ${{ steps.skia.outputs.cache-primary-key }}
           path: *skia_paths
 
       - name: Reuse C and C++ compilation results
+        if: steps.native.outputs.cache-hit != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ccache
@@ -108,15 +155,40 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CACHED: ${{ steps.native.outputs.cache-hit }}
           CCACHE_DIR: ${{ runner.temp }}/ccache
           CCACHE_MAXSIZE: 1G
           CCACHE_COMPILERCHECK: content
         run: |
           set -euo pipefail
-          ccache --zero-stats
-          ./gradlew ":app:assembleFoss${VARIANT^}" --no-daemon --build-cache --max-workers=2 \
-            -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
-          ccache --show-stats
+          args=()
+          if [[ "$CACHED" == true ]]; then
+            (cd .ci-native && sha256sum --check SHA256SUMS)
+            args+=("-PrenotionNativeBundle=$VARIANT")
+          else
+            ccache --zero-stats
+          fi
+          workers=$(nproc)
+          (( workers <= 4 )) || workers=4
+          ./gradlew ":app:assembleFoss${VARIANT^}" "${args[@]}" --no-daemon --build-cache --max-workers="$workers" \
+            -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.build.report.output=file \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          if [[ "$CACHED" != true ]]; then
+            ccache --show-stats
+            dest=".ci-native/$VARIANT/arm64-v8a"
+            mkdir -p "$dest"
+            # Only CMake outputs, never libraries brought in by Android dependencies.
+            for lib in android/build/intermediates/cxx/*/*/obj/arm64-v8a/*.so; do
+              name=$(basename "$lib")
+              cp android/build/intermediates/stripped_native_libs/*/*/out/lib/arm64-v8a/"$name" "$dest/"
+            done
+            (cd .ci-native && sha256sum "$VARIANT"/arm64-v8a/*.so > SHA256SUMS)
+          fi
+          for lib in amengine amexpr amffamp amtool ampy mp3lame lame_jni absent_ai whisper_jni whisper_jni_fast whisper_jni_i8; do
+            test -s ".ci-native/$VARIANT/arm64-v8a/lib$lib.so"
+          done
+          du -sh android/build/kotlin android/build/intermediates/*kot* android/build/tmp/kotlin-classes .ci-native 2>/dev/null || true
+          echo "Native cache hit: ${CACHED:-false}" >> "$GITHUB_STEP_SUMMARY"
           cp android/build/outputs/apk/foss/"$VARIANT"/*.apk "$RUNNER_TEMP/unsigned.apk"
           unzip -t "$RUNNER_TEMP/unsigned.apk" 'lib/*/libamexpr.so'
           nm="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
@@ -127,6 +199,13 @@ jobs:
           grep -q ' Java_app_renotion_engine_NativeEngine_nativeCreate$' "$RUNNER_TEMP/amengine.symbols"
           grep -q ' Java_app_renotion_model_ExpressionNative_render$' "$RUNNER_TEMP/amexpr.symbols"
           unzip -t "$RUNNER_TEMP/unsigned.apk" assets/langpacks/id.pack assets/help/index.html
+
+      - name: Save verified ARM64 libraries
+        if: steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: ${{ steps.native.outputs.cache-primary-key }}
+          path: .ci-native
 
       - name: Package the standalone MCP connector and skill
         run: |
