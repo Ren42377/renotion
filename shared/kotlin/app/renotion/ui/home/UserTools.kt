@@ -650,7 +650,7 @@ internal fun ToolVerificationWarning() {
     var shown by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(!ToolWarningSeen.seen) }
     if (shown) AppDialog(
         onDismissRequest = { ToolWarningSeen.seen = true; shown = false },
-        title = { Text(if (app.renotion.BuildConfig.TESTER) "Renotion Tester" else stringResource(R.string.ctool_verification_off_title), color = Danger) },
+        title = { Text(stringResource(R.string.ctool_verification_off_title), color = Danger) },
         text = { Text(stringResource(R.string.ctool_verification_off), color = Am.Navy) },
         confirmButton = { DialogPill(stringResource(R.string.ok)) { ToolWarningSeen.seen = true; shown = false } },
         containerColor = Am.Card,

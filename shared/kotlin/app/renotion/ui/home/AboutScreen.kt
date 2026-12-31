@@ -56,7 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource
 import app.renotion.R
-import app.renotion.Tier
 import app.renotion.ui.HoldName
 
 
@@ -94,7 +93,7 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.widthIn(max = room * 0.66f)) {
                     Text("Renotion", color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    if (version.isNotEmpty()) Text(stringResource(if (Tier.compatible) R.string.about_version_compatible else R.string.about_version, version.keptLeftToRight()),
+                    if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version.keptLeftToRight()),
                         Modifier.padding(top = 2.dp), color = Am.HomeMid, fontSize = 14.sp)
                     if (notes != null) Box(
                         Modifier.padding(top = 14.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(Am.Navy)
@@ -115,10 +114,6 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
             Body(stringResource(R.string.about_independent_note))
             Spacer(Modifier.height(12.dp))
             Body(stringResource(R.string.about_compatibility_note))
-            compatibleNote()?.let {
-                Spacer(Modifier.height(12.dp))
-                Body(it)
-            }
             Spacer(Modifier.height(20.dp))
             Row(
                 Modifier.fillMaxWidth().height(44.dp).clip(RowShape).background(Am.Card).clickable(onClick = onLicences).padding(start = 15.dp, end = 7.dp),

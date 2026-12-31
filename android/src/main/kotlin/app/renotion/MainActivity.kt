@@ -94,10 +94,8 @@ import app.renotion.ui.editor.effects.AddedEffectImport
 import app.renotion.ui.editor.EditorScreen
 import app.renotion.ui.export.ExportScreen
 import app.renotion.ui.home.HomeScreen
-import app.renotion.ui.home.LowMemoryNotice
 import app.renotion.i18n.Ltr
 import app.renotion.i18n.UiText
-import app.renotion.i18n.inAppLanguage
 import app.renotion.ui.onboarding.FirstRun
 import app.renotion.ui.onboarding.Onboarding
 import app.renotion.ui.home.OpenFailedDialog
@@ -221,7 +219,6 @@ class MainActivity : ComponentActivity() {
     }
     internal var afterImport: () -> Unit = {}
 
-    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inAppLanguage())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val started = SystemClock.elapsedRealtime()
@@ -299,10 +296,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         watchMemory()
-        TestHooks.start(this)
         lifecycleScope.launch { androidx.compose.runtime.snapshotFlow { settings.openGl }.drop(1).collect { engine.restart() } }
         lifecycleScope.launch { engineWorks() }
-        firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
+        firstRun = FirstRun.of(settings)
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
             intent.action == app.renotion.mcp.OPEN_MCP_SETTINGS) mcp?.showSettings = true
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Am.HomeBg.toArgb()))
@@ -420,7 +416,6 @@ class MainActivity : ComponentActivity() {
                             }
                             exportingFromList?.let { ExportScreen(it, 0, engine, settings, fromProjectList = true) { exportingFromList = null } }
                             app.renotion.ui.export.PresetSharing.preset?.let { app.renotion.ui.export.PresetShareScreen(it, engine, settings) { app.renotion.ui.export.PresetSharing.preset = null } }
-                            LowMemoryNotice()
                         }
                     }
                     if (open != null) {
@@ -1145,7 +1140,6 @@ class MainActivity : ComponentActivity() {
         }
         importShared()
         receiveAlightLink(intent)
-        TestHooks.newIntent(this, intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

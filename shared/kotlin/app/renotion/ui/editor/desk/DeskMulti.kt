@@ -51,12 +51,10 @@ import app.renotion.editor.distributeSelection
 import app.renotion.editor.groupLayersCentred
 import app.renotion.editor.moveClipEdges
 import app.renotion.editor.removeAudioOfChosen
-import app.renotion.editor.selectedCuts
 import app.renotion.editor.split
 import app.renotion.model.canAnimate
 import app.renotion.model.canSplitAt
 import app.renotion.model.effects
-import app.renotion.model.cutBetween
 import app.renotion.platform.LocalContext
 import app.renotion.platform.Toast
 import app.renotion.ui.theme.Am
@@ -96,14 +94,8 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var parentMenu by remember { mutableStateOf(false) }
-    val ids = layers.map { it.id }
-    val cuts = remember(state.scene, ids) {
-        if (ids.size == 2) listOfNotNull(state.scene.cutBetween(ids[0], ids[1])?.let { it.first.id to it.second.id }) else state.scene.selectedCuts(ids.toSet())
-    }
-    var transition by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
-    var animation by remember { mutableStateOf<Set<Long>?>(null) }
-    transition?.let { TransitionSheet(state, it) { transition = null } }
-    animation?.let { AnimationSheet(state, it) { animation = null } }
+    val sheets = rememberSelectionSheets(state)
+    val cuts = sheets.cuts
     var stretch by remember { mutableStateOf<Set<Long>?>(null) }
     stretch?.let { StretchSheet(state, it) { stretch = null } }
     val some = layers.isNotEmpty()
@@ -144,7 +136,7 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
         MultiTile(PanelIcons.Animate, R.string.multi_animation, some) {
             state.playing = false
             val ids = layers.map { it.id }.toSet()
-            if (layers.any { it.canAnimate }) animation = ids
+            if (layers.any { it.canAnimate }) sheets.animation = ids
             else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
         },
         MultiTile(PanelIcons.Speed, R.string.multi_stretch_timing, layers.any { it.endTime > it.startTime }) { state.playing = false; stretch = layers.map { it.id }.toSet() },
@@ -155,7 +147,7 @@ internal fun DeskMulti(state: EditorState, modifier: Modifier) {
             val n = state.removeAudioOfChosen()
             Toast.makeText(context, context.resources.getQuantityString(R.plurals.structure_audio_removed, n, n.toString()), Toast.LENGTH_SHORT).show()
         },
-        MultiTile(ChromeIcons.Transition, R.string.transition_title, cuts.isNotEmpty(), noTransition, R.string.transition_add_between) { state.playing = false; transition = cuts },
+        MultiTile(ChromeIcons.Transition, R.string.transition_title, cuts.isNotEmpty(), noTransition, R.string.transition_add_between) { sheets.openTransition(state) },
         MultiTile(PanelIcons.Split, R.string.timeline_split, splits) { state.split() },
         MultiTile(if (end) ChromeIcons.SkipForward else ChromeIcons.SkipBack, if (end) R.string.structure_move_ends else R.string.structure_move_starts, some) { state.moveClipEdges(end, false) },
         MultiTile(SelectionIcons.Align[0], R.string.structure_align_starts, layers.size > 1, needsTwo) { state.alignClipTimes(0) },

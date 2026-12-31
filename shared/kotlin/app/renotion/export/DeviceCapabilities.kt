@@ -9,7 +9,6 @@ import android.media.MediaCodecList
 import android.os.Build
 import android.os.SystemClock
 import app.renotion.R
-import app.renotion.Tier
 import app.renotion.engine.EngineThread
 import app.renotion.i18n.UiText
 import app.renotion.i18n.txt
@@ -274,7 +273,7 @@ class DeviceCapabilities private constructor(context: Context) {
         state.value?.let { return it }
         val stored = withContext(Dispatchers.IO) { runCatching { prefs.getString("report", null)?.let { DeviceReport.fromJson(JSONObject(it)) } }.getOrNull() }
         (stored?.takeIf { it.key == key } ?: listing.get()?.let { DeviceReport(key, it, sdk = Build.VERSION.SDK_INT).also(::store) })
-            ?.copy(turns = Tier.compatible)?.also { state.value = it }
+            ?.copy(turns = false)?.also { state.value = it }
     }
 
     suspend fun runCheckNow(engine: EngineThread?, progress: (Float) -> Unit = {}): DeviceReport {
@@ -282,7 +281,7 @@ class DeviceCapabilities private constructor(context: Context) {
         progress(0.3f)
         val probe = engine?.let { probeWithin(ProbeLimitMs) { probe(it) { p -> progress(0.3f + 0.7f * p) } } }
         progress(1f)
-        return lock.withLock { DeviceReport(key, encoders, probe ?: state.value?.probe, Build.VERSION.SDK_INT, Tier.compatible).also { store(it); state.value = it } }
+        return lock.withLock { DeviceReport(key, encoders, probe ?: state.value?.probe, Build.VERSION.SDK_INT, false).also { store(it); state.value = it } }
     }
 
     suspend fun confirmSize(width: Int, height: Int) {

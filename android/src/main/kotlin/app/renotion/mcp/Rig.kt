@@ -2,7 +2,6 @@ package app.renotion.mcp
 
 import app.renotion.editor.*
 import app.renotion.model.*
-import org.json.JSONArray
 import org.json.JSONObject
 import app.renotion.library.modelFolder
 import app.renotion.media.boneProperty

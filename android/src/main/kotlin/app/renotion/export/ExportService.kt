@@ -17,7 +17,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.renotion.R
-import app.renotion.i18n.inAppLanguage
 
 open class BackgroundRun internal constructor(private val service: Class<out RunService>, @StringRes internal val doneText: Int, @StringRes internal val failText: Int) {
     @Volatile var progress = 0f
@@ -135,7 +134,6 @@ open class RunService internal constructor(private val run: BackgroundRun, priva
     private var lock: PowerManager.WakeLock? = null
     private var lockAt = 0L
 
-    override fun attachBaseContext(newBase: Context) = super.attachBaseContext(newBase.inAppLanguage())
 
     override fun onBind(intent: Intent?): IBinder? = null
 

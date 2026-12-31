@@ -40,16 +40,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-object DebugFrameInterpolation {
-    @Volatile var divisor = 4
-    @Volatile var levels = 5
-    @Volatile var iterations = 6
-    @Volatile var warps = 1
-    @Volatile var alpha = 0.15f
-    @Volatile var fuse = 4
-
-    internal fun params() = floatArrayOf(divisor.toFloat(), levels.toFloat(), iterations.toFloat(), warps.toFloat(), alpha, fuse.toFloat())
-}
+private fun flowDefaults() = floatArrayOf(4f, 5f, 6f, 1f, 0.15f, 4f)
 
 internal fun videoUnavailable(name: String, failure: Exception): ExportError = (failure as? ExportError)?.takeIf { it.text.id == R.string.media_error_video_unavailable }
     ?: ExportError(txt(R.string.media_error_video_unavailable, listOf("$name:", (failure as? ExportError)?.text ?: txt(R.string.media_error_read_frames))))
@@ -565,7 +556,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             val made = if (ai) aiFrameOrNull(this.source ?: uri, frame.pair.a, frame.pair.b, frame.pair.t, smoothing.level, stamps) else null
             val method = if (smoothing.method == FrameInterpolation.Ai && made == null) FrameInterpolation.Flow else smoothing.method
             if (!engine.interpolateVideo(uri, id, longArrayOf(frame.before, frame.pair.a, frame.pair.b, frame.after), frame.pair.t,
-                    method.ordinal, frame.soft, frame.blur, smoothing.flowParams(DebugFrameInterpolation.params()), made)) {
+                    method.ordinal, frame.soft, frame.blur, smoothing.flowParams(flowDefaults()), made)) {
                 held.clear()
                 throw ExportError(txt(R.string.media_error_interp_render, txt(request.smoothing.label)))
             }
@@ -582,7 +573,7 @@ class VideoLibrary(context: Context, private val engine: EngineThread) {
             val params = plan.params + if (this.source == uri) 0f else 1f
             val key = pts.toList() to params.toList()
             if (publishedMosh == key) return true
-            val from = engine.moshStart(uri, id, pts, params, DebugFrameInterpolation.params(), exact)
+            val from = engine.moshStart(uri, id, pts, params, flowDefaults(), exact)
             if (from < 0) return false
             for (step in from until pts.size) {
                 if (abandoned()) return true

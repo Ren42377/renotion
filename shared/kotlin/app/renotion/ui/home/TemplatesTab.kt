@@ -11,7 +11,6 @@ import app.renotion.platform.BitmapFactory
 import app.renotion.ui.AppDialog
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,12 +22,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -55,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import app.renotion.platform.asImageBitmap
@@ -79,7 +75,6 @@ import app.renotion.ui.editor.NoMatches
 import app.renotion.ui.editor.matchesSearch
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Motion
-import app.renotion.ui.theme.animatedColor
 import app.renotion.ui.theme.enterFade
 import app.renotion.ui.theme.withUiFont
 import kotlinx.coroutines.Dispatchers
@@ -102,15 +97,12 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
     val scope = rememberCoroutineScope()
     var sub by rememberSaveable { mutableIntStateOf(if (presetsOnly) 1 else 0) }
     var rev by remember { mutableIntStateOf(0) }
+    val (savedTemplates, savedPresets, shownTemplates, shownPresets) = rememberTemplateLists(templates, presets, version, rev, query)
     var menu by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     var deletingName by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
-    val savedTemplates by produceState(emptyList<SavedTemplate>(), version, rev) { value = withContext(Dispatchers.IO) { templates.list() } }
-    val savedPresets by produceState(emptyList<SavedPreset>(), version, rev, app.renotion.ui.export.PresetSharing.revision) { value = withContext(Dispatchers.IO) { presets.list() } }
     val seenCards = remember { mutableSetOf<Any>() }
-    val shownTemplates = remember(savedTemplates, query) { savedTemplates.filter { matchesSearch(query, it.title) } }
-    val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
     val wide = LocalWide.current || LocalTablet.current || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
 
     val scrub = remember { PanelScrub() }
@@ -207,7 +199,7 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
             title, onDone = { name ->
                 val template = sub == 0
                 scope.launch {
-                    val renamed = withContext(Dispatchers.IO) { runCatching { if (template) templates.rename(id, name) else presets.rename(id, name) }.isSuccess }
+                    val renamed = renameTemplateOrPreset(templates, presets, template, id, name)
                     if (!renamed) app.renotion.platform.Toast.makeText(context, context.getString(R.string.template_rename_failed), app.renotion.platform.Toast.LENGTH_SHORT).show()
                     rev++
                 }
@@ -363,3 +355,24 @@ private fun RenameDialog(title: String, onDone: (String) -> Unit, onDismiss: () 
         containerColor = Am.Card,
     )
 }
+
+internal data class TemplateLists(
+    val templates: List<SavedTemplate>,
+    val presets: List<SavedPreset>,
+    val shownTemplates: List<SavedTemplate>,
+    val shownPresets: List<SavedPreset>,
+)
+
+@Composable
+internal fun rememberTemplateLists(templates: TemplateStore, presets: PresetStore, version: Int, rev: Int, query: String): TemplateLists {
+    val savedTemplates by produceState(emptyList<SavedTemplate>(), version, rev) { value = withContext(Dispatchers.IO) { templates.list() } }
+    val savedPresets by produceState(emptyList<SavedPreset>(), version, rev, app.renotion.ui.export.PresetSharing.revision) { value = withContext(Dispatchers.IO) { presets.list() } }
+    val shownTemplates = remember(savedTemplates, query) { savedTemplates.filter { matchesSearch(query, it.title) } }
+    val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
+    return TemplateLists(savedTemplates, savedPresets, shownTemplates, shownPresets)
+}
+
+internal suspend fun renameTemplateOrPreset(templates: TemplateStore, presets: PresetStore, template: Boolean, id: String, name: String): Boolean =
+    withContext(Dispatchers.IO) {
+        runCatching { if (template) templates.rename(id, name) else presets.rename(id, name) }.isSuccess
+    }

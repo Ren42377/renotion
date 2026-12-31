@@ -2,8 +2,6 @@ package app.renotion.mcp
 
 import app.renotion.editor.*
 import app.renotion.model.*
-import org.json.JSONArray
-import org.json.JSONObject
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64

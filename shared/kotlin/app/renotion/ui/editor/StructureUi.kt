@@ -12,7 +12,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -294,14 +293,8 @@ private class ModelTooLarge : Exception()
 @Composable
 internal fun MultiBar(state: EditorState, modifier: Modifier) {
     val layers = state.chosenLayers
-    val ids = layers.map { it.id }
-    val cuts = remember(state.scene, ids) {
-        if (ids.size == 2) listOfNotNull(state.scene.cutBetween(ids[0], ids[1])?.let { it.first.id to it.second.id }) else state.scene.selectedCuts(ids.toSet())
-    }
-    var transition by remember { mutableStateOf<List<Pair<Long, Long>>?>(null) }
-    var animation by remember { mutableStateOf<Set<Long>?>(null) }
-    transition?.let { TransitionSheet(state, it) { transition = null } }
-    animation?.let { AnimationSheet(state, it) { animation = null } }
+    val sheets = rememberSelectionSheets(state)
+    val cuts = sheets.cuts
     BoxWithConstraints(modifier.padding(6.dp)) {
     val cell = minOf(40.dp, maxWidth / 8.7f)
     Row(Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)).background(Am.PanelInset), verticalAlignment = Alignment.CenterVertically) {
@@ -347,7 +340,7 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
                             closeMore()
                             state.playing = false
                             val ids = layers.map { it.id }.toSet()
-                            if (layers.any { it.canAnimate }) animation = ids
+                            if (layers.any { it.canAnimate }) sheets.animation = ids
                             else Toast.makeText(context, context.resources.getQuantityString(R.plurals.multi_applied_count, 0, "0"), Toast.LENGTH_SHORT).show()
                         }
                         MenuRow(stringResource(R.string.multi_presets)) {
@@ -389,7 +382,7 @@ internal fun MultiBar(state: EditorState, modifier: Modifier) {
         BarButton(PanelIcons.TrimRight, stringResource(if (grows) R.string.a11y_extend_end else R.string.a11y_trim_end), Modifier.width(cell).fillMaxHeight(), ends) { state.endChosenAtPlayhead() }
         Spacer(Modifier.weight(1f))
         BarButton(ChromeIcons.Transition, stringResource(R.string.transition_add_between), Modifier.width(cell).fillMaxHeight().alpha(if (cuts.isNotEmpty()) 1f else DimAlpha)) {
-            if (cuts.isNotEmpty()) { state.playing = false; transition = cuts }
+            if (cuts.isNotEmpty()) { sheets.openTransition(state) }
             else Toast.makeText(context, context.getString(when {
                 layers.size > 2 -> R.string.multi_no_cut
                 layers.size != 2 -> R.string.transition_needs_two
@@ -552,4 +545,28 @@ internal object ChoicePosition : androidx.compose.ui.window.PopupPositionProvide
             (anchorBounds.bottom - popupContentSize.height).coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)),
         )
     }
+}
+
+internal class SelectionSheets {
+    var transition by mutableStateOf<List<Pair<Long, Long>>?>(null)
+    var animation by mutableStateOf<Set<Long>?>(null)
+    var cuts: List<Pair<Long, Long>> = emptyList()
+
+    fun openTransition(state: EditorState) {
+        state.playing = false
+        transition = cuts
+    }
+}
+
+@Composable
+internal fun rememberSelectionSheets(state: EditorState): SelectionSheets {
+    val sheets = remember(state) { SelectionSheets() }
+    val ids = state.chosenLayers.map { it.id }
+    sheets.cuts = remember(state.scene, ids) {
+        if (ids.size == 2) listOfNotNull(state.scene.cutBetween(ids[0], ids[1])?.let { it.first.id to it.second.id })
+        else state.scene.selectedCuts(ids.toSet())
+    }
+    sheets.transition?.let { TransitionSheet(state, it) { sheets.transition = null } }
+    sheets.animation?.let { AnimationSheet(state, it) { sheets.animation = null } }
+    return sheets
 }

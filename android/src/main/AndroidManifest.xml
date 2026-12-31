@@ -165,10 +165,6 @@
 
         <meta-data android:name="app.renotion.variant" android:value="${variant}" />
 
-        <service
-            android:name=".engine.VulkanProbeService"
-            android:exported="false"
-            android:process=":vulkanprobe" />
 
         <service
             android:name=".export.ExportService"

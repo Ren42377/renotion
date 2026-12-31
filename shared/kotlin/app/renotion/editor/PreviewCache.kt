@@ -20,7 +20,6 @@ import app.renotion.platform.releaseFrameImage
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.renotion.R
-import app.renotion.Tier
 import app.renotion.engine.EngineThread
 import app.renotion.export.Smoothing
 import app.renotion.model.Scene
@@ -393,7 +392,7 @@ object PreviewCache {
             val manager = context.applicationContext.getSystemService(ActivityManager::class.java)
             val raw = PlatformFeatures.desktop
             val budget = if (raw) rawStoreBudget(Runtime.getRuntime().maxMemory(), ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }.totalMem)
-                else storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
+                else storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, false), width, height)
             store = FrameStore(0, budget, raw = raw)
             player = FramePlayer(store!!, width, height)
             automatic = true
@@ -477,7 +476,7 @@ object PreviewCache {
         val divisor = state.settings.previewQuality.divisor
         val (width, height) = cacheFrameSize(scene.width, scene.height, fit, divisor)
         val manager = app.getSystemService(ActivityManager::class.java)
-        val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, Tier.compatible), width, height)
+        val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, false), width, height)
         val folder = app.cacheDir
         val onDisk = runCatching { diskBudget(folder.usableSpace) }.getOrDefault(0L)
         val budget = maxOf(memory, onDisk)

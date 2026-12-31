@@ -10,7 +10,6 @@ import app.renotion.audio.Resampler
 import app.renotion.audio.SincBank
 import app.renotion.audio.soundUri
 import app.renotion.editor.EditorState
-import app.renotion.editor.MultiSelect
 import app.renotion.export.AudioMix
 import app.renotion.export.ExportAudio
 import app.renotion.fonts.FontLibrary

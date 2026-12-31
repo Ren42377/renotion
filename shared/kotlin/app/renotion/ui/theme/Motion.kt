@@ -557,18 +557,6 @@ fun ThemeFadeHost(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun Modifier.enterZoom(): Modifier {
-    val p = androidx.compose.runtime.remember { Animatable(0f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, tween(320, easing = Motion.EaseOut)) }
-    return graphicsLayer {
-        alpha = p.value
-        val s = 0.94f + 0.06f * p.value
-        scaleX = s
-        scaleY = s
-    }
-}
-
-@Composable
 internal fun <T> IconSwap(value: T, content: @Composable (T) -> Unit) {
     androidx.compose.animation.AnimatedContent(value, transitionSpec = {
         (fadeIn(tween(125, 25)) + androidx.compose.animation.scaleIn(tween(150), initialScale = 0.82f)) togetherWith

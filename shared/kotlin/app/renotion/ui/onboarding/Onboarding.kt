@@ -4,7 +4,6 @@ import app.renotion.engine.EngineThread
 import app.renotion.export.sizeLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -31,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
@@ -82,7 +79,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
-import androidx.compose.foundation.layout.aspectRatio
 
 const val ONBOARDING_LANGUAGE_CHOSEN = 1
 const val ONBOARDING_DONE = 2
@@ -97,14 +93,7 @@ data class FirstRun(val step: OnboardingStep) {
             else -> OnboardingStep.Language
         }
 
-        fun of(settings: AppSettings, forced: String?): FirstRun? {
-            if (forced != null) settings.onboarding = when (forced) {
-                "done" -> ONBOARDING_DONE
-                "check" -> ONBOARDING_LANGUAGE_CHOSEN
-                else -> 0
-            }
-            return start(settings.onboarding)?.let(::FirstRun)
-        }
+        fun of(settings: AppSettings): FirstRun? = start(settings.onboarding)?.let(::FirstRun)
     }
 }
 
@@ -306,7 +295,7 @@ private fun LanguageList(top: AppLanguage, chosen: AppLanguage, modifier: Modifi
 @Composable
 private fun LanguageRow(language: AppLanguage, chosen: Boolean, ui: Locale, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val local = remember(language, ui) { Locale.forLanguageTag(when (language.tag) { "zh-TW" -> "zh-Hant"; "zh-CN" -> "zh-Hans"; else -> language.tag }).getDisplayName(ui).replaceFirstChar { it.titlecase(ui) } }
+    val local = remember(language, ui) { Locale.forLanguageTag(language.tag).getDisplayName(ui).replaceFirstChar { it.titlecase(ui) } }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 62.dp).clip(shape).background(Am.Card)
             .border(2.dp, if (chosen) Am.Navy else Color.Transparent, shape)

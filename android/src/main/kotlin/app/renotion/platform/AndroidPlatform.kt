@@ -202,22 +202,12 @@ fun rememberDocumentPicker(onResult: (Uri?) -> Unit): DocumentPicker {
     return DocumentPicker { launcher.launch(arrayOf("*/*")) }
 }
 fun wheel(onScroll: (delta: androidx.compose.ui.geometry.Offset, at: androidx.compose.ui.geometry.Offset, zoom: Boolean) -> Unit): androidx.compose.ui.Modifier =
-    androidx.compose.ui.Modifier.composed {
-        val latest by androidx.compose.runtime.rememberUpdatedState(onScroll)
-        androidx.compose.ui.Modifier.pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent()
-                    if (event.type != androidx.compose.ui.input.pointer.PointerEventType.Scroll) continue
-                    val change = event.changes.firstOrNull()?.takeUnless { it.isConsumed } ?: continue
-                    latest(change.scrollDelta, change.position, event.keyboardModifiers.isCtrlPressed)
-                    change.consume()
-                }
-            }
-        }
-    }
+    scrollEvents { delta, at, keys -> onScroll(delta, at, keys.isCtrlPressed) }
 
 fun previewWheel(onScroll: (delta: androidx.compose.ui.geometry.Offset, at: androidx.compose.ui.geometry.Offset, zoom: Boolean, alt: Boolean, shift: Boolean) -> Unit): androidx.compose.ui.Modifier =
+    scrollEvents { delta, at, keys -> onScroll(delta, at, keys.isCtrlPressed || keys.isMetaPressed, keys.isAltPressed, keys.isShiftPressed) }
+
+private fun scrollEvents(onScroll: (androidx.compose.ui.geometry.Offset, androidx.compose.ui.geometry.Offset, androidx.compose.ui.input.pointer.PointerKeyboardModifiers) -> Unit): androidx.compose.ui.Modifier =
     androidx.compose.ui.Modifier.composed {
         val latest by androidx.compose.runtime.rememberUpdatedState(onScroll)
         androidx.compose.ui.Modifier.pointerInput(Unit) {
@@ -226,8 +216,7 @@ fun previewWheel(onScroll: (delta: androidx.compose.ui.geometry.Offset, at: andr
                     val event = awaitPointerEvent()
                     if (event.type != androidx.compose.ui.input.pointer.PointerEventType.Scroll) continue
                     val change = event.changes.firstOrNull()?.takeUnless { it.isConsumed } ?: continue
-                    val keys = event.keyboardModifiers
-                    latest(change.scrollDelta, change.position, keys.isCtrlPressed || keys.isMetaPressed, keys.isAltPressed, keys.isShiftPressed)
+                    latest(change.scrollDelta, change.position, event.keyboardModifiers)
                     change.consume()
                 }
             }

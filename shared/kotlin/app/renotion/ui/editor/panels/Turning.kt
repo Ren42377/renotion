@@ -136,16 +136,6 @@ internal fun TurnHook(state: EditorState, turn: Turn) {
 @Composable
 internal fun TurnTab(state: EditorState, layer: Layer, turn: Turn) {
     var axis by remember(layer.id) { mutableIntStateOf(0) }
-    SideEffect { state.keyTarget = turn.target(axis) }
-    TurnHook(state, turn)
-    val values = turn.values(layer)
-    val labels = listOf(stringResource(R.string.tilt_x_rotation), stringResource(R.string.tilt_y_rotation), stringResource(R.string.tilt_z_rotation))
-    fun openKeypad(which: Int) {
-        axis = which
-        state.keypad = KeypadRequest(labels.mapIndexed { i, label -> KeypadField(label, values[i], "\u00B0") }, which) { v ->
-            state.editSelected { turn.withValues(it, v.toFloatArray()) }
-        }
-    }
     Box(
         Modifier.fillMaxSize().then(app.renotion.platform.dragPastEdge()).pointerInput(state) {
             awaitEachGesture {
@@ -167,13 +157,28 @@ internal fun TurnTab(state: EditorState, layer: Layer, turn: Turn) {
     ) {
         TrackpadCorners()
         Text(stringResource(R.string.drag_here_to_rotate_in_3d), Modifier.align(Alignment.Center).padding(horizontal = 22.px), color = PanelCaption, maxLines = 1, softWrap = false, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 15.sp, 0.5.sp))
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 17.px)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(20.px)) {
-                for (i in 0..2) NumberBox(formatFixed(values[i], 1) + "º", if (turn.linked(i, axis)) Am.Accent else Am.OnDark, Modifier.width(177.px).height(70.px), fontSize = 13.5f, onSelect = { axis = i }) { openKeypad(i) }
-            }
-            Row(Modifier.height(23.px), Arrangement.spacedBy(20.px)) {
-                for (label in labels) Caption(label, Modifier.width(177.px).fillMaxHeight())
-            }
+        TurnFields(state, layer, turn, axis, Modifier.align(Alignment.TopCenter)) { axis = it }
+    }
+}
+
+@Composable
+internal fun TurnFields(state: EditorState, layer: Layer, turn: Turn, axis: Int, modifier: Modifier, select: (Int) -> Unit) {
+    SideEffect { state.keyTarget = turn.target(axis) }
+    TurnHook(state, turn)
+    val values = turn.values(layer)
+    val labels = listOf(stringResource(R.string.tilt_x_rotation), stringResource(R.string.tilt_y_rotation), stringResource(R.string.tilt_z_rotation))
+    fun openKeypad(which: Int) {
+        select(which)
+        state.keypad = KeypadRequest(labels.mapIndexed { i, label -> KeypadField(label, values[i], "\u00B0") }, which) { v ->
+            state.editSelected { turn.withValues(it, v.toFloatArray()) }
+        }
+    }
+    Column(modifier.padding(top = 17.px)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.px)) {
+            for (i in 0..2) NumberBox(formatFixed(values[i], 1) + "º", if (turn.linked(i, axis)) Am.Accent else Am.OnDark, Modifier.width(177.px).height(70.px), fontSize = 13.5f, onSelect = { select(i) }) { openKeypad(i) }
+        }
+        Row(Modifier.height(23.px), Arrangement.spacedBy(20.px)) {
+            for (label in labels) Caption(label, Modifier.width(177.px).fillMaxHeight())
         }
     }
 }

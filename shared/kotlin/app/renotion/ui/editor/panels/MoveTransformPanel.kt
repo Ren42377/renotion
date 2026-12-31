@@ -1046,26 +1046,9 @@ private fun FlipHint(text: String) {
 @Composable
 private fun AxesTab(state: EditorState, layer: Layer, turn: Turn) {
     var axis by remember(layer.id) { mutableIntStateOf(2) }
-    SideEffect { state.keyTarget = turn.target(axis) }
-    TurnHook(state, turn)
-    val values = turn.values(layer)
-    val labels = listOf(stringResource(R.string.tilt_x_rotation), stringResource(R.string.tilt_y_rotation), stringResource(R.string.tilt_z_rotation))
-    fun openKeypad(which: Int) {
-        axis = which
-        state.keypad = KeypadRequest(labels.mapIndexed { i, label -> KeypadField(label, values[i], "\u00B0") }, which) { v ->
-            state.editSelected { turn.withValues(it, v.toFloatArray()) }
-        }
-    }
     fun colour(which: Int) = if (turn.linked(which, axis)) Am.Accent else Am.OnDark
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 17.px)) {
-            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.px)) {
-                for (i in 0..2) NumberBox(formatFixed(values[i], 1) + "º", colour(i), Modifier.width(177.px).height(70.px), fontSize = 13.5f, onSelect = { axis = i }) { openKeypad(i) }
-            }
-            Row(Modifier.height(23.px), androidx.compose.foundation.layout.Arrangement.spacedBy(20.px)) {
-                for (label in labels) Caption(label, Modifier.width(177.px).fillMaxHeight())
-            }
-        }
+        TurnFields(state, layer, turn, axis, Modifier.align(Alignment.TopCenter)) { axis = it }
         for (which in 0..2) {
             Box(Modifier.padding(top = (122 + which * 139).px).fillMaxWidth().height(137.px)) {
                 RulerSpinner(

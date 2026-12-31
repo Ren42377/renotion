@@ -2,16 +2,13 @@ package app.renotion.mcp
 
 import app.renotion.editor.*
 import app.renotion.model.*
-import org.json.JSONArray
 import org.json.JSONObject
 import android.graphics.BitmapFactory
 import android.net.Uri
 import app.renotion.library.*
 import app.renotion.fonts.*
 import app.renotion.export.*
-import app.renotion.effects.Palettes
 import app.renotion.ui.editor.panels.readPalette
-import app.renotion.ui.editor.toolProject
 import java.io.File
 import kotlinx.coroutines.*
 

@@ -1,8 +1,6 @@
 package app.renotion.mcp
 
-import androidx.lifecycle.Lifecycle
 import app.renotion.BuildConfig
-import app.renotion.MainActivity
 import app.renotion.editor.EditorState
 import app.renotion.model.expressionTracks
 import app.renotion.tools.custom.ToolsChanged

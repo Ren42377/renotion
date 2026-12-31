@@ -2,13 +2,11 @@ package app.renotion.mcp
 
 import android.content.ContextWrapper
 import androidx.lifecycle.Lifecycle
-import app.renotion.MainActivity
 import app.renotion.editor.*
 import app.renotion.engine.EngineThread
 import app.renotion.library.*
 import app.renotion.model.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import java.io.File

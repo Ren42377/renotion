@@ -9,11 +9,11 @@ import app.renotion.export.Choice
 import app.renotion.i18n.UiText
 import app.renotion.i18n.txt
 
-enum class Feature(@StringRes val label: Int, val inCompatible: Boolean) {
-    FlowHigh(R.string.feature_flow_high, inCompatible = false),
-    AiSmooth(R.string.export_interpolation_ai, inCompatible = false),
-    AiEnhance(R.string.feature_ai_enhance, inCompatible = false),
-    BestCutout(R.string.feature_best_cutout, inCompatible = false),
+enum class Feature(@StringRes val label: Int, val supportsOpenGl: Boolean) {
+    FlowHigh(R.string.feature_flow_high, supportsOpenGl = false),
+    AiSmooth(R.string.export_interpolation_ai, supportsOpenGl = false),
+    AiEnhance(R.string.feature_ai_enhance, supportsOpenGl = false),
+    BestCutout(R.string.feature_best_cutout, supportsOpenGl = false),
 }
 
 internal fun <T> globalState(make: () -> T): T = Snapshot.global { Snapshot.withMutableSnapshot(make) }
@@ -21,14 +21,12 @@ internal fun <T> globalState(make: () -> T): T = Snapshot.global { Snapshot.with
 internal fun <T> stateReadableFromOpenSnapshots(value: T) = globalState { mutableStateOf(value) }
 
 object Tier {
-    val compatible: Boolean = BuildConfig.COMPATIBLE
     var openGl by stateReadableFromOpenSnapshots(false)
 
-    fun has(feature: Feature): Boolean = (!compatible && !openGl) || feature.inCompatible
+    fun has(feature: Feature): Boolean = !openGl || feature.supportsOpenGl
 
-    val leftOut: List<Feature> get() = Feature.entries.filterNot(::has)
 
-    fun reason(feature: Feature): UiText? = if (has(feature)) null else txt(if (compatible) R.string.tier_needs_latest else R.string.tier_needs_vulkan)
+    fun reason(feature: Feature): UiText? = if (has(feature)) null else txt(R.string.tier_needs_vulkan)
 
     fun <T> choice(value: T, feature: Feature): Choice<T> = Choice(value, reason(feature), risky = !has(feature))
 

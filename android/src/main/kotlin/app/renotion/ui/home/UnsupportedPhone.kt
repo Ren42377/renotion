@@ -41,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.renotion.R
-import app.renotion.Tier
 import app.renotion.platform.BackHandler
 import app.renotion.platform.LocalContext
 import app.renotion.platform.Toast
@@ -64,7 +63,7 @@ internal fun engineProblemText(problem: String): Int = when {
 internal fun openGlAlsoFailed(problem: String): Boolean = problem.contains("; OpenGL: ")
 
 internal fun engineProblemDetails(version: String, facts: PhoneFacts, problem: String): String = listOf(
-    "Renotion $version (${if (Tier.compatible) "Compatible" else "Latest"})",
+    "Renotion $version (Latest)",
     "Device: ${facts.device}",
     "Android: ${facts.android}",
     "Graphics chip: ${facts.gpu ?: "unknown"}",

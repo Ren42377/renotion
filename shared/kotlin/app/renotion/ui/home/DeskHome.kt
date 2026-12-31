@@ -88,8 +88,6 @@ import app.renotion.library.ImportReport
 import app.renotion.library.PresetStore
 import app.renotion.library.ProjectInfo
 import app.renotion.library.ProjectStore
-import app.renotion.library.SavedPreset
-import app.renotion.library.SavedTemplate
 import app.renotion.library.TemplateStore
 import app.renotion.model.Scene
 import app.renotion.platform.BitmapFactory
@@ -155,7 +153,6 @@ internal fun DeskHome(
     var initialElement by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<ProjectInfo?>(null) }
-    var duplicating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val newProject = { initialElement = section == DeskSection.Assets; opening++; creating = true }
@@ -186,19 +183,8 @@ internal fun DeskHome(
     val drop = homeFileDropArea(library && dropEnabled && !creating && deleting == null && toReport.isEmpty()) {
         pills.receive(it, assets, onHomeImport)
     }
-    val duplicate: (String) -> Unit = { id ->
-        if (!duplicating) {
-            duplicating = true
-            app.renotion.platform.Toast.makeText(context, context.getString(R.string.home_duplicating), app.renotion.platform.Toast.LENGTH_SHORT).show()
-            scope.launch {
-                try {
-                    val copied = withContext(Dispatchers.IO) { runCatching { store.duplicate(id) }.getOrNull() != null }
-                    if (!copied) app.renotion.platform.Toast.makeText(context, context.getString(R.string.home_create_project_failed), app.renotion.platform.Toast.LENGTH_LONG).show()
-                    version++
-                } finally { duplicating = false }
-            }
-        }
-    }
+    val duplicateProjects = rememberProjectDuplicator(store) { version++ }
+    val duplicate: (String) -> Unit = { id -> duplicateProjects(listOf(id)) }
 
     Box(Modifier.fillMaxSize().background(Am.HomeBg).toolBackdrop()) {
         if (app.renotion.platform.PlatformFeatures.desktop) HomePicture(settings)
@@ -572,13 +558,10 @@ private fun DeskTemplates(version: Int, query: String, onTemplate: (String) -> U
     val scope = rememberCoroutineScope()
     var sub by remember { mutableIntStateOf(0) }
     var rev by remember { mutableIntStateOf(0) }
+    val (savedTemplates, savedPresets, shownTemplates, shownPresets) = rememberTemplateLists(templates, presets, version, rev, query)
     var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
     var confirm by remember { mutableStateOf<Pair<Int, () -> Unit>?>(null) }
     var selected by remember { mutableStateOf<String?>(null) }
-    val savedTemplates by produceState(emptyList<SavedTemplate>(), version, rev) { value = withContext(Dispatchers.IO) { templates.list() } }
-    val savedPresets by produceState(emptyList<SavedPreset>(), version, rev, app.renotion.ui.export.PresetSharing.revision) { value = withContext(Dispatchers.IO) { presets.list() } }
-    val shownTemplates = remember(savedTemplates, query) { savedTemplates.filter { matchesSearch(query, it.title) } }
-    val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
     val seen = remember { HashSet<Any>() }
 
     Column(Modifier.fillMaxSize()) {
@@ -639,7 +622,7 @@ private fun DeskTemplates(version: Int, query: String, onTemplate: (String) -> U
         DeskRename(title, onDone = { name ->
             val template = sub == 0
             scope.launch {
-                val renamed = withContext(Dispatchers.IO) { runCatching { if (template) templates.rename(id, name) else presets.rename(id, name) }.isSuccess }
+                val renamed = renameTemplateOrPreset(templates, presets, template, id, name)
                 if (!renamed) app.renotion.platform.Toast.makeText(context, context.getString(R.string.template_rename_failed), app.renotion.platform.Toast.LENGTH_SHORT).show()
                 rev++
             }

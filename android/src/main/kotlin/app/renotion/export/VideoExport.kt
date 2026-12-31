@@ -18,7 +18,6 @@ import android.os.Process
 import android.util.Log
 import android.view.Surface
 import app.renotion.R
-import app.renotion.Tier
 import app.renotion.engine.EngineThread
 import app.renotion.i18n.UiText
 import app.renotion.i18n.txt
@@ -450,25 +449,14 @@ private fun encoderFormat(info: MediaCodecInfo, s: ExportSettings, width: Int, h
     if (hot) setInteger(MediaFormat.KEY_OPERATING_RATE, s.fps)
 }
 
-private fun hardwareEncodes(mime: String, width: Int, height: Int): Boolean = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any {
-    it.isEncoder && !it.alias && it.hardware && mime in it.supportedTypes && it.encodeSize(mime, width, height, pad540p = true) != null
-}
-
-internal fun turnsForEncoder(s: ExportSettings, width: Int, height: Int): Boolean = Tier.compatible && width < height &&
-    turnsToLandscape(width, height, s.container, hardwareEncodes(s.codec.mime, width, height), hardwareEncodes(s.codec.mime, height, width), true)
-
 private suspend fun encode(
     engine: EngineThread, scene: Scene, s: ExportSettings, out: FileDescriptor, audio: AudioMix?, width: Int, height: Int, frames: Int,
     hotAtStart: Boolean, pauseMs: () -> Long, note: (UiText) -> Unit, looks: (FrameLooks) -> Unit, sample: IntArray?, checkStorage: () -> Unit, progress: (Float) -> Unit,
 ) {
     val pcm = audio != null && s.audio.codec == AudioCodec.Pcm
     if (pcm && !PlatformFeatures.ffamp) throw ExportError(txt(R.string.export_support_no_encoder, s.audio.codec.label))
-    val turn = turnsForEncoder(s, width, height)
-    val displayWidth = if (turn) height else width
-    val displayHeight = if (turn) width else height
-    val (encoder, codedWidth, codedHeight) = openVideoEncoder(s, displayWidth, displayHeight, hotAtStart, note, pad540p = true)
-    val crop = (displayWidth to displayHeight).takeIf { displayWidth != codedWidth || displayHeight != codedHeight }
-    if (turn) Log.i("AMExport", "encoding ${width}x$height as ${height}x$width turned a quarter, shown upright by the file's rotation")
+    val (encoder, codedWidth, codedHeight) = openVideoEncoder(s, width, height, hotAtStart, note, pad540p = true)
+    val crop = (width to height).takeIf { width != codedWidth || height != codedHeight }
     val stop = AtomicBoolean()
     val failure = AtomicReference<Throwable>()
     fun fail(t: Throwable) { failure.compareAndSet(null, t); stop.set(true) }
@@ -491,7 +479,7 @@ private suspend fun encode(
         throw t
     }
     val drawnShare = if (picture != null) MovDrawnShare else 0.98f
-    val mux = try { Mux(openSink(if (picture != null) Container.Mp4 else s.container, pictureFile?.fd ?: out, s.fps, fixedBt601(encoder.codecInfo), if (turn) 90 else 0), if (audio != null && !pcm) 2 else 1, MuxBudgetBytes, stop::get, ::fail) }
+    val mux = try { Mux(openSink(if (picture != null) Container.Mp4 else s.container, pictureFile?.fd ?: out, s.fps, fixedBt601(encoder.codecInfo), 0), if (audio != null && !pcm) 2 else 1, MuxBudgetBytes, stop::get, ::fail) }
         catch (t: Throwable) { encoder.release(); pictureFile?.close(); picture?.delete(); throw t }
     val videoDone = AtomicBoolean()
     val workers = ArrayList<Thread>()
@@ -543,7 +531,7 @@ private suspend fun encode(
                 fun perFrame(ns: Long) = "%.1f".format(java.util.Locale.ROOT, ns / 1e6 / count.coerceAtLeast(1))
                 Log.i("AMExport", "$count frames in ${spent[2] / 1_000_000} ms; per frame: ${perFrame(spent[2])} ms, drawing ${perFrame(spent[0] - spent[1])} ms, waiting for copies ${perFrame(spent[1])} ms")
             }
-            val copies = turn || crop != null || ExportDebug.forceBuffers || EncoderTrouble.copying || (Build.VERSION.SDK_INT < 33 && !openGl()) || !stampsPresentTime() || SwapchainExports.crashed(engine.appContext)
+            val copies = crop != null || ExportDebug.forceBuffers || EncoderTrouble.copying || (Build.VERSION.SDK_INT < 33 && !openGl()) || !stampsPresentTime() || SwapchainExports.crashed(engine.appContext)
             var fellBack = false
             val target = if (copies) 0L else try { attach(input) } catch (e: IllegalStateException) {
                 if (e is kotlinx.coroutines.CancellationException || e is ExportError) throw e
@@ -557,7 +545,7 @@ private suspend fun encode(
                 throw ExportError(txt(R.string.export_error_codec_busy), e)
             }
             Log.i("AMExport", "rendering ${sample?.size ?: frames} frames at ${width}x$height through ${if (buffers) "encoder buffers" else "the swapchain"}")
-            if (buffers && !turn && crop == null && Build.VERSION.SDK_INT >= 33) {
+            if (buffers && crop == null && Build.VERSION.SDK_INT >= 33) {
                 val writer = settingUp { ImageWriter.Builder(input).setMaxImages(3).setHardwareBufferFormat(HardwareBuffer.RGBA_8888)
                     .setUsage(HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE).build() }
                 val writerClosed = AtomicBoolean()
@@ -618,7 +606,7 @@ private suspend fun encode(
                     }
                 }
             } else if (buffers) {
-                val feed = settingUp { EncoderFeed(input, width, height, turn, codedWidth - displayWidth, codedHeight - displayHeight) }
+                val feed = settingUp { EncoderFeed(input, width, height, false, codedWidth - width, codedHeight - height) }
                 fun checkFeed(ok: Boolean, frameIndex: Int) {
                     if (ok) return
                     if (feed.timedOut) throw ExportError(txt(R.string.export_error_stalled, (FRAME_WAIT_MS / 1000).toString()), ExportStalled())

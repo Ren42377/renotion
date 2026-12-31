@@ -15,10 +15,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import app.renotion.ui.AppDialog
@@ -61,7 +59,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.clickable
@@ -70,7 +67,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Spacer
@@ -160,16 +156,10 @@ import app.renotion.library.ImportReport
 import app.renotion.library.ProjectInfo
 import app.renotion.library.ProjectStore
 import app.renotion.ui.editor.ChromeIcons
-import app.renotion.ui.editor.LocalTablet
-import app.renotion.ui.editor.LocalWide
 import app.renotion.ui.editor.NoMatches
 import app.renotion.ui.editor.SearchField
-import app.renotion.ui.editor.scrollShade
-import app.renotion.ui.editor.TextIcons
 import app.renotion.ui.editor.matchesSearch
 import app.renotion.ui.theme.Am
-import app.renotion.ui.theme.Motion
-import app.renotion.ui.theme.Presence
 import app.renotion.i18n.UiText
 import app.renotion.ui.theme.animatedColor
 import app.renotion.ui.theme.enterFade
@@ -255,7 +245,6 @@ fun HomeScreen(
     var opening by remember { mutableIntStateOf(0) }
     var initialElement by remember { mutableStateOf(false) }
     val newProject = { initialElement = newProjectIsAsset(page, tab); opening++; creating = true }
-    var duplicating by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(page) {
         if (page >= 2) search = null
@@ -292,16 +281,7 @@ fun HomeScreen(
         if (chosen.isNotEmpty()) chosen = chosen.intersect(shown.mapTo(HashSet()) { it.id })
     }
     app.renotion.platform.BackHandler(chosen.isNotEmpty()) { chosen = emptySet() }
-    fun duplicate(ids: List<String>) {
-        if (duplicating || ids.isEmpty()) return
-        duplicating = true
-        app.renotion.platform.Toast.makeText(context, context.getString(R.string.home_duplicating), app.renotion.platform.Toast.LENGTH_SHORT).show()
-        scope.launch { try {
-            val failed = withContext(Dispatchers.IO) { ids.count { id -> runCatching { store.duplicate(id) }.onFailure { app.renotion.platform.Log.w("AMStore", "cannot duplicate $id", it) }.isFailure } }
-            if (failed > 0) app.renotion.platform.Toast.makeText(context, context.getString(R.string.home_create_project_failed), app.renotion.platform.Toast.LENGTH_LONG).show()
-            version++
-        } finally { duplicating = false } }
-    }
+    val duplicate = rememberProjectDuplicator(store) { version++ }
     fun delete(ids: Set<String>) {
         projects = projects.filter { it.id !in ids }
         scope.launch { withContext(Dispatchers.IO) { store.delete(ids, context.getExternalFilesDir(null)?.resolve("ai")) }; version++ }
@@ -1281,3 +1261,32 @@ internal fun Modifier.safeHeader() = windowInsetsPadding(
     WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
 )
+
+@Composable
+internal fun rememberProjectDuplicator(store: ProjectStore, onFinished: () -> Unit): (List<String>) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    return duplicate@{ ids ->
+        if (busy || ids.isEmpty()) return@duplicate
+        busy = true
+        app.renotion.platform.Toast.makeText(context, context.getString(R.string.home_duplicating), app.renotion.platform.Toast.LENGTH_SHORT).show()
+        scope.launch {
+            try {
+                val failed = withContext(Dispatchers.IO) {
+                    ids.count { id ->
+                        runCatching { store.duplicate(id) }
+                            .onFailure { app.renotion.platform.Log.w("AMStore", "cannot duplicate $id", it) }
+                            .getOrNull() == null
+                    }
+                }
+                if (failed > 0) {
+                    app.renotion.platform.Toast.makeText(context, context.getString(R.string.home_create_project_failed), app.renotion.platform.Toast.LENGTH_LONG).show()
+                }
+                onFinished()
+            } finally {
+                busy = false
+            }
+        }
+    }
+}

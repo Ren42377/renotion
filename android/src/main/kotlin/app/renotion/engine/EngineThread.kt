@@ -363,8 +363,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
             EngineDebug.failStart?.let { throw IllegalStateException(it) }
             gpuCheck?.recover()
             gpuCache?.let { dir -> runCatching { NativeEngine.usePipelineCache(dir, app.renotion.BuildConfig.VERSION_CODE) } }
-            val waitForProof = app.renotion.Tier.compatible && appContext != null && !VulkanProbe.proven(appContext)
-            val order = GpuCheck.startOrder(EngineDebug.forceGl || preferOpenGl() || waitForProof, gpuCheck?.state(gl = true), gpuCheck?.state(gl = false), ::riskyVulkan)
+            val order = GpuCheck.startOrder(EngineDebug.forceGl || preferOpenGl(), gpuCheck?.state(gl = true), gpuCheck?.state(gl = false), ::riskyVulkan)
                 .map { if (it) NativeEngine.Backend.GL else NativeEngine.Backend.GRAPHITE }
             if (order.isEmpty()) throw IllegalStateException(GpuCheck.BOTH_CLOSED)
             gpuCheck?.trying(order[0] == NativeEngine.Backend.GL)
@@ -382,11 +381,10 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 }
             }).let(::checked).also {
                 app.renotion.Tier.openGl = it.openGl
-                if (waitForProof && it.openGl) VulkanProbe.startOnce(appContext)
                 gpuCheck?.trying(it.openGl)
                 appContext?.getSystemService(android.app.ActivityManager::class.java)?.let { manager ->
                     val memory = android.app.ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-                    it.setTrailBudget(app.renotion.model.trailBudgetMb(memory.totalMem shr 20, manager.isLowRamDevice, manager.memoryClass, app.renotion.Tier.compatible || it.openGl))
+                    it.setTrailBudget(app.renotion.model.trailBudgetMb(memory.totalMem shr 20, manager.isLowRamDevice, manager.memoryClass, it.openGl))
                 }
                 surviveLater()
             }
