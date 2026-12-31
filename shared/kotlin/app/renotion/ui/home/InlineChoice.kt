@@ -31,15 +31,20 @@ import app.renotion.library.AppSettings
 import kotlin.math.roundToInt
 
 @Composable
-internal fun ThemeSelector(settings: AppSettings) {
+internal fun ThemeSelector(settings: AppSettings, showTitle: Boolean = true) {
     val modes = settings.themes
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val index = modes.indexOfFirst { it.first == settings.theme }.coerceAtLeast(0)
-    val position by animateFloatAsState(index.toFloat(), tween(220), label = "theme")
+    val drag = settings.themeDrag
+    val position = remember(settings) { Animatable(index.toFloat()) }
+    LaunchedEffect(drag, index) {
+        if (drag != null) position.snapTo(drag)
+        else position.animateTo(index.toFloat(), tween(220))
+    }
     DisposableEffect(settings) { onDispose { settings.themeDrag = null } }
     Column(Modifier.padding(12.dp)) {
-        Text(stringResource(R.string.theme_select), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
+        if (showTitle) Text(stringResource(R.string.theme_select), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
         BoxWithConstraints(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
             .background(colors.surfaceContainerHighest).padding(4.dp)
             .pointerInput(settings, rtl) {
@@ -58,7 +63,7 @@ internal fun ThemeSelector(settings: AppSettings) {
                 )
             }) {
             val step = maxWidth / 3
-            val current = settings.themeDrag ?: position
+            val current = drag ?: position.value
             Box(Modifier.matchParentSize().offset(x = step * current).padding(end = step * 2)
                 .clip(RoundedCornerShape(18.dp)).background(colors.primary))
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup()) {
