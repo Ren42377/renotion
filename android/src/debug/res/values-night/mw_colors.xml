@@ -1,8 +1,9 @@
 <resources>
-    <color name="mw_surface">#000000</color>
+    <color name="mw_surface">#303030</color>
+    <color name="mw_glass">#E0303030</color>
     <color name="mw_ink">#FFFFFF</color>
     <color name="mw_muted">#B7B7BF</color>
-    <color name="mw_chip">#262628</color>
+    <color name="mw_chip">#484848</color>
     <color name="mw_live">#65DDBB</color>
     <color name="mw_waiting">#FFB454</color>
     <color name="mw_danger">#FFAAAC</color>

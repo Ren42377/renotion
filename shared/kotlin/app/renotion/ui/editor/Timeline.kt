@@ -2983,7 +2983,12 @@ private fun DrawScope.drawClipHook(x: Float, y: Float) {
 
 private fun DrawScope.drawPlayhead(originX: Float, timecode: String, measurer: TextMeasurer, styles: TimelineStyles, outline: Path, onBookmark: Boolean, minLeft: Float = Float.NEGATIVE_INFINITY, note: String? = null) {
     val width = PlayheadWidth.toPx()
-    drawRect(if (onBookmark) BookmarkColor else Am.OnDark, Offset(originX, 0f), Size(width, size.height))
+    val line = when {
+        onBookmark -> BookmarkColor
+        deskLayout -> Am.OnDark
+        else -> Am.TimelineBg
+    }
+    drawRect(line, Offset(originX, 0f), Size(width, size.height))
     if (onBookmark) {
         val centre = originX + width / 2
         outline.rewind()

@@ -118,6 +118,15 @@ internal class DampedDragAnimation(
         }
     }
 
+    // For page scrubbing the finger, lens and panels share one position.
+    fun follow(value: Float) {
+        val target = value.coerceIn(valueRange)
+        animationScope.launch {
+            valueAnimation.snapTo(target)
+            updateVelocity()
+        }
+    }
+
     fun updateValue(value: Float) {
         val target = value.coerceIn(valueRange)
         animationScope.launch {

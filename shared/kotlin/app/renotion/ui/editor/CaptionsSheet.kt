@@ -579,9 +579,9 @@ internal fun Line(label: String, modifier: Modifier = Modifier, control: @Compos
 }
 
 @Composable
-internal fun Choices(options: List<String>, chosen: Int, onChoose: (Int) -> Unit) {
+internal fun Choices(options: List<String>, chosen: Int, scrub: app.renotion.ui.home.PanelScrub? = null, onChoose: (Int) -> Unit) {
     if (!app.renotion.platform.PlatformFeatures.desktop) {
-        app.renotion.ui.home.GlassSegmentedSelector(options, chosen, onChoose, Modifier.height(32.dp))
+        app.renotion.ui.home.GlassSegmentedSelector(options, chosen, onChoose, Modifier.height(32.dp), onScrub = { scrub?.bind(it) })
         return
     }
     Row(Modifier.height(32.dp).background(Am.PanelInset, ChoiceShape).padding(2.dp)) {

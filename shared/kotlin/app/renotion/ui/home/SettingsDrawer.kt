@@ -124,7 +124,6 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
             LinkRow(stringResource(R.string.settings_help)) { onOpen(id) }
             if (app.renotion.ui.adaptive.DeskLayout.keyboard) LinkRow(stringResource(R.string.desk_shortcuts)) { onOpen("shortcuts") }
         }
-        "tutorial" -> app.renotion.ui.tutorial.TutorialRows(settings)
         "about" -> LinkRow(stringResource(R.string.settings_about)) { onOpen(id) }
         "crash" -> LinkRow(stringResource(R.string.crash_logs)) { onOpen(id) }
         "theme" -> QuickCard { ThemeRow(settings) }
@@ -136,7 +135,7 @@ internal fun QuickItem(id: String, settings: AppSettings, onAdvanced: () -> Unit
     }
 }
 
-internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")
+internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "about", "crash")
 internal val QuickAll = QuickDefault + (if (DESK) listOf("accent", "font") else emptyList()) + listOf("duration", "vibration", "transition")
 
 internal fun quickSettings(saved: List<String>?): List<String> = saved?.let { (listOf("app") + it.map(String::trim)).filter { id -> id in QuickAll }.distinct() } ?: QuickDefault
@@ -148,7 +147,6 @@ internal fun quickLabel(id: String): String = when (id) {
     "theme" -> stringResource(R.string.theme_select)
     "language" -> stringResource(R.string.settings_language)
     "help" -> stringResource(R.string.settings_help)
-    "tutorial" -> stringResource(R.string.tutorials_title)
     "about" -> stringResource(R.string.settings_about)
     "crash" -> stringResource(R.string.crash_logs)
     "accent" -> stringResource(R.string.settings_theme_color)
@@ -177,7 +175,7 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (notes) Pill(stringResource(R.string.settings_whats_new), Am.Card, Am.HomeInk, onClick = onWhatsNew)
+            if (DESK && notes) Pill(stringResource(R.string.settings_whats_new), Am.Card, Am.HomeInk, onClick = onWhatsNew)
         }
     }
 }

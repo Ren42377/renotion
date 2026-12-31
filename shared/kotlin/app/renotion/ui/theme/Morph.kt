@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -105,6 +106,20 @@ internal fun Modifier.morphSurface(
     }.graphicsLayer { alpha = incomingAlpha(progress()) }
 }
 
+private val LocalMenuAnchor = compositionLocalOf<Rect?> { null }
+private const val MenuOpenMs = 240
+private const val MenuCloseMs = 165
+
+// Position the popup over the trigger. Both share the same window coordinates;
+// the anchor keeps its measured slot even if the menu grows upwards.
+internal fun menuPosition(anchor: IntRect, window: IntSize, menu: IntSize, preferred: IntOffset): IntOffset {
+    val maxX = (window.width - menu.width).coerceAtLeast(0)
+    val maxY = (window.height - menu.height).coerceAtLeast(0)
+    val x = preferred.x.coerceIn(minOf(anchor.right - menu.width, anchor.left), maxOf(anchor.left, anchor.right - menu.width))
+    val above = anchor.top + menu.height > window.height && anchor.top > window.height - anchor.bottom
+    return IntOffset(x.coerceIn(0, maxX), (if (above) anchor.bottom - menu.height else anchor.top).coerceIn(0, maxY))
+}
+
 @Composable
 internal fun MorphPopup(
     position: PopupPositionProvider,
@@ -113,11 +128,20 @@ internal fun MorphPopup(
     content: @Composable (TransformOrigin) -> Unit,
 ) {
     var pivot by remember { mutableStateOf(fallback) }
+    var anchor by remember { mutableStateOf<Rect?>(null) }
     val provider = remember(position) {
         object : PopupPositionProvider {
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
                 layoutDirection: LayoutDirection, popupContentSize: IntSize) =
-                position.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize).also { at ->
+                position.calculatePosition(anchorBounds, windowSize, layoutDirection, popupContentSize).let { preferred ->
+                    if (PlatformFeatures.desktop || anchorBounds.width > popupContentSize.width * 2 ||
+                        anchorBounds.height > popupContentSize.height * 2) preferred
+                    else menuPosition(anchorBounds, windowSize, popupContentSize, preferred)
+                }.also { at ->
+                    anchor = Rect(
+                        Offset((anchorBounds.left - at.x).toFloat(), (anchorBounds.top - at.y).toFloat()),
+                        Size(anchorBounds.width.toFloat(), anchorBounds.height.toFloat())
+                    )
                     pivot = TransformOrigin(
                         ((anchorBounds.center.x - at.x).toFloat() / popupContentSize.width.coerceAtLeast(1)).coerceIn(0f, 1f),
                         ((anchorBounds.center.y - at.y).toFloat() / popupContentSize.height.coerceAtLeast(1)).coerceIn(0f, 1f),
@@ -125,7 +149,9 @@ internal fun MorphPopup(
                 }
         }
     }
-    Popup(provider, dismiss, PopupProperties(focusable = true)) { content(pivot) }
+    Popup(provider, dismiss, PopupProperties(focusable = true)) {
+        CompositionLocalProvider(LocalMenuAnchor provides anchor) { content(pivot) }
+    }
 }
 
 private val LocalMorphClock = compositionLocalOf<(() -> Float)?> { null }
@@ -136,7 +162,8 @@ internal fun MorphPresence(visible: Boolean, content: @Composable () -> Unit) {
     val clock = remember { { animation.value } }
     LaunchedEffect(visible) {
         val goal = if (visible) 1f else 0f
-        animation.animateTo(goal, tween((MorphMillis * kotlin.math.abs(goal - animation.value)).toInt(), easing = LinearEasing))
+        val duration = if (visible) MenuOpenMs else MenuCloseMs
+        animation.animateTo(goal, tween((duration * kotlin.math.abs(goal - animation.value)).toInt(), easing = LinearEasing))
     }
     if (visible || animation.value > 0f) CompositionLocalProvider(LocalMorphClock provides clock, content = content)
 }
@@ -163,20 +190,34 @@ internal fun MorphColumn(
         return
     }
     val progress = rememberMorphProgress()
+    val anchor = LocalMenuAnchor.current
     val mask = remember { Path() }
     val frame = Modifier.waitForContainer(progress).drawWithContent {
-        val t = MorphCurve.transform(progress())
-        if (t >= 1f) drawContent() else if (t > 0f) {
-            val dx = (size.width - 44.dp.toPx()).coerceAtLeast(0f) * (1f - t)
-            val dy = (size.height - 40.dp.toPx()).coerceAtLeast(0f) * (1f - t)
-            val top = Offset(dx * origin.pivotFractionX, dy * origin.pivotFractionY)
-            val bounds = Rect(top, Size(size.width - dx, size.height - dy))
+        val p = progress()
+        if (p >= 1f) drawContent() else if (p > 0f) {
+            val t = Motion.EaseOut.transform((p / .78f).coerceIn(0f, 1f))
+            val full = Rect(Offset.Zero, size)
+            val start = anchor?.intersect(full)?.takeUnless { it.isEmpty }
+                ?: Rect(Offset(size.width * origin.pivotFractionX * .05f, size.height * origin.pivotFractionY * .05f),
+                    Size(size.width * .95f, size.height * .95f))
+            val bounds = androidx.compose.ui.geometry.lerp(start, full, t)
+            val radius = minOf(16.dp.toPx(), bounds.size.minDimension / 2)
             mask.reset()
-            mask.addRoundRect(RoundRect(bounds, CornerRadius(20.dp.toPx() * (1f - t))))
+            mask.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
             clipPath(mask) { this@drawWithContent.drawContent() }
         }
     }
     Column(frame.then(modifier)) {
         Column(Modifier.graphicsLayer { alpha = incomingAlpha(progress()) }, content = content)
+    }
+}
+
+// Delay only the ink. Row positions and scroll bounds are final on the first frame.
+@Composable
+internal fun Modifier.menuItemReveal(index: Int): Modifier {
+    val read = LocalMorphClock.current ?: return this
+    return graphicsLayer {
+        val start = .43f + .10f * index.coerceIn(0, 4)
+        alpha = Motion.EaseOut.transform(((read() - start) / .17f).coerceIn(0f, 1f))
     }
 }

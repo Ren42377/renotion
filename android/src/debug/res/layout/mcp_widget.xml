@@ -1,22 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:padding="8dp" android:background="@drawable/mw_card">
+    android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingVertical="8dp" android:background="@drawable/mw_card">
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
         android:gravity="center" android:baselineAligned="false">
-        <FrameLayout android:layout_width="48dp" android:layout_height="match_parent">
-            <ImageView android:id="@+id/mw_open" android:layout_width="48dp" android:layout_height="wrap_content"
+        <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
+            <ImageView android:id="@+id/mw_open" android:layout_width="48dp" android:layout_height="48dp"
                 android:layout_gravity="center" android:minHeight="48dp"
-                android:padding="4dp" android:scaleType="centerInside" android:src="@drawable/ic_notification" android:tint="@color/mw_ink"
+                android:padding="9dp" android:scaleType="fitCenter" android:src="@drawable/ic_notification" android:tint="@color/mw_ink"
                 android:background="@drawable/mw_logo" android:contentDescription="@string/mw_open"/>
+            <TextView android:id="@+id/mw_status" android:layout_width="16dp" android:layout_height="16dp"
+                android:layout_gravity="bottom|end" android:gravity="center" android:includeFontPadding="false"
+                android:background="@drawable/mw_secondary" android:text="●" android:textSize="10dp"
+                android:importantForAccessibility="no" android:visibility="gone"/>
         </FrameLayout>
         <LinearLayout android:id="@+id/mw_info" android:layout_width="0dp" android:layout_weight="3"
             android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="vertical"
-            android:paddingHorizontal="6dp" android:background="@drawable/mw_press">
+            android:paddingHorizontal="8dp" android:background="@drawable/mw_press">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:gravity="center_vertical" android:baselineAligned="false">
                 <TextView android:id="@+id/mw_name" android:layout_width="0dp" android:layout_weight="1"
-                    android:layout_height="wrap_content" android:text="Renotion" android:textSize="12sp"
+                    android:layout_height="wrap_content" android:text="Renotion" android:letterSpacing=".035" android:textSize="12sp"
                     android:textColor="@color/mw_muted" android:fontFamily="@font/mw_regular"
                     android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
                 <Chronometer android:id="@+id/mw_clock" android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -28,35 +32,35 @@
                 <TextView android:id="@+id/mw_dot" android:layout_width="12dp" android:layout_height="wrap_content"
                     android:text="●" android:textSize="10dp" android:includeFontPadding="false"
                     android:textColor="@color/mw_muted" android:importantForAccessibility="no"/>
-                <TextView android:id="@+id/mw_state" android:layout_width="match_parent" android:layout_height="wrap_content"
+                <TextView android:id="@+id/mw_state" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                     android:text="@string/mw_off" android:textSize="16sp" android:fontFamily="@font/mw_bold"
-                    android:textColor="@color/mw_ink" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
+                    android:textColor="@color/mw_ink" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"/>
             </LinearLayout>
         </LinearLayout>
-        <FrameLayout android:layout_width="46dp" android:layout_height="match_parent">
-            <ImageView android:id="@+id/mw_refresh" android:layout_width="46dp" android:layout_height="wrap_content"
+        <FrameLayout android:layout_width="42dp" android:layout_height="48dp">
+            <ImageView android:id="@+id/mw_refresh" android:layout_width="42dp" android:layout_height="48dp"
                 android:layout_gravity="center" android:minHeight="48dp"
                 android:padding="4dp" android:scaleType="centerInside" android:src="@drawable/mw_refresh" android:tint="@color/mw_ink"
                 android:contentDescription="@string/mw_refresh" android:background="@drawable/mw_press"/>
         </FrameLayout>
     </LinearLayout>
-    <TextView android:id="@+id/mw_compact" android:layout_width="match_parent" android:layout_height="24dp"
+    <TextView android:id="@+id/mw_compact" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="24dp"
         android:gravity="center" android:textSize="12sp" android:fontFamily="@font/mw_bold"
         android:background="@drawable/mw_press" android:textColor="@color/mw_ink" android:visibility="gone"
         android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
     <TextView android:id="@+id/mw_detail" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="center" android:text="@string/mw_off_info" android:textSize="12sp"
+        android:gravity="start" android:paddingHorizontal="8dp" android:paddingVertical="4dp" android:text="@string/mw_off_info" android:textSize="12sp"
         android:fontFamily="@font/mw_regular" android:textColor="@color/mw_muted" android:visibility="gone"
-        android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end"/>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical"
+        android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center_vertical"
         android:baselineAligned="false">
         <TextView android:id="@+id/mw_primary" android:layout_width="0dp" android:layout_weight="1.1"
-            android:layout_height="match_parent" android:minHeight="40dp" android:gravity="center" android:background="@drawable/mw_action"
+            android:layout_height="48dp" android:minHeight="48dp" android:gravity="center" android:background="@drawable/mw_action"
             android:text="@string/mw_setup" android:textColor="@color/mw_surface" android:fontFamily="@font/mw_bold"
-            android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+            android:textSize="13sp" android:includeFontPadding="false" android:paddingHorizontal="6dp" android:maxLines="2" android:ellipsize="end"/>
         <TextView android:id="@+id/mw_secondary" android:layout_width="0dp" android:layout_weight="1"
             android:layout_marginStart="6dp" android:layout_height="48dp" android:gravity="center"
             android:background="@drawable/mw_secondary" android:textColor="@color/mw_ink" android:text="@string/mw_editor"
-            android:fontFamily="@font/mw_regular" android:textSize="13sp" android:maxLines="1" android:ellipsize="end"/>
+            android:fontFamily="@font/mw_regular" android:textSize="13sp" android:includeFontPadding="false" android:paddingHorizontal="6dp" android:maxLines="2" android:ellipsize="end"/>
     </LinearLayout>
 </LinearLayout>

@@ -249,7 +249,7 @@ private fun DeskHeader(
     onNew: () -> Unit, onImport: () -> Unit, onSettings: () -> Unit, settings: AppSettings, onImportLink: () -> Unit,
 ) = SizedBox(Modifier.fillMaxWidth()) { maxWidth, _ ->
     val context = LocalContext.current
-    val notes = remember { WhatsNewNotes.currentName(context) != null }
+    val notes = remember { app.renotion.platform.PlatformFeatures.desktop && WhatsNewNotes.currentName(context) != null }
     var changelog by remember { mutableStateOf(false) }
     val compact = maxWidth < 1240.dp
     val iconNew = maxWidth < 1100.dp

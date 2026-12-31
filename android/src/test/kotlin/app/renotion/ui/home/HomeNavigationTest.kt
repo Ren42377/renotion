@@ -8,6 +8,27 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeNavigationTest {
+    @Test fun menuOverlapsItsAnchorAndStaysInsideWindow() {
+        val window = androidx.compose.ui.unit.IntSize(360, 800)
+        val panel = androidx.compose.ui.unit.IntSize(220, 310)
+        fun at(top: Int) = app.renotion.ui.theme.menuPosition(
+            androidx.compose.ui.unit.IntRect(184, top, 348, top + 56),
+            window, panel, androidx.compose.ui.unit.IntOffset(128, top + 56))
+        assertEquals(androidx.compose.ui.unit.IntOffset(128, 128), at(128))
+        assertEquals(androidx.compose.ui.unit.IntOffset(128, 446), at(700))
+    }
+
+    @Test fun panelPreviewDoesNotChangeTheCommittedSelection() {
+        val scrub = PanelScrub()
+        var position = 0.3f
+        scrub.bind { position }
+        assertEquals(0, scrub.nearest(0, 3))
+        position = 1.7f
+        assertEquals(2, scrub.nearest(0, 3))
+        scrub.bind(null)
+        assertEquals(0, scrub.nearest(0, 3))
+    }
+
     @Test fun pressedLensDoesNotRetainTheIdlePill() {
         assertEquals(1f, pillFillAlpha(0f), 0f)
         assertEquals(.5f, pillFillAlpha(.3f), .001f)

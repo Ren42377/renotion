@@ -148,6 +148,28 @@ fun Modifier.scrimClose(onClose: (() -> Unit)?): Modifier {
     return pointerInput(Unit) { detectTapGestures(onLongPress = {}) { if (Scrims.closes) close?.invoke() } }
 }
 
+// Use the measured panel height so interruption and reversal preserve position.
+@Composable
+internal fun drawerProgress(open: Boolean): androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(open) {
+        val end = if (open) 1f else 0f
+        val duration = if (open) 300 else 200
+        progress.animateTo(end, tween((duration * kotlin.math.abs(end - progress.value)).toInt(),
+            easing = if (open) Motion.EaseOut else Motion.EaseIn))
+    }
+    return progress
+}
+
+@Composable
+internal fun FloatingActionVisibility(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible, modifier,
+        enter = androidx.compose.animation.slideInVertically(tween(260, easing = Motion.EaseOut)) { it },
+        exit = androidx.compose.animation.slideOutVertically(tween(170, easing = Motion.EaseIn)) { it },
+    ) { content() }
+}
+
 const val WindowFadeMs = 140
 
 private const val StillOpenMs = 250L

@@ -136,9 +136,10 @@ fun SpeedPanel(state: EditorState, layer: Layer, modifier: Modifier = Modifier) 
         else Column(Modifier.fillMaxSize()) {
             val locked = layer.remapped && video
             if (locked && tab != 2) SideEffect { tab = 2 }
-            SpeedTabs(tab, if (video) 3 else 2, Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally), locked) { tab = it }
-            Swap(tab, Modifier.fillMaxWidth().weight(1f), rise = 0.dp) {
-                when (tab) {
+            val scrub = remember { app.renotion.ui.home.PanelScrub() }
+            SpeedTabs(tab, if (video) 3 else 2, Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally), locked, scrub) { tab = it }
+            app.renotion.ui.home.ScrubPages(scrub, tab, if (video) 3 else 2, Modifier.fillMaxWidth().weight(1f)) { page ->
+                when (page) {
                     1 -> CurvePresets(state, layer, Modifier.fillMaxSize()) { editing = it }
                     2 -> RemapTime(state, layer, Modifier.fillMaxSize())
                     else -> NormalSpeed(state, layer, ai, Modifier.fillMaxSize())
@@ -150,11 +151,11 @@ fun SpeedPanel(state: EditorState, layer: Layer, modifier: Modifier = Modifier) 
 }
 
 @Composable
-private fun SpeedTabs(current: Int, count: Int, modifier: Modifier, locked: Boolean, choose: (Int) -> Unit) {
+private fun SpeedTabs(current: Int, count: Int, modifier: Modifier, locked: Boolean, scrub: app.renotion.ui.home.PanelScrub, choose: (Int) -> Unit) {
     if (!app.renotion.platform.PlatformFeatures.desktop) {
         app.renotion.ui.home.GlassSegmentedSelector(SpeedTabNames.take(count).map { stringResource(it) },
             current, { if (!locked || it == 2) choose(it) }, modifier.width(92.dp * count).height(28.dp),
-            dimmed = if (locked) setOf(0, 1) else emptySet())
+            onScrub = { if (!locked) scrub.bind(it) }, dimmed = if (locked) setOf(0, 1) else emptySet())
         return
     }
     Row(modifier.height(28.dp).clip(PanelShape).background(Am.Field)) {

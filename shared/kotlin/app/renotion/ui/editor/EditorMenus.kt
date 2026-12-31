@@ -586,7 +586,7 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
     var advanced by remember { mutableStateOf(false) }
     val extra by androidx.compose.animation.core.animateDpAsState(if (advanced) 103.dp else 56.dp, app.renotion.ui.theme.Motion.fast(), label = "advanced")
     Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height((if (scene.isElement) 447.dp else 377.dp) + extra).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
+        modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = (if (scene.isElement) 447.dp else 377.dp) + extra).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
             .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = if (LocalWide.current) ((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp - 420.dp) / 2).coerceAtLeast(0.dp) else 0.dp),
     ) {
@@ -644,7 +644,7 @@ private fun SettingsPanel(state: EditorState, onDismiss: () -> Unit, modifier: M
                 Modifier.fillMaxSize().clip(FieldShape).background(Am.Card).clickable { onDismiss(); state.historyOpen = true }.padding(start = 10.dp, end = 4.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.earlier_versions), Modifier.weight(1f), color = Am.Navy, fontSize = 15.sp, maxLines = 1)
+                Text(stringResource(R.string.earlier_versions), Modifier.weight(1f), color = Am.Navy, fontSize = 15.sp, maxLines = 2)
                 Icon(ChromeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.Navy)
             }
         }
@@ -695,7 +695,7 @@ private fun GroupSettingsPanel(state: EditorState, onDismiss: () -> Unit, modifi
     val scene = state.scene
     val options = listOf("off" to R.string.group_retime_off) + RetimingOptions
     Column(
-        modifier.fillMaxWidth().height(97.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
+        modifier.fillMaxWidth().heightIn(min = 97.dp).padding(bottom = 12.dp).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(MenuBg)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         Box(Modifier.size(40.dp).clickable(onClick = onDismiss), Alignment.Center) {
@@ -714,7 +714,7 @@ private fun GroupSettingsPanel(state: EditorState, onDismiss: () -> Unit, modifi
 
 @Composable
 private fun AspectRow(selected: String, onPick: (Aspect) -> Unit, onCustom: () -> Unit) {
-    Row(Modifier.padding(start = 22.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Aspects.forEach { a ->
             AspectButton(a.boxW, a.boxH, a.key == selected, onClick = { onPick(a) }) {
                 Text(a.key, color = if (a.key == selected) Am.OnAccent else Am.Navy, fontSize = deskSp(10f), maxLines = 1)
@@ -756,9 +756,16 @@ private fun AdvancedFold(open: Boolean, onOpen: (Boolean) -> Unit, chosen: Strin
 
 @Composable
 private fun SettingRow(label: String, field: @Composable BoxScope.() -> Unit) {
-    Row(Modifier.padding(start = 32.dp).height(37.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(140.dp).padding(end = 6.dp), color = Am.OnDark, maxLines = 2, lineHeight = 16.sp, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, 15.sp, 0.5.sp))
-        Box(Modifier.width(180.dp).fillMaxHeight(), content = field)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        if (maxWidth < 332.dp || LocalDensity.current.fontScale > 1.15f) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(label, color = Am.OnDark, fontSize = 14.sp)
+                Box(Modifier.fillMaxWidth().height(52.dp), content = field)
+            }
+        } else Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f).padding(end = 8.dp), color = Am.OnDark, fontSize = 15.sp)
+            Box(Modifier.width(192.dp).height(48.dp), content = field)
+        }
     }
 }
 
@@ -775,7 +782,8 @@ private object DropdownPosition : PopupPositionProvider {
 private fun Dropdown(text: String, swatch: Int? = null, options: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    Box(Modifier.fillMaxSize()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fieldWidth = maxWidth
         Row(
             Modifier.fillMaxSize().clip(FieldShape).background(Am.Card)
                 .clickable {
@@ -789,13 +797,13 @@ private fun Dropdown(text: String, swatch: Int? = null, options: @Composable Col
                 Swatch(swatch)
                 Spacer(Modifier.width(5.dp))
             }
-            Text(text, Modifier.weight(1f), color = Am.Navy, fontSize = 15.sp, maxLines = 1)
+            Text(text, Modifier.weight(1f), color = Am.Navy, maxLines = 2, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(11.sp, 15.sp))
             Icon(ChromeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.Navy)
         }
         app.renotion.ui.theme.MorphPresence(open) {
             app.renotion.ui.theme.MorphPopup(DropdownPosition, { open = false }) { pivot ->
                 app.renotion.ui.theme.MorphColumn(pivot,
-                    Modifier.width(180.dp).heightIn(max = 330.dp).clip(FieldShape).background(Am.Card)
+                    Modifier.width(fieldWidth).heightIn(max = 330.dp).clip(FieldShape).background(Am.Card)
                         .verticalScroll(rememberScrollState()),
                 ) { options { open = false } }
             }
@@ -806,14 +814,14 @@ private fun Dropdown(text: String, swatch: Int? = null, options: @Composable Col
 @Composable
 private fun PickRow(text: String, swatch: Int? = null, divider: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (swatch != null) {
             Swatch(swatch)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, color = Am.OnDark, fontSize = 15.sp, maxLines = 1)
+        Text(text, color = Am.OnDark, fontSize = 15.sp, maxLines = 2)
     }
     if (divider) Box(Modifier.fillMaxWidth().height(1.dp).background(ListLine))
 }

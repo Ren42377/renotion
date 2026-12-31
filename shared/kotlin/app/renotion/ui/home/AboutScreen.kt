@@ -82,7 +82,7 @@ fun AboutScreen(settings: app.renotion.library.AppSettings, onClose: () -> Unit)
 private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: () -> Unit) {
     val version = appVersion()
     val context = LocalContext.current
-    val notes = remember { WhatsNewNotes.currentName(context) }
+    val notes = remember { if (app.renotion.platform.PlatformFeatures.desktop) WhatsNewNotes.currentName(context) else null }
     val wide = app.renotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         TitleBar(stringResource(R.string.settings_about), HomeIcons.Close, stringResource(R.string.action_close), onClose)

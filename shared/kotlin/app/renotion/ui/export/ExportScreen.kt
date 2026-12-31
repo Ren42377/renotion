@@ -295,7 +295,7 @@ private const val DESK = app.renotion.platform.PlatformFeatures.desktop
 private val GroupGap = 18.dp
 private val FieldsGap = if (DESK) 16.dp else GroupGap
 private val FieldGap = 6.dp
-private const val Dimmed = 0.38f
+private const val Dimmed = 0.65f
 
 private val FormatKinds = setOf(ExportKind.Gif, ExportKind.Sequence, ExportKind.FrameAs)
 
@@ -1143,7 +1143,7 @@ private fun OptionCard(
                 }
                 Column(Modifier.padding(start = 12.dp, end = 4.dp)) {
                     Text(title, color = ink, style = theme.typography.titleMedium, maxLines = 2)
-                    if (note != null) Text(note, color = ink, style = theme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (note != null) Text(note, color = ink, style = theme.typography.bodySmall)
                 }
             }
             Box(Modifier.size(48.dp).then(if (right != null) Modifier.clickable(onClick = onRight) else Modifier), contentAlignment = Alignment.Center) {
@@ -1226,11 +1226,11 @@ private fun VideoPage(
         ScrollArea(Modifier.weight(1f).fillMaxWidth(), Am.SheetBg, PaddingValues(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 20.dp), GroupGap) {
             naming()
             VideoFields(scene, s, hasAudio, check, onChange, onReason, onHelp) { NavRow(audioSummary(s.audio).text(), if (hasAudio) null else stringResource(R.string.export_no_sound_yet), onAudio) }
-        }
-        var lastWarning by remember { mutableStateOf(warning) }
-        if (warning != null) lastWarning = warning
-        Reveal(warning != null) {
-            lastWarning?.let { WarningCard(stringResource(if (slow) R.string.export_slow_title else R.string.onboarding_check_unsupported), it.text(), use?.text(), onUse, if (slow) onContinue else null) }
+            var lastWarning by remember { mutableStateOf(warning) }
+            if (warning != null) lastWarning = warning
+            Reveal(warning != null) {
+                lastWarning?.let { WarningCard(stringResource(if (slow) R.string.export_slow_title else R.string.onboarding_check_unsupported), it.text(), use?.text(), onUse, if (slow) onContinue else null) }
+            }
         }
         bar()
     }
@@ -1353,7 +1353,7 @@ private fun WarningCard(title: String, text: String, use: String?, onUse: () -> 
     Column(Modifier.fillMaxWidth().background(Am.Card)) {
         Divider()
         Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 15.dp, top = 10.dp)) {
-            Text(title, color = Alert, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(title, color = Alert, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(text, Modifier.padding(top = 2.dp), color = Navy, fontSize = 14.sp, lineHeight = 19.sp)
             FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onContinue != null) DialogPill(stringResource(R.string.export_continue_anyway), primary = false, onClick = onContinue)
@@ -1371,14 +1371,13 @@ private fun Field(
     val dim = if (reason == null) 1f else Dimmed
     val reasonText = reason?.text()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(FieldGap)) {
-        Row(Modifier.fillMaxWidth().height(if (DESK) 24.dp else 28.dp).alpha(dim), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Navy, fontSize = if (DESK) 14.sp else 17.sp, fontWeight = if (DESK) FontWeight.Medium else null, maxLines = 1)
+        Row(Modifier.fillMaxWidth().heightIn(min = if (DESK) 24.dp else 28.dp).alpha(dim), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f, fill = false), color = Navy, fontSize = if (DESK) 14.sp else 17.sp, fontWeight = if (DESK) FontWeight.Medium else null, maxLines = 2)
             if (onHelp != null) Box(Modifier.size(32.dp).clickable(onClick = onHelp), contentAlignment = Alignment.Center) {
                 Icon(ExportIcons.Help, stringResource(R.string.export_what_is, title), Modifier.size(20.dp), tint = ValueGrey)
                 HoldName(stringResource(R.string.export_what_is, title))
             }
-            Spacer(Modifier.weight(1f))
-            if (value != null) Text(value, color = ValueGrey, fontSize = if (DESK) 13.sp else 14.sp, maxLines = 1, style = Mixed)
+            if (value != null) Text(value, Modifier.padding(start = 8.dp), color = ValueGrey, fontSize = if (DESK) 13.sp else 14.sp, maxLines = 1, style = Mixed)
         }
         Box {
             Column(Modifier.fillMaxWidth().alpha(dim), verticalArrangement = Arrangement.spacedBy(FieldGap), content = content)
@@ -1431,12 +1430,12 @@ private val Mixed: TextStyle @Composable get() = TextStyle(textDirection = TextD
 @Composable
 private fun NavRow(text: String, note: String?, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(4.dp)).background(Am.Card).clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(4.dp)).background(Am.Card).clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(text, color = Navy, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (note != null) Text(note, color = NoteGrey, fontSize = 12.sp, maxLines = 1)
+            Text(text, color = Navy, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (note != null) Text(note, color = NoteGrey, fontSize = 12.sp)
         }
         Icon(ExportIcons.ChevronRight, stringResource(R.string.export_audio_settings), Modifier.size(22.dp), tint = Am.HomeDim)
     }

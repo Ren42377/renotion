@@ -409,24 +409,24 @@ private fun ToolCard(
 @Composable
 internal fun ToolSheet(
     title: String, onBack: () -> Unit, bounded: Boolean = false, closeButton: Boolean = false, scrollable: Boolean = true, bottom: @Composable ColumnScope.() -> Unit = {},
-    side: (@Composable ColumnScope.() -> Unit)? = null, fromFab: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+    side: (@Composable ColumnScope.() -> Unit)? = null, drawer: (() -> Float)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     val launch = LocalToolLaunch.current
     val source = remember { launch.take() }
-    val morph = !PlatformFeatures.desktop && !source.isEmpty
-    val fab = fromFab && !PlatformFeatures.desktop
-    val shell = if (fab) Am.HomeAccent else Am.SheetBg
-    val ink = if (fab) Am.OnAccent else Am.HomeInk
+    val morph = drawer == null && !PlatformFeatures.desktop && !source.isEmpty
+    val shell = if (drawer != null) Am.HomeBg else Am.SheetBg
+    val ink = Am.HomeInk
     val fade = app.renotion.ui.theme.rememberWindowFade(onBack, morph)
     val progress = remember(fade) { { fade.alpha.value } }
-    Dialog(fade::close, sheetDialogProperties()) {
+    val dismiss: () -> Unit = if (drawer != null) onBack else fade::close
+    Dialog(dismiss, sheetDialogProperties()) {
         app.renotion.ui.editor.panels.NativeOverlayLayer {
         app.renotion.platform.InstantSheet()
         val body: @Composable (Boolean) -> Unit = { twoColumns ->
             val columnScroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
             DialogStatusBarIcons(darkIcons = shell.luminance() > 0.5f)
             Column(Modifier.fillMaxSize().background(shell).navigationBarsPadding()) {
-                TitleBar(title, if (closeButton) HomeIcons.Close else ExportIcons.Back, stringResource(if (closeButton) R.string.action_close else R.string.home_back), fade::close, surface = shell, ink = ink)
+                TitleBar(title, if (closeButton) HomeIcons.Close else ExportIcons.Back, stringResource(if (closeButton) R.string.action_close else R.string.home_back), dismiss, surface = shell, ink = ink)
                 if (twoColumns && side != null) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f).fillMaxHeight().then(columnScroll).padding(start = 16.dp), content = content)
                     Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -443,21 +443,23 @@ internal fun ToolSheet(
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize().then(
-            if (morph) Modifier.morphSurface(source, shell, progress,
-                if (fab) androidx.compose.ui.graphics.vector.rememberVectorPainter(app.renotion.ui.editor.DrawingIcons.Tune) else null,
-                ink, 0.dp) else Modifier.windowFade(fade)
+            when {
+                drawer != null -> Modifier.graphicsLayer { translationY = size.height * (1f - drawer()) }
+                morph -> Modifier.morphSurface(source, shell, progress, endRadius = 0.dp)
+                else -> Modifier.windowFade(fade)
+            }
         )) {
             if (maxWidth > maxHeight && maxWidth - 48.dp >= app.renotion.ui.adaptive.WideFrom) {
                 val twoColumns = side != null && maxWidth - 48.dp >= FramedTwoColumns
                 app.renotion.ui.adaptive.AdaptiveWindow(
                     maxCardWidth = if (twoColumns) 1040.dp else 680.dp, maxCardHeight = 820.dp,
-                    heightRatio = if (twoColumns) 0.75f else null, corner = 12.dp, onDismiss = fade::close,
+                    heightRatio = if (twoColumns) 0.75f else null, corner = 12.dp, onDismiss = dismiss,
                 ) {
                     body(side != null && app.renotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true)
                 }
             } else if (PlatformFeatures.desktop || app.renotion.ui.editor.LocalTablet.current) BoxWithConstraints(
                 Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f))
-                    .scrimClose(fade::close).systemBarsPadding().padding(24.dp),
+                    .scrimClose(dismiss).systemBarsPadding().padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val twoColumns = side != null && maxWidth >= FramedTwoColumns

@@ -98,27 +98,31 @@ internal fun ColorFillPanel(state: EditorState, layer: Layer, mediaTab: Boolean,
             }
         }
     }
+    val scrub = remember { app.renotion.ui.home.PanelScrub() }
     val media = type == "media" || mediaTab
     Box(modifier) {
-        FillTabs(state, layer, media, Modifier.offset(28.px, 37.px).size(856.px, 83.px), onMediaTab)
-        if (!media && type == "color") ColorPicker(state, layer, Modifier.offset(28.px, 162.px).size(856.px, 359.px))
-        if (!media && type == "gradient") GradientPanel(state, layer, Modifier.fillMaxSize())
-        if (media) {
-            val uri = if (type == "media") layer.node["fillImage"] ?: layer.node["fillVideo"] else null
-            val name = uri?.let { state.scene.media(it)?.filename?.ifEmpty { null } ?: it.substringAfterLast('/') }
-            Row(
-                Modifier.offset(28.px, 162.px).size(856.px, 104.px).clip(PanelShape).background(Am.Field)
-                    .clickable(role = Role.Button, onClick = picker::launch).padding(horizontal = 24.px),
-                horizontalArrangement = Arrangement.spacedBy(16.px),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    name ?: stringResource(R.string.media_fill_select), Modifier.weight(1f), color = if (name != null) Am.OnDark else Am.Caption, fontSize = 15.sp,
-                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
-                PanelIcon(PanelIcons.FillMedia, Am.OnDark)
+        FillTabs(state, layer, media, Modifier.offset(28.px, 37.px).size(856.px, 83.px), scrub, onMediaTab)
+        val selected = if (media) 3 else listOf("none", "color", "gradient").indexOf(type).coerceAtLeast(0)
+        app.renotion.ui.home.ScrubPages(scrub, selected, 4, Modifier.fillMaxSize()) { page ->
+            if (page == 1) ColorPicker(state, layer, Modifier.offset(28.px, 162.px).size(856.px, 359.px))
+            if (page == 2) GradientPanel(state, layer, Modifier.fillMaxSize())
+            if (page == 3) {
+                val uri = if (type == "media") layer.node["fillImage"] ?: layer.node["fillVideo"] else null
+                val name = uri?.let { state.scene.media(it)?.filename?.ifEmpty { null } ?: it.substringAfterLast('/') }
+                Row(
+                    Modifier.offset(28.px, 162.px).size(856.px, 104.px).clip(PanelShape).background(Am.Field)
+                        .clickable(role = Role.Button, onClick = picker::launch).padding(horizontal = 24.px),
+                    horizontalArrangement = Arrangement.spacedBy(16.px),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        name ?: stringResource(R.string.media_fill_select), Modifier.weight(1f), color = if (name != null) Am.OnDark else Am.Caption, fontSize = 15.sp,
+                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                    PanelIcon(PanelIcons.FillMedia, Am.OnDark)
+                }
+                if (uri != null) MediaFitRow(state, layer, Modifier.offset(28.px, 286.px).size(856.px, 83.px))
             }
-            if (uri != null) MediaFitRow(state, layer, Modifier.offset(28.px, 286.px).size(856.px, 83.px))
         }
     }
 }
@@ -153,7 +157,7 @@ private fun MediaFitRow(state: EditorState, layer: Layer, modifier: Modifier) {
 private val TabActive get() = Am.PanelInset
 
 @Composable
-private fun FillTabs(state: EditorState, layer: Layer, media: Boolean, modifier: Modifier, onMediaTab: (Boolean) -> Unit) {
+private fun FillTabs(state: EditorState, layer: Layer, media: Boolean, modifier: Modifier, scrub: app.renotion.ui.home.PanelScrub, onMediaTab: (Boolean) -> Unit) {
     val type = layer.fillType
     if (!app.renotion.platform.PlatformFeatures.desktop) {
         val stored = layer.node["fillImage"] != null || layer.node["fillVideo"] != null
@@ -174,7 +178,7 @@ private fun FillTabs(state: EditorState, layer: Layer, media: Boolean, modifier:
             }, modifier,
             icons = listOf(PanelIcons.FillNone, PanelIcons.PaintBucket, PanelIcons.FillGradient, PanelIcons.FillMedia)
                 .map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) },
-            iconOnly = true, dimmed = if (mediaEnabled) emptySet() else setOf(3),
+            onScrub = scrub::bind, iconOnly = true, dimmed = if (mediaEnabled) emptySet() else setOf(3),
         )
         return
     }
@@ -300,7 +304,7 @@ private fun PaletteView(state: EditorState, argb: Int, onColor: ((Int, key: Stri
     val rows = (swatches.size + 6) / 7
     var library by remember { mutableStateOf(false) }
     if (library) PaletteSheet(argb) { library = false }
-    Box(Modifier.size(676.px, 359.px)) {
+    Box(Modifier.size(676.px, 359.px).background(Am.Field)) {
         Row(Modifier.size(676.px, 73.px).background(Color(argb or 0xFF000000.toInt())).padding(start = 8.px, end = 81.px), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             PaletteChip(palettes.chosen, textOn(argb), Modifier.weight(1f, fill = false).padding(end = 12.px).height(55.px)) { library = true }
             Text(colourText(argb), color = textOn(argb), fontSize = 15.sp, maxLines = 1, softWrap = false)
@@ -333,10 +337,10 @@ internal fun colourText(argb: Int, separator: String = " "): String =
     String.format(Locale.US, "#%06X%s(%d%%)", argb and 0xFFFFFF, separator, ((argb ushr 24) * 100f / 255f).roundToInt())
 
 internal fun textOn(argb: Int): Color {
-    val r = (argb shr 16) and 0xFF
-    val g = (argb shr 8) and 0xFF
-    val b = argb and 0xFF
-    return if ((0.299f * r + 0.587f * g + 0.114f * b) / 255f > 0.6f) Color.Black else Color.White
+    val background = Color(argb or 0xFF000000.toInt())
+    val accents = app.renotion.ui.theme.Accents
+    return if (accents.contrast(background, Color.Black) >= accents.contrast(background, Color.White))
+        Color.Black else Color.White
 }
 
 internal data class Hsva(val h: Float, val s: Float, val v: Float, val a: Float) {

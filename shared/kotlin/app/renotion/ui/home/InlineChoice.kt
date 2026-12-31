@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.renotion.i18n.text
+import app.renotion.ui.theme.menuItemReveal
 import app.renotion.R
 import app.renotion.library.AppSettings
 
@@ -71,45 +72,66 @@ internal fun InlineChoice(
     app.renotion.platform.BackHandler(expanded) { active.value = null }
     DisposableEffect(active) { onDispose { if (active.value === id) active.value = null } }
     val c = MaterialTheme.colorScheme
-    val gap by animateDpAsState(if (expanded) 5.dp else 0.dp, tween(260, easing = Snappy), label = "gap")
-    val radius by animateDpAsState(if (expanded) 22.dp else 6.dp, tween(260, easing = Snappy), label = "radius")
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(280, easing = Snappy), label = "chevron")
-    val fill = c.surface
-    Column(modifier.fillMaxWidth().padding(vertical = gap).clip(RoundedCornerShape(radius)).background(fill)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .clickable(enabled = enabled, role = Role.Button) { active.value = if (expanded) null else id }
-            .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = c.onSurface)
-            if (title.isNotEmpty()) Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = c.onSurface)
-            if (selected in labels.indices) decoration?.invoke(selected)
-            Text(value ?: labels.getOrNull(selected) ?: stringResource(R.string.settings_choose_option),
-                if (title.isEmpty()) Modifier.weight(1f) else Modifier.weight(.85f),
-                style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant,
-                textAlign = if (title.isEmpty()) TextAlign.Start else TextAlign.End)
-            if (enabled) Icon(HomeIcons.ChevronDown, null, Modifier.size(20.dp).graphicsLayer { rotationZ = rotation }, tint = c.onSurface)
-        }
-        AnimatedVisibility(expanded,
-            enter = expandVertically(tween(280, easing = Snappy), expandFrom = Alignment.Top) + fadeIn(tween(220, 40, Snappy)),
-            exit = shrinkVertically(tween(220, easing = Snappy), shrinkTowards = Alignment.Top) + fadeOut(tween(140, easing = Snappy))) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 12.dp)
-                .heightIn(max = 320.dp).verticalScroll(rememberScrollState()).selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                androidx.compose.material3.HorizontalDivider(color = c.outlineVariant)
-                labels.forEachIndexed { i, label ->
-                    val chosen = i == selected
-                    val color by animateColorAsState(if (chosen) c.primary else c.surfaceContainer, tween(180, easing = Snappy), label = "option")
-                    val ink = if (chosen) c.onPrimary else c.onSurface
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(color)
-                        .selectable(chosen, role = Role.RadioButton) { active.value = null; onPick(i) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        decoration?.invoke(i)
-                        Text(label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.bodyLarge)
-                        if (chosen) Icon(painterResource(R.drawable.symbol_check), null, Modifier.size(18.dp), tint = ink)
-                    }
+    val inline = LocalOpenChoice.current != null
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(200, easing = Snappy), label = "chevron")
+    val shape = RoundedCornerShape(if (inline) 6.dp else 16.dp)
+    val options: @Composable ColumnScope.() -> Unit = {
+        Column(Modifier.fillMaxWidth().padding(8.dp).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            labels.forEachIndexed { i, label ->
+                val chosen = i == selected
+                val color = if (chosen) c.primary else c.surfaceContainer
+                val ink = if (chosen) c.onPrimary else c.onSurface
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal(i)
+                    .clip(RoundedCornerShape(14.dp)).background(color)
+                    .selectable(chosen, role = Role.RadioButton) { active.value = null; onPick(i) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    decoration?.invoke(i)
+                    Text(label, Modifier.weight(1f), color = ink, style = MaterialTheme.typography.bodyLarge)
+                    if (chosen) Icon(painterResource(R.drawable.symbol_check), null, Modifier.size(18.dp), tint = ink)
                 }
             }
         }
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val triggerWidth = maxWidth
+        val stacked = title.isNotEmpty() && (maxWidth < 300.dp ||
+            androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f)
+        val surface = if (inline) Modifier.background(panelBrush()) else Modifier.background(c.surface)
+        Column(Modifier.fillMaxWidth().clip(shape).then(surface)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                .clickable(enabled = enabled, role = Role.Button) { active.value = if (expanded) null else id }
+                .padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = c.onSurface)
+                val titleText: @Composable () -> Unit = {
+                    Text(title, style = MaterialTheme.typography.bodyLarge, color = c.onSurface)
+                }
+                val chosenText: @Composable () -> Unit = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (selected in labels.indices) decoration?.invoke(selected)
+                        Text(value ?: labels.getOrNull(selected) ?: stringResource(R.string.settings_choose_option),
+                            style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant)
+                    }
+                }
+                if (stacked) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    titleText()
+                    chosenText()
+                } else {
+                    if (title.isNotEmpty()) Box(Modifier.weight(1f)) { titleText() }
+                    Box(Modifier.weight(if (title.isEmpty()) 1f else .9f),
+                        contentAlignment = if (title.isEmpty()) Alignment.CenterStart else Alignment.CenterEnd) { chosenText() }
+                }
+                if (enabled) Icon(HomeIcons.ChevronDown, null, Modifier.size(20.dp).graphicsLayer { rotationZ = rotation }, tint = c.onSurface)
+            }
+            if (inline) AnimatedVisibility(expanded,
+                enter = expandVertically(tween(240, easing = Snappy), expandFrom = Alignment.Top) + fadeIn(tween(140, 70, Snappy)),
+                exit = shrinkVertically(tween(180, easing = Snappy), shrinkTowards = Alignment.Top) + fadeOut(tween(100))) {
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), content = options)
+            }
+        }
+        if (!inline) RefMenu(expanded, { active.value = null }, c.surface, shape,
+            Modifier.width(triggerWidth), maxHeight = 320.dp, content = options)
     }
 }

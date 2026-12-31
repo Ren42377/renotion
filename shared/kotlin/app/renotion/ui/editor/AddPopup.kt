@@ -98,7 +98,8 @@ import app.renotion.ui.editor.panels.buttonLabel
 import app.renotion.ui.theme.Motion
 import app.renotion.ui.theme.Swap
 import app.renotion.ui.theme.TilePress
-import app.renotion.ui.theme.measureLaunch
+import app.renotion.ui.home.PanelScrub
+import app.renotion.ui.home.ScrubPages
 import app.renotion.ui.theme.pressScale
 import app.renotion.ui.tutorial.tutorialTarget
 import app.renotion.ui.tutorial.tutorialGuard
@@ -145,13 +146,12 @@ private val DotIdle get() = Am.Caption
 private val Disc get() = Am.Panel
 
 @Composable
-fun AddButton(state: EditorState, modifier: Modifier = Modifier, anchor: app.renotion.ui.theme.LaunchBounds? = null) {
+fun AddButton(state: EditorState, modifier: Modifier = Modifier) {
     if (!app.renotion.platform.PlatformFeatures.desktop) {
         val colors = androidx.compose.material3.MaterialTheme.colorScheme
         Box(modifier.size(73.dp).tutorialGuard(), contentAlignment = Alignment.Center) {
             androidx.compose.material3.FloatingActionButton(
                 onClick = { state.addOpen = true },
-                modifier = if (anchor == null) Modifier else Modifier.measureLaunch(anchor),
                 shape = androidx.compose.material3.MaterialTheme.shapes.large,
                 containerColor = colors.primary, contentColor = colors.onPrimary,
             ) {
@@ -222,22 +222,19 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
     }
     val phone = !app.renotion.platform.PlatformFeatures.desktop
     val colors = MaterialTheme.colorScheme
-    Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(if (phone) colors.primary else PopupBar)) {
+    val scrub = remember { PanelScrub() }
+    Row(modifier.clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)).background(if (phone) colors.surface else PopupBar)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(if (phone) 62.dp else 48.dp)) {
                 val tabWidth = ((maxWidth - 12.dp) / Tabs.size).coerceAtLeast(48.dp)
                 val scroll = androidx.compose.foundation.rememberScrollState()
                 if (phone) {
-                    app.renotion.ui.theme.OnMorphSurface(colors.primary) {
-                        GlassSegmentedSelector(
-                            Tabs.map { stringResource(it.label) }, selectedTab, { selectedTab = it },
-                            Modifier.horizontalScroll(scroll).width(tabWidth * Tabs.size + 12.dp)
-                                .padding(horizontal = 6.dp, vertical = 4.dp).tutorialGuard(),
-                            scrollable = tabWidth * Tabs.size + 12.dp > maxWidth,
-                            icons = Tabs.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it.icon) },
-                            iconOnly = true, targets = mapOf(1 to "add_tab_media", 2 to "add_tab_audio"),
-                        )
-                    }
+                    GlassSegmentedSelector(
+                        Tabs.map { stringResource(it.label) }, selectedTab, { selectedTab = it },
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp).tutorialGuard(),
+                        icons = Tabs.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it.icon) },
+                        onScrub = scrub::bind, iconOnly = true,
+                    )
                 } else Row(Modifier.fillMaxHeight().scrollShade(scroll.canScrollBackward, scroll.canScrollForward, vertical = false, depth = 36.dp).horizontalScroll(scroll).padding(start = 6.dp)) {
                     Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == selectedTab, enabled = true, Modifier.width(tabWidth).tutorialTarget(if (i == 1) "add_tab_media" else if (i == 2) "add_tab_audio" else null)) { selectedTab = i } }
                 }
@@ -245,8 +242,8 @@ internal fun AddPopup(state: EditorState, modifier: Modifier = Modifier, library
             }
             val body = Modifier.weight(1f).fillMaxWidth()
                 .then(if (phone) Modifier.padding(start = 6.dp, bottom = 5.dp).clip(RoundedCornerShape(14.dp)) else Modifier)
-                .background(Am.Panel)
-            AddCategoryContent(selectedTab, state, library, body)
+                .background(if (phone) colors.surfaceContainer else Am.Panel)
+            AddCategoryContent(selectedTab, state, library, body, scrub)
         }
         QuickBar(state, Modifier.width(64.dp).fillMaxHeight().then(
             if (phone) Modifier.padding(4.dp).clip(RoundedCornerShape(16.dp)).background(Am.Button) else Modifier
@@ -261,7 +258,7 @@ internal fun categoryTranslation(progress: Float, entering: Boolean) =
     (if (entering) 28f else 12f) * (1f - progress.coerceIn(0f, 1f))
 
 @Composable
-private fun AddCategoryContent(requested: Int, state: EditorState, library: AddLibrary, modifier: Modifier) {
+private fun AddCategoryContent(requested: Int, state: EditorState, library: AddLibrary, modifier: Modifier, scrub: PanelScrub = remember { PanelScrub() }) {
     if (app.renotion.platform.PlatformFeatures.desktop) {
         Swap(requested, modifier, rise = 0.dp) { TabPage(requested, state, library) }
         return
@@ -270,7 +267,14 @@ private fun AddCategoryContent(requested: Int, state: EditorState, library: AddL
     var visible by remember { mutableIntStateOf(requested) }
     val opacity = remember { Animatable(1f) }
     val offset = remember { Animatable(0f) }
-    LaunchedEffect(requested) {
+    val dragging = scrub.reader != null
+    LaunchedEffect(requested, dragging) {
+        if (dragging) {
+            visible = requested
+            opacity.snapTo(1f)
+            offset.snapTo(0f)
+            return@LaunchedEffect
+        }
         // Cancelling either phase keeps the current position and opacity for the next request.
         if (requested != visible) {
             val exit = tween<Float>((CategoryExitMs * opacity.value).toInt())
@@ -285,7 +289,7 @@ private fun AddCategoryContent(requested: Int, state: EditorState, library: AddL
         launch { offset.animateTo(0f, enter) }
         opacity.animateTo(1f, enter)
     }
-    Box(modifier.clipToBounds()) {
+    ScrubPages(scrub, visible, Tabs.size, modifier) { page ->
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = opacity.value
             translationY = offset.value.dp.toPx()
@@ -294,11 +298,11 @@ private fun AddCategoryContent(requested: Int, state: EditorState, library: AddL
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        if (requested != visible || opacity.value < .9f) e.changes.forEach { it.consume() }
+                        if (scrub.reader != null || requested != visible || opacity.value < .9f) e.changes.forEach { it.consume() }
                     }
                 }
             }) {
-            saved.SaveableStateProvider(visible) { TabPage(visible, state, library) }
+            saved.SaveableStateProvider(page) { TabPage(page, state, library) }
         }
     }
 }
@@ -525,6 +529,16 @@ private fun QuickBar(state: EditorState, modifier: Modifier, close: Boolean = tr
 @Composable
 private fun QuickItem(@StringRes label: Int, icon: ImageVector, height: Dp, iconTop: Dp, labelTop: Dp, target: String? = null, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        val description = stringResource(label)
+        Box(Modifier.fillMaxWidth().height(if (height > 50.dp) height else 47.dp)
+            .clip(MaterialTheme.shapes.medium).tutorialTarget(target).pressScale(press, TilePress)
+            .clickable(press, LocalIndication.current, role = Role.Button, onClick = onClick), Alignment.Center) {
+            Icon(icon, description, Modifier.size(23.dp), tint = Am.OnDark)
+            HoldName(description)
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().height(height).tutorialTarget(target).tutorialGuard().pressScale(press, TilePress).clickable(press, LocalIndication.current, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(iconTop))
         Icon(icon, null, Modifier.size(24.dp), tint = Am.OnDark)
@@ -551,7 +565,7 @@ internal fun ProjectToolsPreview(modifier: Modifier = Modifier, grid: @Composabl
         Column(Modifier.weight(1f)) {
             Box(Modifier.clearAndSetSemantics { contentDescription = label }) {
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).clipToBounds()) {
-                    val tabWidth = ((maxWidth - 12.dp) / Tabs.size).coerceAtLeast(48.dp)
+                    val tabWidth = (maxWidth - 12.dp) / Tabs.size
                     Row(Modifier.fillMaxHeight().horizontalScroll(androidx.compose.foundation.rememberScrollState(Int.MAX_VALUE), enabled = false).padding(start = 6.dp)) {
                         Tabs.forEachIndexed { i, tab -> TabButton(tab, active = i == Tabs.lastIndex, enabled = true, Modifier.width(tabWidth)) {} }
                     }

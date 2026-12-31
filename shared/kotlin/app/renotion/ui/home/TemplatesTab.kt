@@ -111,14 +111,15 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
     val shownPresets = remember(savedPresets, query) { savedPresets.filter { matchesSearch(query, it.title) } }
     val wide = LocalWide.current || LocalTablet.current || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
 
-    val scrollTabs = topPadding > 0.dp && !presetsOnly &&
+    val scrub = remember { PanelScrub() }
+    val scrollTabs = app.renotion.platform.PlatformFeatures.desktop && topPadding > 0.dp && !presetsOnly &&
         (if (sub == 0) shownTemplates.isNotEmpty() else shownPresets.isNotEmpty())
     val tabs: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = if (scrollTabs) 0.dp else 16.dp)) {
             Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
             if (!app.renotion.platform.PlatformFeatures.desktop) {
                 GlassSegmentedSelector(listOf(stringResource(R.string.template_my_templates), stringResource(R.string.template_my_presets)),
-                    sub, { sub = it; menu = null })
+                    sub, { sub = it; menu = null }, onScrub = scrub::bind)
             } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SubChip(stringResource(R.string.template_my_templates), sub == 0) { sub = 0; menu = null }
                 SubChip(stringResource(R.string.template_my_presets), sub == 1) { sub = 1; menu = null }
@@ -135,8 +136,8 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
             Spacer(Modifier.height(topPadding))
             tabs()
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (sub == 0) {
+        ScrubPages(scrub, sub, 2, Modifier.weight(1f).fillMaxWidth()) { section ->
+            if (section == 0) {
                 if (savedTemplates.isEmpty()) EmptyText(stringResource(R.string.template_none), bottomPadding)
                 else if (shownTemplates.isEmpty()) NoMatches(query, R.string.search_no_templates, Modifier.fillMaxWidth().padding(top = 120.dp), Am.Navy, 17.sp)
                 val templateCard: @Composable (SavedTemplate, Modifier) -> Unit = { t, itemModifier ->

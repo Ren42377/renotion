@@ -114,8 +114,7 @@ import app.renotion.ui.home.UnsupportedPhone
 import app.renotion.ui.home.autoBackupIfDue
 import app.renotion.ui.home.VersionHistory
 import app.renotion.ui.theme.PressIndication
-import app.renotion.ui.theme.enterFade
-import app.renotion.ui.tutorial.Tutorial
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -126,7 +125,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import app.renotion.ui.editor.MediaPicks
 import app.renotion.ui.theme.Am
-import app.renotion.ui.theme.enterZoom
+import androidx.compose.ui.zIndex
 import app.renotion.ui.home.DialogPill
 import app.renotion.ui.home.HomeProjectFileTypes
 
@@ -154,7 +153,7 @@ class MainActivity : ComponentActivity() {
     private val sendChanged: () -> Unit = { projectsChanged++ }
     private val sendImporter: suspend (java.io.File) -> List<ImportReport> = { file -> importProjectFiles(listOf(Uri.fromFile(file)), quiet = true) }
     private val sendOpener: (String) -> Unit = ::open
-    internal var closingEditor = false
+    internal var closingEditor by mutableStateOf(false)
     internal val canControlHome get() = editor == null && startupChecked && firstRun == null && !opening && !openingProject &&
         !closingEditor && editingTemplate == null && exportingFromList == null && !recovering && recovered == null
     internal val mcpScreen get() = when {
@@ -167,13 +166,12 @@ class MainActivity : ComponentActivity() {
         editor != null -> "editor"
         else -> "home"
     }
-    private var cameFromEditor = false
+    private var returningHome by mutableStateOf<kotlinx.coroutines.CompletableDeferred<Unit>?>(null)
     private var exportingFromList by mutableStateOf<Scene?>(null)
     private var imported by mutableStateOf<List<ImportReport>>(emptyList())
     private var sharedMedia by mutableStateOf<List<SharedMedia>>(emptyList())
     private var editingTemplate by mutableStateOf<String?>(null)
     private var firstRun by mutableStateOf<FirstRun?>(null)
-    private var whatsNew by mutableStateOf<app.renotion.ui.home.WhatsNew?>(null)
     private var startupChecked by mutableStateOf(false)
     private var recovering by mutableStateOf(false)
     private var chooseLinkApp by mutableStateOf<java.net.URI?>(null)
@@ -307,13 +305,15 @@ class MainActivity : ComponentActivity() {
         firstRun = FirstRun.of(settings, TestHooks.onboarding(intent).takeIf { savedInstanceState == null })
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
             intent.action == app.renotion.mcp.OPEN_MCP_SETTINGS) mcp?.showSettings = true
-        whatsNew = app.renotion.ui.home.WhatsNewNotes.pending(this, settings)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Am.HomeBg.toArgb()))
         importShared()
         if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) receiveAlightLink(intent)
         setContent {
             app.renotion.ui.theme.ThemeFadeHost {
             ObserveAppearance(settings)
+            LaunchedEffect(settings.theme, LocalConfiguration.current.uiMode) {
+                app.renotion.mcp.McpWidgetUpdates.refresh(applicationContext)
+            }
             val open = editor
             val editorTheme = (open != null && open.toolOpen == 0) || editingTemplate != null
             RenotionTheme(editorTheme) { app.renotion.ui.theme.UiFontHost(settings) {
@@ -331,10 +331,8 @@ class MainActivity : ComponentActivity() {
             val systemHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             val haptics = remember(systemHaptics) { app.renotion.platform.AppHaptics(applicationContext, systemHaptics) { settings.vibration } }
             val origin = remember { app.renotion.ui.theme.LaunchBounds() }
-            val project = remember { app.renotion.ui.theme.ProjectLaunch() }
             val tool = remember { app.renotion.ui.theme.LaunchBounds() }
             CompositionLocalProvider(app.renotion.ui.theme.LocalLaunch provides origin,
-                app.renotion.ui.theme.LocalProjectLaunch provides project,
                 app.renotion.ui.theme.LocalToolLaunch provides tool,
                 app.renotion.mcp.LocalMcp provides mcp, androidx.compose.ui.platform.LocalHapticFeedback provides haptics, LocalIndication provides if (open == null) homePress else editorPress, LocalDensity provides remember(density, fontScale) { Density(density, fontScale.coerceAtMost(UI_FONT_LIMIT)) }) {
                 val first = firstRun
@@ -345,17 +343,49 @@ class MainActivity : ComponentActivity() {
                     else -> "home"
                 }
                 LaunchedEffect(screen) { CrashLogs.onScreen(screen) }
+                // The SurfaceView must be laid out and attached before the engine can
+                // present a frame. Keep the outgoing screen opaque above it until then.
+                val homeAlpha = remember { androidx.compose.animation.core.Animatable(if (open == null) 1f else 0f) }
+                val returning = returningHome
+                var homeLoaded by remember(returning) { mutableStateOf(false) }
+                var waitingForPreview by remember { mutableStateOf(false) }
+                LaunchedEffect(open, returning) {
+                    waitingForPreview = false
+                    when {
+                        open == null -> homeAlpha.snapTo(1f)
+                        returning != null -> {
+                            kotlinx.coroutines.withTimeoutOrNull(800) { androidx.compose.runtime.snapshotFlow { homeLoaded }.first { it } }
+                            repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                            homeAlpha.animateTo(1f, androidx.compose.animation.core.tween(210))
+                            returning.complete(Unit)
+                        }
+                        homeAlpha.value > 0f -> {
+                            waitingForPreview = true
+                            kotlinx.coroutines.withTimeoutOrNull(1800) {
+                                open.engine.presented.first { surface ->
+                                    surface != null && surface === (open.previewSurface as? android.view.SurfaceView)?.holder?.surface
+                                }
+                            }
+                            androidx.compose.runtime.withFrameNanos { }
+                            waitingForPreview = false
+                            homeAlpha.animateTo(0f, androidx.compose.animation.core.tween(250))
+                        }
+                    }
+                }
+                Box(Modifier.fillMaxSize()) {
                 if (open == null && first != null) {
                     Onboarding(settings, first, { engine }) {
                         firstRun = null
-                        app.renotion.ui.tutorial.Tutorial.firstRunFinished(settings)
-                        if (whatsNew == null) whatsNew = app.renotion.ui.home.WhatsNewNotes.pending(this, settings)
                     }
-                } else if (open == null) {
-                    val returning = remember { cameFromEditor }
-                    Box(Modifier.fillMaxSize().then(if (returning) Modifier.enterFade() else Modifier)) {
+                } else if (open == null || returning != null || homeAlpha.value > 0f) {
+                    Box(Modifier.fillMaxSize().zIndex(1f).graphicsLayer {
+                        alpha = homeAlpha.value
+                        scaleX = .982f + .018f * alpha
+                        scaleY = scaleX
+                    }.background(Am.HomeBg)) {
                         val config = LocalConfiguration.current
                         CompositionLocalProvider(LocalWide provides tabletEditor(config.smallestScreenWidthDp, config.screenWidthDp), LocalTablet provides isTablet(config.smallestScreenWidthDp)) {
+                            if (app.renotion.ui.adaptive.deskLayout) androidx.compose.runtime.SideEffect { homeLoaded = true }
                             if (app.renotion.ui.adaptive.deskLayout) Column(Modifier.fillMaxSize().background(Am.HomeBg).windowInsetsPadding(WindowInsets.safeDrawing)) {
                                 DeskMenuRow(Am.HomeBg) { app.renotion.desk.DeskBurger(Am.HomeBg.luminance() > 0.5f) { app.renotion.desk.deskMenus(deskMenu) } }
                                 Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -373,6 +403,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             } else HomeScreen(
+                                onReady = { homeLoaded = true },
                                 store, settings, onOpen = ::open, onExport = ::exportFromList,
                                 imported = if (projectLinkInput == null) imported else emptyList(), onImportShown = { imported = emptyList() },
                                 onImportFile = { importUris(listOf(it)) }, onHomeImport = ::importHomeFiles,
@@ -391,8 +422,9 @@ class MainActivity : ComponentActivity() {
                         app.renotion.ui.export.PresetSharing.preset?.let { app.renotion.ui.export.PresetShareScreen(it, engine, settings) { app.renotion.ui.export.PresetSharing.preset = null } }
                         LowMemoryNotice()
                     }
-                } else {
-                    Box(Modifier.fillMaxSize().then(if (project.id == open.projectId) Modifier.enterFade() else Modifier.enterZoom()).editorDrop(open)) {
+                }
+                if (open != null) {
+                    Box(Modifier.fillMaxSize().editorDrop(open)) {
                         val embed = EmbedRequest.templateId
                         if (embed != null) CompositionLocalProvider(LocalDensity provides dense) { TemplateEditor(embed, engine, settings, onClose = { endEmbed(open) }) { scene -> embedTemplate(open, scene) } }
                         else {
@@ -404,8 +436,14 @@ class MainActivity : ComponentActivity() {
                         if (open.exportOpen) ExportScreen(open.exportScene, open.exportFrame, engine, settings, fromProjectList = false, group = open.inGroup) { open.exportOpen = false }
                     }
                 }
+                if (open != null && (closingEditor || homeAlpha.value > 0f)) {
+                    Box(Modifier.fillMaxSize().zIndex(2f).pointerInput(Unit) { awaitPointerEventScope {
+                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                    } })
+                }
+                }
                 app.renotion.mcp.AccessIndicator(ready = first == null && startupChecked)
-                if ((opening || openingProject) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
+                if ((opening || openingProject || waitingForPreview) && !addedEffects.handlingProject) OpeningOverlay { openJob?.cancel() }
                 AddedEffectDialogs(addedEffects, showImport = first == null && (!addedEffectsOnHome || open == null))
                 chooseLinkApp?.let { link ->
                     AppDialog(
@@ -466,29 +504,16 @@ class MainActivity : ComponentActivity() {
                     VersionHistory(store, id, title, engine, onRestore = { restoreVersion(id, it) }, onDelete = if (damaged) { { deleteDamaged(id) } } else null) { historyFor = null }
                 }
                 val offer = recovered
-                val homeFree = open == null && first == null && startupChecked && !opening && !openingProject && !recovering && editingTemplate == null && exportingFromList == null && app.renotion.ui.export.PresetSharing.preset == null && offer == null && crashed == null && !problemShown && imported.isEmpty() && whatsNew == null
+                val homeFree = open == null && first == null && startupChecked && !opening && !openingProject && !recovering && editingTemplate == null && exportingFromList == null && app.renotion.ui.export.PresetSharing.preset == null && offer == null && crashed == null && !problemShown && imported.isEmpty()
                 if (problemShown) Unit
                 else if (open == null && !opening && (offer != null || crashed != null)) ClosedDialog(
                     crashed, offer?.title,
                     onRestore = { seenCrash(); offer?.let { answerRecovery(it, true) } },
                     onDiscard = { seenCrash(); offer?.let { answerRecovery(it, false) } },
                     onClose = { seenCrash() },
-                ) else if (open == null && first == null && !opening && editingTemplate == null && exportingFromList == null && app.renotion.ui.export.PresetSharing.preset == null) {
-                    val notes = whatsNew
-                    val whatsNewReady = startupChecked && !openingProject && !recovering && imported.isEmpty() && chooseLinkApp == null && projectLinkInput == null && openFailed == null && importFailed == null && historyFor == null && deskSheet == null && addedEffects.idle && !app.renotion.ui.tutorial.Tutorial.running
-                    if (notes != null) {
-                        if (whatsNewReady) app.renotion.ui.home.WhatsNewDialog(notes) { whatsNew = null; app.renotion.ui.home.WhatsNewNotes.seen(this, settings) }
-                    } else if (homeFree && !openingProject && openFailed == null && importFailed == null && historyFor == null && sharedMedia.isNotEmpty()) {
-                        if (Tutorial.running || Tutorial.offerDismissed || settings.tutorialAsk != Tutorial.ASK) {
-                            SharedMediaDialog(sharedMedia, store, projectsChanged, { openShared(null) }, ::openShared) { sharedMedia = emptyList() }
-                        }
-                    }
+                ) else if (homeFree && openFailed == null && importFailed == null && historyFor == null && sharedMedia.isNotEmpty()) {
+                    SharedMediaDialog(sharedMedia, store, projectsChanged, { openShared(null) }, ::openShared) { sharedMedia = emptyList() }
                 }
-                app.renotion.ui.tutorial.TutorialHost(
-                    open, store, settings,
-                    homeFree = homeFree,
-                    onOpen = ::open, onCloseEditor = ::closeEditor, onChanged = { projectsChanged++ },
-                )
             }
         } } }
         }
@@ -880,7 +905,6 @@ class MainActivity : ComponentActivity() {
         gate?.lock()
         val scene = try { mcp?.app?.flush(id); loadInBackground(id) } finally { gate?.unlock() } ?: return null
         addedEffects.confirmMissing(scene, id)
-        cameFromEditor = true
         return prepareOpenedProject(id, scene, emptyList()).also { editor = it; mcp?.app?.attached(it) }
     }
 
@@ -1016,17 +1040,30 @@ class MainActivity : ComponentActivity() {
             closing.saver.snapshot(scene)
             engine.audio?.release()
             MultiSelect.clear()
-            if (editor === closing) { editor = null; engine.still = null }
+            try {
+                val id = closing.projectId
+                val thumbnail = store.thumbnailFile(id)
+                val temp = java.io.File(thumbnail.parentFile, thumbnail.name + ".tmp")
+                val saved = withContext(Dispatchers.IO) { store.revision(id) }
+                val drawn = saveThumbnail(scene, closing.timeMs, id, temp)
+                if (withContext(Dispatchers.IO) { (drawn && saved != null && store.revision(id)?.let {
+                    it.fileKey() == saved.fileKey() && it.lastModifiedTime() == saved.lastModifiedTime() && it.size() == saved.size()
+                } == true && temp.renameTo(thumbnail)).also { temp.delete() } }) projectsChanged++
+            } catch (failure: Exception) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                Log.w("AMStore", "Could not refresh thumbnail", failure)
+            }
+            if (editor === closing) {
+                val ready = kotlinx.coroutines.CompletableDeferred<Unit>()
+                returningHome = ready
+                // The activity's composition can be paused while the app is in the background.
+                kotlinx.coroutines.withTimeoutOrNull(1400) { ready.await() }
+                editor = null
+                returningHome = null
+                engine.still = null
+            }
             closingEditor = false
             addedEffectsOnHome = false
-            val id = closing.projectId
-            val thumbnail = store.thumbnailFile(id)
-            val temp = java.io.File(thumbnail.parentFile, thumbnail.name + ".tmp")
-            val saved = withContext(Dispatchers.IO) { store.revision(id) }
-            val drawn = saveThumbnail(scene, closing.timeMs, id, temp)
-            if (withContext(Dispatchers.IO) { (drawn && saved != null && store.revision(id)?.let {
-                it.fileKey() == saved.fileKey() && it.lastModifiedTime() == saved.lastModifiedTime() && it.size() == saved.size()
-            } == true && temp.renameTo(thumbnail)).also { temp.delete() } }) projectsChanged++
             if (editor == null) {
                 withContext(kotlinx.coroutines.NonCancellable) { runCatching { engine.forgetMedia() } }
                 freeMemory(TRIM_RUNNING_LOW)
@@ -1091,7 +1128,6 @@ class MainActivity : ComponentActivity() {
     @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        app.renotion.ui.tutorial.Tutorial.pickerClosed(resultCode == RESULT_OK)
     }
 
     override fun onNewIntent(intent: Intent) {

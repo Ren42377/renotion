@@ -5,6 +5,8 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -58,6 +60,7 @@ private data class WidgetState(
     val title: Int,
     val detail: String,
     val tint: Int,
+    val night: Boolean = false,
 )
 
 internal object McpWidgetUpdates {
@@ -86,15 +89,27 @@ internal object McpWidgetUpdates {
     fun refresh(base: Context, force: Boolean = false) {
         if (!force && present == false) return
         runCatching {
-            val context = base.inAppLanguage()
-            val state = state(context)
+            val localized = base.inAppLanguage()
+            val config = Configuration(localized.resources.configuration)
+            if (Build.VERSION.SDK_INT >= 31) {
+                val mode = when (base.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("monoTheme", null)) {
+                    "Dark" -> Configuration.UI_MODE_NIGHT_YES
+                    "Renotion" -> Configuration.UI_MODE_NIGHT_NO
+                    else -> config.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                }
+                config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or mode
+            }
+            val context = localized.createConfigurationContext(config)
+            val state = state(context).copy(night = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
             if (!force && state == last) return
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, InstalledMcpWidget::class.java))
             if (ids.isEmpty()) return disabled()
             present = true
             if (Build.VERSION.SDK_INT >= 31) {
-                val sizes = listOf(SizeF(110f, 118f), SizeF(110f, 142f), SizeF(230f, 118f), SizeF(230f, 142f))
+                val sizes = listOf(110f, 230f, 292f).flatMap { width ->
+                    listOf(118f, 154f, 192f).map { height -> SizeF(width, height) }
+                }
                 manager.updateAppWidget(ids, RemoteViews(sizes.associateWith { views(context, state, it.width, it.height) }))
             } else for (id in ids) {
                 val options = manager.getAppWidgetOptions(id)
@@ -110,7 +125,10 @@ internal object McpWidgetUpdates {
         val wide = width >= 230f
         val active = state.since > 0
         val largeFont = ctx.resources.configuration.fontScale > 1.18f
-        val details = wide && height >= 142f && !largeFont
+        val roomy = width >= 292f
+        val details = wide && height >= (if (largeFont || !roomy) 192f else 154f)
+        val compactLabel = !wide && height >= 154f
+        val clock = wide && active && !largeFont && (roomy || height >= 154f)
         fun open(action: String) = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java)
             .setAction(action).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), FLAGS)
         val editor = open(Intent.ACTION_MAIN)
@@ -120,28 +138,54 @@ internal object McpWidgetUpdates {
             .setData(android.net.Uri.parse("renotion:/" + state.since)), FLAGS)
         return RemoteViews(ctx.packageName, R.layout.mcp_widget).apply {
             fun show(id: Int, visible: Boolean) = setViewVisibility(id, if (visible) View.VISIBLE else View.GONE)
-            show(R.id.mw_name, wide && !largeFont)
+            val ink = ctx.getColor(R.color.mw_ink)
+            val muted = ctx.getColor(R.color.mw_muted)
+            val surface = ctx.getColor(R.color.mw_surface)
+            if (Build.VERSION.SDK_INT >= 31) {
+                fun background(id: Int, color: Int) = setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(color))
+                background(android.R.id.background, surface)
+                background(R.id.mw_open, ctx.getColor(R.color.mw_chip))
+                background(R.id.mw_status, surface)
+                background(R.id.mw_primary, ink)
+                background(R.id.mw_secondary, ctx.getColor(R.color.mw_chip))
+                for (id in listOf(R.id.mw_open, R.id.mw_refresh)) {
+                    setColorStateList(id, "setImageTintList", ColorStateList.valueOf(ink))
+                }
+            }
+            setTextColor(R.id.mw_primary, surface)
+            setTextColor(R.id.mw_state, ink)
+            setTextColor(R.id.mw_compact, ink)
+            for (id in listOf(R.id.mw_detail, R.id.mw_name, R.id.mw_clock)) setTextColor(id, muted)
+            setTextColor(R.id.mw_status, state.tint)
+            show(R.id.mw_status, !wide)
+            show(R.id.mw_name, wide && !largeFont && (roomy || !active))
+            setContentDescription(R.id.mw_open, ctx.getString(R.string.mw_open) + ". " + ctx.getString(state.title))
             show(R.id.mw_info, wide)
-            show(R.id.mw_compact, !wide)
+            show(R.id.mw_compact, compactLabel)
             setTextViewText(R.id.mw_compact, ctx.getString(state.title))
             setContentDescription(R.id.mw_compact, ctx.getString(state.title) + ". " + state.detail)
             show(R.id.mw_secondary, wide)
             show(R.id.mw_detail, details)
-            show(R.id.mw_clock, wide && active && !largeFont)
-            setChronometer(R.id.mw_clock, state.since, null, active && wide && !largeFont)
+            show(R.id.mw_clock, clock)
+            setChronometer(R.id.mw_clock, state.since, null, clock)
             setTextColor(R.id.mw_dot, state.tint)
             setTextViewText(R.id.mw_state, ctx.getString(state.title))
-            setTextViewTextSize(R.id.mw_state, TypedValue.COMPLEX_UNIT_SP, if (largeFont) 13f else 16f)
+            setTextViewTextSize(R.id.mw_state, TypedValue.COMPLEX_UNIT_SP, if (largeFont || !roomy) 13f else 17f)
             setTextViewText(R.id.mw_detail, state.detail)
             setContentDescription(R.id.mw_info, ctx.getString(state.title) + ". " + state.detail)
             val primary = when {
                 !wide && active -> R.string.mw_end_short
-                largeFont -> R.string.mw_short
+                largeFont || !roomy -> R.string.mw_short
                 active -> R.string.mw_manage
                 else -> R.string.mw_setup
             }
             setTextViewText(R.id.mw_primary, ctx.getString(primary))
-            setTextViewText(R.id.mw_secondary, ctx.getString(if (!active) R.string.mw_editor else if (largeFont) R.string.mw_end_short else R.string.mw_end))
+            setContentDescription(R.id.mw_primary, ctx.getString(when {
+                !wide && active -> R.string.mw_end
+                active -> R.string.mw_manage
+                else -> R.string.mw_setup
+            }))
+            setTextViewText(R.id.mw_secondary, ctx.getString(if (!active) R.string.mw_editor else if (largeFont || !roomy) R.string.mw_end_short else R.string.mw_end))
             setTextColor(R.id.mw_secondary, ctx.getColor(if (active) R.color.mw_danger else R.color.mw_ink))
             setOnClickPendingIntent(R.id.mw_open, editor)
             setOnClickPendingIntent(R.id.mw_info, settings)

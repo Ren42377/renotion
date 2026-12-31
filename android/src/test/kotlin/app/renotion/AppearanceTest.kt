@@ -31,6 +31,13 @@ class AppearanceTest {
         }
     }
 
+    @Test fun paletteCodesUseTheBetterContrastingInk() {
+        for (rgb in listOf(0x000000, 0xFFFFFF, 0xE5484D, 0x8634EA, 0xF5DB00)) {
+            val background = Color(rgb or 0xFF000000.toInt())
+            assertTrue(Accents.contrast(background, app.renotion.ui.editor.panels.textOn(rgb)) >= 4.5f)
+        }
+    }
+
     @Test fun previewThemeChangeInvalidatesViewAndSurvivesFrameCopies() {
         val day = app.renotion.engine.PreviewView(0, 1f, 5f, 6f, backgroundArgb = 0xfffafafa.toInt())
         val night = day.copy(backgroundArgb = 0xff000000.toInt())
@@ -50,6 +57,7 @@ class AppearanceTest {
 
     @Test fun monochromeRemainsLegibleAndPoppinsIsBundled() {
         assertEquals(Color.Black, monochromePalette(1f).HomeBg)
+        assertEquals(Color(0xFF303030), monochromePalette(1f).Card)
         assertEquals(Color(0xFFFAFAFA), monochromePalette(0f).HomeBg)
         for (p in listOf(monochromePalette(0f), monochromePalette(1f))) {
             assertTrue(Accents.contrast(p.HomeInk, p.HomeBg) >= 4.5f)

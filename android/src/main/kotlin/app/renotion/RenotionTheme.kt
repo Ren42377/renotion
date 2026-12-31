@@ -42,7 +42,7 @@ internal fun monochromePalette(fraction: Float): Palette {
     fun highContrast(surface: Color) = if (Accents.contrast(surface, Color.Black) >= 4.5f) Color.Black else Color.White
     val dark = highContrast(bg) == Color.White
     val base = if (dark) darkColorScheme() else lightColorScheme()
-    val card = tone(0xFFFFFFFF, 0xFF141416)
+    val card = tone(0xFFFFFFFF, 0xFF303030)
     val variant = tone(0xFFD6D6D6, 0xFF16161A)
     val ink = if (dark) Color.White else Color.Black
     val inverse = if (dark) Color.Black else Color.White
@@ -52,7 +52,7 @@ internal fun monochromePalette(fraction: Float): Palette {
         primary = primary, onPrimary = inverse, surfaceTint = primary,
         primaryContainer = tone(0xFFE2E2E2, 0xFF3A3A3A), onPrimaryContainer = ink,
         secondary = tone(0xFF545454, 0xFFB4B4B4), onSecondary = inverse,
-        secondaryContainer = tone(0xFFE9E9E9, 0xFF2E2E2E), onSecondaryContainer = ink,
+        secondaryContainer = tone(0xFFE9E9E9, 0xFF484848), onSecondaryContainer = ink,
         tertiary = tone(0xFF666666, 0xFFAEAEAE), onTertiary = inverse,
         tertiaryContainer = tone(0xFFF2F2F2, 0xFF242424), onTertiaryContainer = ink,
         background = bg, onBackground = ink, surface = card, onSurface = ink,
@@ -60,14 +60,14 @@ internal fun monochromePalette(fraction: Float): Palette {
         surfaceVariant = variant, onSurfaceVariant = muted,
         surfaceContainerLowest = bg, surfaceContainerLow = card,
         surfaceContainer = tone(0xFFEFEFF1, 0xFF202024),
-        surfaceContainerHigh = tone(0xFFE4E4E7, 0xFF303035),
-        surfaceContainerHighest = tone(0xFFD8D8DE, 0xFF424248),
-        outline = tone(0xFF777777, 0xFF929292), outlineVariant = tone(0xFFE5E5EA, 0xFF38383A),
+        surfaceContainerHigh = tone(0xFFE4E4E7, 0xFF414141),
+        surfaceContainerHighest = tone(0xFFD8D8DE, 0xFF515151),
+        outline = tone(0xFF777777, 0xFF929292), outlineVariant = tone(0xFFE5E5EA, 0xFF545454),
         inverseSurface = ink, inverseOnSurface = inverse, inversePrimary = inverse,
     )
     return systemPaletteFrom(scheme, dark).copy(
-        HomeBg = bg, PreviewBg = bg, TimelineBg = card,
-        Button = tone(0xFFD1D1D6, 0xFF3A3A40), SheetBg = scheme.surfaceContainer,
+        HomeBg = bg, PreviewBg = bg, TimelineBg = tone(0xFFFFFFFF, 0xFF141416),
+        Button = tone(0xFFD1D1D6, 0xFF484848), SheetBg = card,
         Field = scheme.surfaceContainerHigh, Well = scheme.surfaceContainerHighest,
         HomeDrawer = card, SelectionBorder = primary,
     )

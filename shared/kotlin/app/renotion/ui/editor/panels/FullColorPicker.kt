@@ -81,7 +81,7 @@ import kotlin.math.sin
 import app.renotion.ui.HoldName
 
 private val ScreenBg get() = Am.PreviewBg
-private val GridBg get() = Am.Deepest
+private val GridBg get() = Am.Field
 private val CloseBg get() = Am.Panel
 private val Idle get() = Am.Faint
 
@@ -100,6 +100,7 @@ internal fun FullColorPicker(state: EditorState, request: FullColor, modifier: M
 
 @Composable
 internal fun FullColorPicker(settings: app.renotion.library.AppSettings, request: FullColor, close: () -> Unit, end: () -> Unit, modifier: Modifier = Modifier) {
+    val scrub = remember { app.renotion.ui.home.PanelScrub() }
     var tab by remember { mutableIntStateOf(0) }
     var argb by remember { mutableIntStateOf(request.start) }
     var held by remember { mutableStateOf<Hsva?>(null) }
@@ -130,7 +131,7 @@ internal fun FullColorPicker(settings: app.renotion.library.AppSettings, request
                         listOf(stringResource(R.string.a11y_color_wheel), stringResource(R.string.a11y_color_sliders)),
                         tab, { tab = it }, if (compactBar) Modifier.width(144.dp) else Modifier.weight(939f),
                         icons = listOf(PanelIcons.ColorWheel, PanelIcons.RgbSliders).map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) },
-                        iconOnly = true)
+                        onScrub = scrub::bind, iconOnly = true)
                 } else {
                     TopTab(PanelIcons.ColorWheel, stringResource(R.string.a11y_color_wheel), tab == 0, if (compactBar) Modifier.width(72.dp) else Modifier.weight(469f)) { tab = 0 }
                     TopTab(PanelIcons.RgbSliders, stringResource(R.string.a11y_color_sliders), tab == 1, if (compactBar) Modifier.width(72.dp) else Modifier.weight(470f)) { tab = 1 }
@@ -141,74 +142,77 @@ internal fun FullColorPicker(settings: app.renotion.library.AppSettings, request
                     HoldName(stringResource(R.string.done))
                 }
             }
-            val wide = app.renotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
-            val wheel: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (deskLayout) 12.dp else 0.dp), Alignment.Center) {
-                val base = LocalDensity.current
-                val fit = minOf(1f, maxHeight / WHEEL.px, maxWidth / WHEEL.px).coerceAtLeast(.4f)
-                if (tab == 0) CompositionLocalProvider(LocalDensity provides Density(base.density * fit, base.fontScale)) { Wheel(hsva, request.start, argb, ::setHsva, end, ::enterHex, ::keepColour) }
-                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    ColourCard(request.start, argb, 394.px, 197.px, ::keepColour)
-                    Spacer(Modifier.height(14.px))
-                    HexText(argb, ::enterHex)
-                }
-            }
-            }
-            val sliders: @Composable () -> Unit = {
-            if (tab == 0) {
-                SliderRow(hsva.s, listOf(Hsva(hsva.h, 0f, hsva.v, 1f).opaque(), Hsva(hsva.h, 1f, hsva.v, 1f).opaque()), false, "${(hsva.s * 100).roundToInt()}%", { setHsva(hsva.copy(s = it)) }, end, 100f, "%") {
-                    PanelIcon(PanelIcons.Saturation, Idle, size = 19.dp)
-                }
-                SliderRow(hsva.v, listOf(Color.Black, Hsva(hsva.h, hsva.s, 1f, 1f).opaque()), false, "${(hsva.v * 100).roundToInt()}%", { setHsva(hsva.copy(v = it)) }, end, 100f, "%") {
-                    PanelIcon(PanelIcons.Brightness, Idle, size = 19.dp)
-                }
-                SliderRow(hsva.a, alphaTrack(hsva.opaque()), true, "${(hsva.a * 100).roundToInt()}%", { setHsva(hsva.copy(a = it)) }, end, 100f, "%") {
-                    PanelIcon(PanelIcons.Opacity, Idle, size = 19.dp)
-                }
-            } else {
-                for ((i, name) in listOf("R", "G", "B").withIndex()) {
-                    val shift = 16 - 8 * i
-                    val value = (argb shr shift) and 255
-                    val low = (argb or (255 shl 24)) and (255 shl shift).inv()
-                    SliderRow(
-                        value / 255f, listOf(Color(low), Color(low or (255 shl shift))), false, "$value",
-                        { setArgb((argb and (255 shl shift).inv()) or ((it * 255f).roundToInt() shl shift), true) }, end, 255f,
-                    ) { Text(name, color = Idle, fontSize = 20.sp) }
-                }
-                SliderRow((argb ushr 24) / 255f, alphaTrack(Color(argb or (255 shl 24))), true, "${argb ushr 24}", { setArgb((argb and 0xFFFFFF) or ((it * 255f).roundToInt() shl 24), true) }, end, 255f) {
-                    PanelIcon(PanelIcons.Opacity, Idle, size = 19.dp)
-                }
-            }
-            }
-            val palette: @Composable () -> Unit = {
-            val gridGap = if (deskLayout) 16.dp else 0.dp
-            Box(Modifier.fillMaxWidth().height(315.px + gridGap).background(GridBg)) {
-                PaletteChip(palettes.chosen, Am.OnDark, Modifier.offset(12.px, 16.px + gridGap / 2).size(190.px, 150.px), stacked = true) { library = true }
-                Column(Modifier.offset(211.px, 5.px + gridGap / 2).size(658.px, 304.px).deskVerticalScroll().padding(5.px, 11.px), Arrangement.spacedBy(11.px)) {
-                    palettes.swatches(saved).chunked(7).forEach { row ->
-                        Row(Modifier.height(84.px), Arrangement.spacedBy(10.px)) {
-                            row.forEach { swatch ->
-                                Box(
-                                    Modifier.size(84.px).clip(RoundedCornerShape(5.dp)).background(Color(swatch or 0xFF000000.toInt()))
-                                        .buttonLabel(colourText(swatch or 0xFF000000.toInt())).clickable { setArgb((argb and 0xFF000000.toInt()) or swatch, false) },
-                                )
-                            }
+            app.renotion.ui.home.ScrubPages(scrub, tab, 2, Modifier.weight(1f).fillMaxWidth()) { page ->
+                Column(Modifier.fillMaxSize()) {
+                    val wide = app.renotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
+                    val wheel: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(vertical = if (deskLayout) 12.dp else 0.dp), Alignment.Center) {
+                        val base = LocalDensity.current
+                        val fit = minOf(1f, maxHeight / WHEEL.px, maxWidth / WHEEL.px).coerceAtLeast(.4f)
+                        if (page == 0) CompositionLocalProvider(LocalDensity provides Density(base.density * fit, base.fontScale)) { Wheel(hsva, request.start, argb, ::setHsva, end, ::enterHex, ::keepColour) }
+                        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ColourCard(request.start, argb, 394.px, 197.px, ::keepColour)
+                            Spacer(Modifier.height(14.px))
+                            HexText(argb, ::enterHex)
                         }
                     }
+                    }
+                    val sliders: @Composable () -> Unit = {
+                    if (page == 0) {
+                        SliderRow(hsva.s, listOf(Hsva(hsva.h, 0f, hsva.v, 1f).opaque(), Hsva(hsva.h, 1f, hsva.v, 1f).opaque()), false, "${(hsva.s * 100).roundToInt()}%", { setHsva(hsva.copy(s = it)) }, end, 100f, "%") {
+                            PanelIcon(PanelIcons.Saturation, Idle, size = 19.dp)
+                        }
+                        SliderRow(hsva.v, listOf(Color.Black, Hsva(hsva.h, hsva.s, 1f, 1f).opaque()), false, "${(hsva.v * 100).roundToInt()}%", { setHsva(hsva.copy(v = it)) }, end, 100f, "%") {
+                            PanelIcon(PanelIcons.Brightness, Idle, size = 19.dp)
+                        }
+                        SliderRow(hsva.a, alphaTrack(hsva.opaque()), true, "${(hsva.a * 100).roundToInt()}%", { setHsva(hsva.copy(a = it)) }, end, 100f, "%") {
+                            PanelIcon(PanelIcons.Opacity, Idle, size = 19.dp)
+                        }
+                    } else {
+                        for ((i, name) in listOf("R", "G", "B").withIndex()) {
+                            val shift = 16 - 8 * i
+                            val value = (argb shr shift) and 255
+                            val low = (argb or (255 shl 24)) and (255 shl shift).inv()
+                            SliderRow(
+                                value / 255f, listOf(Color(low), Color(low or (255 shl shift))), false, "$value",
+                                { setArgb((argb and (255 shl shift).inv()) or ((it * 255f).roundToInt() shl shift), true) }, end, 255f,
+                            ) { Text(name, color = Idle, fontSize = 20.sp) }
+                        }
+                        SliderRow((argb ushr 24) / 255f, alphaTrack(Color(argb or (255 shl 24))), true, "${argb ushr 24}", { setArgb((argb and 0xFFFFFF) or ((it * 255f).roundToInt() shl 24), true) }, end, 255f) {
+                            PanelIcon(PanelIcons.Opacity, Idle, size = 19.dp)
+                        }
+                    }
+                    }
+                    val palette: @Composable () -> Unit = {
+                    val gridGap = if (deskLayout) 16.dp else 0.dp
+                    Box(Modifier.fillMaxWidth().height(315.px + gridGap).background(GridBg)) {
+                        PaletteChip(palettes.chosen, Am.OnDark, Modifier.offset(12.px, 16.px + gridGap / 2).size(190.px, 150.px), stacked = true) { library = true }
+                        Column(Modifier.offset(211.px, 5.px + gridGap / 2).size(658.px, 304.px).deskVerticalScroll().padding(5.px, 11.px), Arrangement.spacedBy(11.px)) {
+                            palettes.swatches(saved).chunked(7).forEach { row ->
+                                Row(Modifier.height(84.px), Arrangement.spacedBy(10.px)) {
+                                    row.forEach { swatch ->
+                                        Box(
+                                            Modifier.size(84.px).clip(RoundedCornerShape(5.dp)).background(Color(swatch or 0xFF000000.toInt()))
+                                                .buttonLabel(colourText(swatch or 0xFF000000.toInt())).clickable { setArgb((argb and 0xFF000000.toInt()) or swatch, false) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }            }
+                    if (wide) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(Modifier.weight(1f).fillMaxHeight(), content = wheel)
+                        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                            sliders()
+                            palette()
+                        }
+                    } else {
+                        wheel()
+                        sliders()
+                        palette()
+                    }
                 }
-            }            }
-            if (wide) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight(), content = wheel)
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                    sliders()
-                    palette()
-                }
-            } else {
-                wheel()
-                sliders()
-                palette()
             }
-
         } }
         Swap(keypad, Modifier.fillMaxSize(), rise = 0.dp) { keypad?.let { ValueKeypad(it, { keypad = null }, Modifier.fillMaxSize()) } }
     }

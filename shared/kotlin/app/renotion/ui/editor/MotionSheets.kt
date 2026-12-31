@@ -221,6 +221,7 @@ internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, o
     val pairs = remember(pictures) {
         TransitionCategory.entries.associateWith { c -> c.pictures().let { (a, b) -> listOfNotNull(pictures[a], pictures[b]) } }
     }
+    val scrub = remember { app.renotion.ui.home.PanelScrub() }
     var category by remember { mutableStateOf<TransitionCategory?>(null) }
     val chipScroll = rememberScrollState()
     val gridState = rememberLazyGridState()
@@ -247,7 +248,7 @@ internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, o
         }
         if (!app.renotion.platform.PlatformFeatures.desktop) {
             val categories = TransitionCategory.entries
-            LiquidCategoryRow(chipScroll, categories.map { stringResource(it.label) }, (category?.ordinal ?: -1) + 1) {
+            LiquidCategoryRow(chipScroll, categories.map { stringResource(it.label) }, (category?.ordinal ?: -1) + 1, scrub) {
                 category = categories.getOrNull(it - 1)
             }
         } else CategoryRow(chipScroll) {
@@ -255,10 +256,14 @@ internal fun TransitionSheet(state: EditorState, cuts: List<Pair<Long, Long>>, o
             TransitionCategory.entries.forEach { cat -> CategoryChip(stringResource(cat.label), category == cat) { category = cat } }
         }
         Spacer(Modifier.height(4.dp))
-        val kinds = remember(category) { listOf<TransitionKind?>(null) + TransitionKind.entries.filter { category == null || it.category == category } }
-        TileGrid(kinds, state = gridState) { kind, modifier ->
-            if (kind == null) Tile(stringResource(R.string.none), current == null, modifier, { apply(null) }, null)
-            else Tile(stringResource(kind.label), kind == current, modifier, { apply(kind) }) { drawTransition(kind, clock.value, pairs[kind.category].orEmpty()) }
+        val selected = (category?.ordinal ?: -1) + 1
+        app.renotion.ui.home.ScrubPages(scrub, selected, TransitionCategory.entries.size + 1, Modifier.fillMaxWidth()) { page ->
+            val group = TransitionCategory.entries.getOrNull(page - 1)
+            val kinds = remember(group) { listOf<TransitionKind?>(null) + TransitionKind.entries.filter { group == null || it.category == group } }
+            TileGrid(kinds, state = if (page == selected) gridState else rememberLazyGridState()) { kind, modifier ->
+                if (kind == null) Tile(stringResource(R.string.none), current == null, modifier, { apply(null) }, null)
+                else Tile(stringResource(kind.label), kind == current, modifier, { apply(kind) }) { drawTransition(kind, clock.value, pairs[kind.category].orEmpty()) }
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Am.Line))
         DurationLine(ms, MOTION_MIN_MS, MOTION_MAX_MS, { ms = it; if (current != null) apply(current, "transition-duration") }, state::endGesture)
@@ -284,7 +289,9 @@ internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() ->
     val id = ids.firstOrNull { state.scene.layer(it)?.canAnimate == true } ?: return
     var tab by remember { mutableIntStateOf(0) }
     var category by remember { mutableStateOf<MotionCategory?>(null) }
-    val slot = MotionSlot.entries[tab]
+    val tabScrub = remember { app.renotion.ui.home.PanelScrub() }
+    val categoryScrub = remember { app.renotion.ui.home.PanelScrub() }
+    val slot = MotionSlot.entries[tabScrub.nearest(tab, MotionSlot.entries.size)]
     val layer = state.scene.layer(id)
     val record = layer?.motion(slot)
     val chosen = record?.takeUnless { it.transition }?.id
@@ -304,10 +311,10 @@ internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() ->
         if (motionId != null && key == null) onPick?.invoke()
     }
     Row(Modifier.fillMaxWidth().height(40.dp).tutorialTarget("animation_tabs".takeIf { onPick != null }), verticalAlignment = Alignment.CenterVertically) {
-        Choices(listOf(stringResource(R.string.animation_in), stringResource(R.string.animation_out), stringResource(R.string.animation_loop)), tab) { tab = it }
+        Choices(listOf(stringResource(R.string.animation_in), stringResource(R.string.animation_out), stringResource(R.string.animation_loop)), tab, tabScrub) { tab = it }
     }
     if (!app.renotion.platform.PlatformFeatures.desktop && !loop) {
-        LiquidCategoryRow(chipScroll, MotionCategory.entries.map { stringResource(it.label) }, (activeCategory?.ordinal ?: -1) + 1,
+        LiquidCategoryRow(chipScroll, MotionCategory.entries.map { stringResource(it.label) }, (activeCategory?.ordinal ?: -1) + 1, categoryScrub,
             if (onPick != null) mapOf(MotionCategory.Shake.ordinal + 1 to "animation_shake") else emptyMap()) {
             category = MotionCategory.entries.getOrNull(it - 1)
         }
@@ -322,28 +329,32 @@ internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() ->
         }
     }
     Spacer(Modifier.height(4.dp))
-    val items: List<AnimationItem> = remember(loop, activeCategory) {
-        if (loop) listOf(AnimationItem.None) + Animations.Loops.map { AnimationItem.Loop(it.first, it.second) }
-        else listOf(AnimationItem.None) + (if (activeCategory == null) Animations.InOut else Animations.InOut.filter { it.category == activeCategory }).map { AnimationItem.InOut(it) }
-    }
-    TileGrid(
-        items = items,
-        modifier = Modifier.tutorialTarget("animation_choices".takeIf { onPick != null }),
-        gridHeight = if (onPick != null) CompactGridHeight else DefaultGridHeight,
-        state = gridState,
-    ) { item, modifier ->
-        when (item) {
-            AnimationItem.None -> Tile(stringResource(R.string.none), record == null, modifier, { apply(null) }, null)
-            is AnimationItem.InOut -> {
-                val picture = pictures[item.motion.tilePicture()]
-                Tile(stringResource(item.motion.label), item.motion.id == chosen, modifier, { apply(item.motion.id) }) {
-                    drawAnimation(item.motion, slot == MotionSlot.In, clock.value, picture)
+    val selected = (activeCategory?.ordinal ?: -1) + 1
+    app.renotion.ui.home.ScrubPages(categoryScrub, selected, MotionCategory.entries.size + 1, Modifier.fillMaxWidth()) { page ->
+        val group = MotionCategory.entries.getOrNull(page - 1)
+        val items: List<AnimationItem> = remember(loop, group) {
+            if (loop) listOf(AnimationItem.None) + Animations.Loops.map { AnimationItem.Loop(it.first, it.second) }
+            else listOf(AnimationItem.None) + (if (group == null) Animations.InOut else Animations.InOut.filter { it.category == group }).map { AnimationItem.InOut(it) }
+        }
+        TileGrid(
+            items = items,
+            modifier = Modifier.tutorialTarget("animation_choices".takeIf { onPick != null }),
+            gridHeight = if (onPick != null) CompactGridHeight else DefaultGridHeight,
+            state = if (page == selected) gridState else rememberLazyGridState(),
+        ) { item, modifier ->
+            when (item) {
+                AnimationItem.None -> Tile(stringResource(R.string.none), record == null, modifier, { apply(null) }, null)
+                is AnimationItem.InOut -> {
+                    val picture = pictures[item.motion.tilePicture()]
+                    Tile(stringResource(item.motion.label), item.motion.id == chosen, modifier, { apply(item.motion.id) }) {
+                        drawAnimation(item.motion, slot == MotionSlot.In, clock.value, picture)
+                    }
                 }
-            }
-            is AnimationItem.Loop -> {
-                val picture = pictures[loopPicture(item.id)]
-                Tile(stringResource(item.label), item.id == chosen, modifier, { apply(item.id) }) {
-                    drawLoop(item.id, clock.value, picture)
+                is AnimationItem.Loop -> {
+                    val picture = pictures[loopPicture(item.id)]
+                    Tile(stringResource(item.label), item.id == chosen, modifier, { apply(item.id) }) {
+                        drawLoop(item.id, clock.value, picture)
+                    }
                 }
             }
         }
@@ -362,13 +373,13 @@ internal fun AnimationChoices(state: EditorState, ids: Set<Long>, onPick: (() ->
 
 @Composable
 private fun LiquidCategoryRow(
-    scroll: ScrollState, names: List<String>, selected: Int,
+    scroll: ScrollState, names: List<String>, selected: Int, scrub: app.renotion.ui.home.PanelScrub,
     targets: Map<Int, String> = emptyMap(), onSelect: (Int) -> Unit,
 ) {
     val labels = listOf(stringResource(R.string.animation_category_all)) + names
     CategoryRow(scroll) {
         app.renotion.ui.home.GlassSegmentedSelector(labels, selected, onSelect,
-            Modifier.width(92.dp * labels.size).height(36.dp), scrollable = true, targets = targets)
+            Modifier.width(92.dp * labels.size).height(36.dp), onScrub = scrub::bind, scrollable = true, targets = targets)
     }
 }
 

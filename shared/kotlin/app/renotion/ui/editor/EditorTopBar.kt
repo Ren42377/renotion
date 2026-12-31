@@ -69,7 +69,7 @@ import app.renotion.ui.theme.enterFade
 import app.renotion.ui.theme.withUiFont
 import app.renotion.ui.HoldName
 
-private val Underline get() = Am.Deepest
+private val Underline get() = Am.Caption
 
 enum class BarPlace { Whole, Project, Layer }
 
@@ -216,7 +216,7 @@ fun EditorTopBar(state: EditorState, onExit: () -> Unit, modifier: Modifier = Mo
             Spacer(Modifier.width(5.dp))
             val parentLabel = stringResource(R.string.structure_link_parent)
             Box(cell.enterFade(), contentAlignment = Alignment.Center) {
-                if (NativeGlass.button?.invoke("Parent", parentLabel, false, color, Modifier.fillMaxSize()) { act { parentMenuOpen = true } } != true) Box(Modifier.fillMaxSize().buttonLabel(parentLabel).clickable { act { parentMenuOpen = true } }, contentAlignment = Alignment.Center) { LayerParentIcon() }
+                if (NativeGlass.button?.invoke("Parent", parentLabel, false, color, Modifier.fillMaxSize()) { act { parentMenuOpen = true } } != true) Box(Modifier.fillMaxSize().buttonLabel(parentLabel).clickable { act { parentMenuOpen = true } }, contentAlignment = Alignment.Center) { LayerParentIcon(ink = Am.OnDark) }
                 HoldName(stringResource(R.string.structure_link_parent))
                 Presence(parentMenuOpen) { ParentMenu(state) { parentMenuOpen = false } }
             }
@@ -274,7 +274,7 @@ private fun NameField(state: EditorState, value: String, modifier: Modifier, cle
         modifier.drawBehind {
             if (end && !focused) return@drawBehind
             val inset = 4.dp.toPx()
-            drawRect(Underline, Offset(inset, 33.dp.toPx()), Size(size.width - 2 * inset, 1.4.dp.toPx()))
+            drawRect(Underline, Offset(inset, size.height - 8.dp.toPx()), Size(size.width - 2 * inset, 1.4.dp.toPx()))
         },
     ) {
         BasicTextField(

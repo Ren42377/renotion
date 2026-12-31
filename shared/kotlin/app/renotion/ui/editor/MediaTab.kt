@@ -1,5 +1,7 @@
 package app.renotion.ui.editor
 
+import app.renotion.ui.theme.menuItemReveal
+
 import app.renotion.editor.keepCopy
 import android.Manifest
 import android.content.Context
@@ -353,18 +355,18 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                         Modifier.fillMaxSize(), active = album != null) { albumsOpen = true }
                     val position = remember { CellDrop() }
                     app.renotion.ui.theme.MorphPresence(albumsOpen) {
-                        Popup(position, onDismissRequest = { albumsOpen = false }, properties = PopupProperties(focusable = true)) {
+                        app.renotion.ui.theme.MorphPopup(position, { albumsOpen = false }) { pivot ->
                             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
-                                app.renotion.ui.theme.MorphColumn(position.origin, Modifier.width(220.dp).heightIn(max = 300.dp)
+                                app.renotion.ui.theme.MorphColumn(pivot, Modifier.width(220.dp).heightIn(max = 300.dp)
                                     .shadow(6.dp, MaterialTheme.shapes.medium)
                                     .background(if (album != null) colors.secondaryContainer else colors.surfaceContainerHigh)
                                     .verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                                     val albums = listOf(null to allLabel) + media.distinctBy { it.albumId }.map { it.albumId to it.album }
-                                    albums.forEach { (id, name) ->
+                                    albums.forEachIndexed { index, (id, name) ->
                                         DropdownMenuItem(
                                             text = { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                                             onClick = { album = id; albumsOpen = false },
-                                            modifier = Modifier.semantics { selected = id == album },
+                                            modifier = Modifier.menuItemReveal(index).semantics { selected = id == album },
                                         )
                                     }
                                 }

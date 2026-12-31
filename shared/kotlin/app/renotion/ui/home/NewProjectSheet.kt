@@ -3,7 +3,6 @@ package app.renotion.ui.home
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 
-import app.renotion.ui.theme.morphSurface
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 
 import app.renotion.ui.AppDialog
@@ -173,6 +172,10 @@ internal const val CUSTOM = "custom"
 
 internal class Form(saved: NewProjectChoice, val titles: List<String>, val names: DefaultNames, initialElement: Boolean) {
     var element by mutableStateOf(initialElement)
+    val typeScrub = PanelScrub()
+    val previewElement get() = typeScrub.nearest(if (element) 1 else 0, 2) == 1
+    val previewName get() = if (element != previewElement && name == names.of(element, titles))
+        names.of(previewElement, titles) else name
     var name by mutableStateOf(names.of(initialElement, titles))
     var aspect by mutableStateOf(saved.aspect)
     var resolution by mutableIntStateOf(saved.resolution)
@@ -312,7 +315,6 @@ fun NewProjectSheet(
     existingTitles: List<String>,
     initialElement: Boolean,
     opening: Int,
-    source: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero,
     onClose: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
@@ -322,15 +324,17 @@ fun NewProjectSheet(
     val scope = rememberCoroutineScope()
     var creating by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val morph = remember(opening) { androidx.compose.animation.core.Animatable(0f) }
+    var created by remember(opening) { mutableStateOf<String?>(null) }
     var closing by remember(opening) { mutableStateOf(false) }
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val close: () -> Unit = { if (!creating) closing = true }
+    val drawer = app.renotion.ui.theme.drawerProgress(!closing)
     LaunchedEffect(closing) {
         if (closing) {
-            morph.animateTo(0f, androidx.compose.animation.core.tween((500 * morph.value).toInt(), easing = androidx.compose.animation.core.LinearEasing))
+            androidx.compose.runtime.snapshotFlow { drawer.value }.first { it == 0f }
             onClose()
-        } else morph.animateTo(1f, androidx.compose.animation.core.tween(500, easing = androidx.compose.animation.core.LinearEasing))
+            created?.let(onOpen)
+        }
     }
     val create: () -> Unit = create@{
         if (creating || closing) return@create
@@ -348,8 +352,8 @@ fun NewProjectSheet(
                 creating = false
                 return@launch
             }
-            onClose()
-            onOpen(id)
+            created = id
+            closing = true
         }
     }
     val colors = MaterialTheme.colorScheme
@@ -360,6 +364,7 @@ fun NewProjectSheet(
     ) {
         app.renotion.platform.InstantSheet()
         var drag by remember { mutableFloatStateOf(0f) }
+        val windowHeight = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
         Box(Modifier.fillMaxSize(), contentAlignment = if (wide) Alignment.Center else Alignment.BottomCenter) {
             Box(Modifier.fillMaxSize().pointerInput(creating, closing) {
                 detectTapGestures { if (Scrims.closes) close() }
@@ -368,10 +373,12 @@ fun NewProjectSheet(
                 Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
                     .padding(horizontal = if (wide) 24.dp else 8.dp, vertical = 8.dp)
                     .widthIn(max = 480.dp).fillMaxWidth()
-                    .graphicsLayer { translationY = drag * morph.value }
-                    .morphSurface(source, colors.primary, { morph.value }, painterResource(R.drawable.symbol_add), colors.onPrimary, 28.dp),
+                    .graphicsLayer {
+                        val distance = if (wide) windowHeight else size.height + 72.dp.toPx()
+                        translationY = distance * (1f - drawer.value) + drag * drawer.value
+                    },
                 shape = MaterialTheme.shapes.extraLarge,
-                color = colors.primary, contentColor = colors.onPrimary,
+                color = colors.surface, contentColor = colors.onSurface,
             ) {
                 Column {
                     Box(Modifier.fillMaxWidth().height(32.dp).pointerInput(creating, closing) {
@@ -380,7 +387,7 @@ fun NewProjectSheet(
                             onDragEnd = { if (drag > 48.dp.toPx()) close() else drag = 0f },
                         ) { change, dy -> change.consume(); drag = (drag + dy).coerceAtLeast(0f) }
                     }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(36.dp, 4.dp).background(colors.onPrimary.copy(alpha = 0.55f), CircleShape))
+                        Box(Modifier.size(36.dp, 4.dp).background(colors.onSurface.copy(alpha = 0.55f), CircleShape))
                     }
                     ProjectForm(form, settings, scroll, creating, failed, close, create)
                 }
@@ -404,13 +411,13 @@ private fun ProjectForm(
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.home_new_project), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
             IconButton(onClick = onClose, enabled = !creating) {
-                Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel), tint = colors.onPrimary)
+                Icon(painterResource(R.drawable.symbol_close), stringResource(R.string.cancel), tint = colors.onSurface)
             }
         }
         Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large)
             .background(colors.surfaceContainer).verticalScroll(scroll)) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
-                ChoiceGroup { ProjectFields(form, settings, card = true) }
+                ProjectFields(form, settings, card = true)
             }
         }
         if (failed) {
@@ -418,12 +425,12 @@ private fun ProjectForm(
             Text(message, Modifier.padding(horizontal = 24.dp).semantics {
                 error(message)
                 liveRegion = LiveRegionMode.Polite
-            }, color = colors.onPrimary, style = MaterialTheme.typography.bodyMedium)
+            }, color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
         }
-        Button(onClick = onCreate, enabled = !creating, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = colors.onPrimary, contentColor = colors.primary),
+        Button(onClick = onCreate, enabled = !creating,
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp).fillMaxWidth().heightIn(min = 48.dp),
         ) {
-            Text(stringResource(if (form.element) R.string.newproject_create_asset else R.string.newproject_create_project))
+            Text(stringResource(if (form.previewElement) R.string.newproject_create_asset else R.string.newproject_create_project))
         }
     }
 }
@@ -467,8 +474,8 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
         Spacer(Modifier.height(16.dp))
         if (PlatformFeatures.desktop) FormRow(stringResource(R.string.newproject_background)) { BackgroundField(form) }
         else InlineChoice(stringResource(R.string.newproject_background), Backgrounds.map { stringResource(it.name) },
-            if (form.element) Backgrounds.lastIndex else Backgrounds.indexOfFirst { it.argb == form.background }.takeIf { it >= 0 } ?: Backgrounds.lastIndex,
-            enabled = !form.element, decoration = { Swatch(Backgrounds[it].argb) }) { form.background = Backgrounds[it].argb }
+            if (form.previewElement) Backgrounds.lastIndex else Backgrounds.indexOfFirst { it.argb == form.background }.takeIf { it >= 0 } ?: Backgrounds.lastIndex,
+            enabled = !form.previewElement, decoration = { Swatch(Backgrounds[it].argb) }) { form.background = Backgrounds[it].argb }
         Spacer(Modifier.height(16.dp))
     }
     if (LocalAdaptiveSpace.current?.wide == true) {
@@ -486,13 +493,13 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
 @Composable
 private fun TypeToggle(form: Form) {
     GlassSegmentedSelector(listOf(stringResource(R.string.newproject_segment_project), stringResource(R.string.newproject_segment_asset)),
-        if (form.element) 1 else 0, { form.switchType(it == 1) }, Modifier.padding(horizontal = 24.dp))
+        if (form.element) 1 else 0, { form.switchType(it == 1) }, Modifier.padding(horizontal = 24.dp), onScrub = form.typeScrub::bind)
 }
 
 @Composable
 private fun NameField(form: Form) {
     OutlinedTextField(
-        value = form.name,
+        value = form.previewName,
         onValueChange = { form.name = it },
         modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
         label = { Text(stringResource(R.string.home_sort_name)) },
@@ -508,7 +515,7 @@ private fun NameField(form: Form) {
 
 @Composable
 private fun AspectRow(form: Form) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(56.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp).height(56.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
         Aspects.forEach { a ->
             AspectButton(a.boxW, a.boxH, form.aspect == a.key, onClick = { form.aspect = a.key }) {
                 Text(a.key, Modifier.wrapContentWidth(unbounded = true), color = if (form.aspect == a.key) Am.OnAccent else Am.Navy, fontSize = 10.sp, maxLines = 1, softWrap = false)
@@ -686,6 +693,15 @@ private fun SizeRow(form: Form) {
         }
         return
     }
+    if (!PlatformFeatures.desktop) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.newproject_resolution), color = Am.Navy, style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.newproject_canvas_size) + " · $w × $h", color = Am.HomeMid,
+                style = MaterialTheme.typography.bodyMedium)
+            Box(Modifier.fillMaxWidth().height(48.dp)) { CustomSize(form) }
+        }
+        return
+    }
     FormRow(stringResource(R.string.newproject_resolution), listOf(stringResource(R.string.newproject_canvas_size), "$w ⨉ $h")) {
         if (form.aspect == CUSTOM) CustomSize(form) else ResolutionField(form)
     }
@@ -772,7 +788,7 @@ private fun Swatch(argb: Int) {
 @Composable
 private fun CustomSize(form: Form) {
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        NumberField(form.customW, form::editWidth, form::commitSides, Modifier.width(68.dp))
+        NumberField(form.customW, form::editWidth, form::commitSides, if (PlatformFeatures.desktop) Modifier.width(68.dp) else Modifier.weight(1f))
         val tint = if (form.linked) Am.Navy else Am.HomeFaint
         Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = form::toggleLink), contentAlignment = Alignment.Center) {
             Box(Modifier.size(27.dp).border(1.dp, tint, CircleShape), contentAlignment = Alignment.Center) {
@@ -780,7 +796,7 @@ private fun CustomSize(form: Form) {
             }
             HoldName(stringResource(R.string.newproject_link))
         }
-        NumberField(form.customH, form::editHeight, form::commitSides, Modifier.width(68.dp))
+        NumberField(form.customH, form::editHeight, form::commitSides, if (PlatformFeatures.desktop) Modifier.width(68.dp) else Modifier.weight(1f))
     }
 }
 

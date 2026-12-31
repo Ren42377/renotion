@@ -176,7 +176,14 @@ internal fun Modifier.animateToolPlace(board: ToolBoard, id: String, scope: kotl
 
 @Composable
 internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
+    var closing by remember { mutableStateOf(false) }
+    val progress = app.renotion.ui.theme.drawerProgress(!closing)
+    fun closeSheet() { closing = true }
+    androidx.compose.runtime.LaunchedEffect(closing, progress.value == 0f) {
+        if (closing && progress.value == 0f) onClose()
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val scrub = remember { PanelScrub() }
     val project = tab == 1
     var pageOrder by remember { mutableStateOf(settings.toolOrder) }
     var pageHidden by remember { mutableStateOf(settings.toolsHidden) }
@@ -186,7 +193,6 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
     val hidden = if (project) projectHidden else pageHidden
     val listed = order.filter { !project || it != "downloader" || app.renotion.platform.videoDownloader().available }
     val shown = listed.filterNot { it in hidden }
-    val off = listed.filter { it in hidden }
     fun write(next: List<String>, nextHidden: Set<String>) {
         if (project) { projectOrder = next; projectHidden = nextHidden }
         else { pageOrder = next; pageHidden = nextHidden }
@@ -214,23 +220,21 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
     val defaultHidden = if (project) emptySet() else DefaultHiddenTools
     val defaultOrder = toolOrder(emptyList(), project)
     val canReset = order != defaultOrder || hidden != defaultHidden
-    ToolSheet(stringResource(R.string.tools_customize), { if (changed) asking = true else onClose() }, fromFab = true, bottom = {
+    ToolSheet(stringResource(R.string.tools_customize), { if (changed) asking = true else closeSheet() }, drawer = { progress.value }, bottom = {
         Row(Modifier.fillMaxWidth().background(Am.Card).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             if (changed) {
                 BigButton(stringResource(R.string.discard), Modifier.weight(1f), primary = false) { load() }
                 BigButton(stringResource(R.string.tools_save), Modifier.weight(1f), onClick = ::save)
             } else {
                 BigButton(stringResource(R.string.audiofx_reset), Modifier.weight(1f), primary = false, enabled = canReset) { write(defaultOrder, defaultHidden) }
-                BigButton(stringResource(R.string.done), Modifier.weight(1f), onClick = onClose)
+                BigButton(stringResource(R.string.done), Modifier.weight(1f), onClick = ::closeSheet)
             }
         }
     }) {
         Spacer(Modifier.height(12.dp))
         if (!app.renotion.platform.PlatformFeatures.desktop) {
-            app.renotion.ui.theme.OnMorphSurface(Am.HomeAccent) {
-                GlassSegmentedSelector(listOf(stringResource(R.string.tools_customize_page), stringResource(R.string.tools_customize_project)),
-                    tab, { board.dragging = null; tab = it })
-            }
+            GlassSegmentedSelector(listOf(stringResource(R.string.tools_customize_page), stringResource(R.string.tools_customize_project)),
+                    tab, { board.dragging = null; tab = it }, onScrub = scrub::bind)
         } else Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card).padding(4.dp).selectableGroup()) {
             listOf(R.string.tools_customize_page, R.string.tools_customize_project).forEachIndexed { i, label ->
                 val on = tab == i
@@ -244,32 +248,41 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        if (project) {
-            ProjectToolsEditor(order, hidden, shown, off, settings.vibration, ::write)
-        } else {
-            Column(Modifier.fillMaxWidth().onPlaced { board.coords = it }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shown.forEach { id ->
-                    key(id) {
-                        CustomizeRow(id, true, Modifier.animateToolPlace(board, id, scope), { write(order, hidden + id) }) {
-                            DragGrip(board, id, tab, settings.vibration, scope) { reorder() }
+        ScrubPages(scrub, tab, 2, Modifier.fillMaxWidth()) { page ->
+            val previewOrder = if (page == 1) projectOrder else pageOrder
+            val previewHidden = if (page == 1) projectHidden else pageHidden
+            val visible = previewOrder.filter { page != 1 || it != "downloader" || app.renotion.platform.videoDownloader().available }
+            val pageShown = visible.filterNot { it in previewHidden }
+            val pageOff = visible.filter { it in previewHidden }
+            Column(Modifier.fillMaxWidth()) {
+                if (page == 1) {
+                    ProjectToolsEditor(previewOrder, previewHidden, pageShown, pageOff, settings.vibration, ::write)
+                } else {
+                    Column(Modifier.fillMaxWidth().onPlaced { board.coords = it }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pageShown.forEach { id ->
+                            key(id) {
+                                CustomizeRow(id, true, Modifier.animateToolPlace(board, id, scope), { write(order, hidden + id) }) {
+                                    DragGrip(board, id, tab, settings.vibration, scope) { reorder() }
+                                }
+                            }
+                        }
+                    }
+                    if (pageOff.isNotEmpty()) {
+                        Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = Am.HomeDim, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pageOff.forEach { id -> key(id) { CustomizeRow(id, false, Modifier, { write(order, hidden - id) }) { Spacer(Modifier.size(44.dp)) } } }
                         }
                     }
                 }
-            }
-            if (off.isNotEmpty()) {
-                Text(stringResource(R.string.tools_not_shown), Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp), color = if (app.renotion.platform.PlatformFeatures.desktop) Am.HomeDim else Am.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    off.forEach { id -> key(id) { CustomizeRow(id, false, Modifier, { write(order, hidden - id) }) { Spacer(Modifier.size(44.dp)) } } }
-                }
+                Spacer(Modifier.height(24.dp))
             }
         }
-        Spacer(Modifier.height(24.dp))
     }
     if (asking) AppDialog(
         onDismissRequest = { asking = false },
         title = { Text(stringResource(R.string.tools_unsaved_title), color = Am.Navy) },
-        dismissButton = { DialogPill(stringResource(R.string.discard), primary = false) { asking = false; onClose() } },
-        confirmButton = { DialogPill(stringResource(R.string.tools_save)) { asking = false; save(); onClose() } },
+        dismissButton = { DialogPill(stringResource(R.string.discard), primary = false) { asking = false; closeSheet() } },
+        confirmButton = { DialogPill(stringResource(R.string.tools_save)) { asking = false; save(); closeSheet() } },
         containerColor = Am.Card,
     )
 }
@@ -607,8 +620,8 @@ private fun CheckMark(on: Boolean) {
 private fun CustomizeRow(id: String, on: Boolean, modifier: Modifier, onToggle: () -> Unit, end: @Composable () -> Unit) {
     val tool = toolInfo(id)
     Row(
-        modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card)
-            .toggleable(on, role = Role.Checkbox) { onToggle() }.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
+        modifier.fillMaxWidth().heightIn(min = 80.dp).clip(RoundedCornerShape(12.dp)).background(Am.Card)
+            .toggleable(on, role = Role.Checkbox) { onToggle() }.padding(start = 14.dp, top = 11.dp, bottom = 11.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CheckMark(on)
@@ -618,8 +631,8 @@ private fun CustomizeRow(id: String, on: Boolean, modifier: Modifier, onToggle: 
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(tool.title), color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(tool.about), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(tool.title), color = Am.Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(tool.about), color = Am.HomeDim, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         end()
     }

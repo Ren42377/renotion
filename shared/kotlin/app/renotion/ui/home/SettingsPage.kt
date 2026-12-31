@@ -208,9 +208,9 @@ private fun Header(title: String, onBack: (() -> Unit)?) {
 }
 
 @Composable
-private fun panelBrush(): Brush {
+internal fun panelBrush(): Brush {
     val colors = MaterialTheme.colorScheme
-    val surface = colors.surfaceContainerHigh
+    val surface = colors.surface
     return Brush.verticalGradient(listOf(
         lerp(surface, colors.primaryContainer, 0.14f).copy(alpha = 0.96f),
         surface.copy(alpha = 0.88f),

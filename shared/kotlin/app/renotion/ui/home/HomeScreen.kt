@@ -4,6 +4,7 @@ import androidx.compose.animation.togetherWith
 
 import app.renotion.ui.theme.LaunchBounds
 import app.renotion.ui.theme.measureLaunch
+import app.renotion.ui.theme.menuItemReveal
 import app.renotion.ui.theme.pressScale
 
 import androidx.compose.animation.AnimatedVisibility
@@ -230,6 +231,7 @@ fun HomeScreen(
     engine: (() -> app.renotion.engine.EngineThread)? = null,
     onImportLink: (() -> Unit)? = null,
     dropEnabled: Boolean = true,
+    onReady: () -> Unit = {},
 ) {
     var projects by remember { mutableStateOf<List<ProjectInfo>>(emptyList()) }
     var loaded by remember { mutableStateOf(false) }
@@ -249,7 +251,6 @@ fun HomeScreen(
         projectMenu = null
     }
     DisposableEffect(pager) { onDispose { lastTab = tab; lastPage = pager.settledPage } }
-    val fab = remember { LaunchBounds() }
     var creating by remember { mutableStateOf(false) }
     var opening by remember { mutableIntStateOf(0) }
     var initialElement by remember { mutableStateOf(false) }
@@ -284,6 +285,7 @@ fun HomeScreen(
         projects = items
         projectStamp[0] = stamp
         loaded = true
+        onReady()
     }
     val shown = remember(projects, tab, query) { projects.filter { it.isElement == (tab == 1) && matchesSearch(query, it.title) } }
     LaunchedEffect(shown) {
@@ -347,7 +349,6 @@ fun HomeScreen(
                 goPage(settingsDestination)
             }
         }
-        val toolLaunch = app.renotion.ui.theme.LocalToolLaunch.current
         val action = homeAction(page)
         val showFab = !HomeChrome.systemBar && !covered && action != HomeAction.None && !pager.isScrollInProgress
         val contentBottom = bottom + if (HomeChrome.systemBar) 0.dp else 76.dp
@@ -387,34 +388,55 @@ fun HomeScreen(
                                     onImportLink = { onImportLink?.invoke() }, topPadding = inset, bottomPadding = contentBottom) { id -> version++; onOpen(id) }
                             } else if (card == 1) {
                                 TemplatesTab(version + changes, onTemplate, onTemplateProject, fill, query, engine, bottomPadding = contentBottom, topPadding = inset)
-                            } else if (tab == 2) {
-                                Column(fill.padding(top = inset)) {
-                                    Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-                                    ProjectSections(tab) { tab = it }
-                                    TemplatesTab(version + changes, onTemplate, onTemplateProject, Modifier.weight(1f), query, engine,
-                                        presetsOnly = true, bottomPadding = contentBottom)
-                                }
                             } else {
-                                val assets = tab == 1
-                                val drop = homeFileDropArea(
-                                    dropEnabled && page == card && projectMenu == null && !creating && deletingMany == null && toReport.isEmpty(),
-                                ) { pills.receive(it, assets, onHomeImport) }
-                                ProjectsPane(
-                                    fill.then(drop), shown, loaded, tab, { tab = it }, settings, version + changes, onOpen, onExport, query,
-                                    onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
-                                    onImportLink = onImportLink,
-                                    onDuplicate = { id -> duplicate(listOf(id)) },
-                                    onDelete = { id -> delete(setOf(id)) },
-                                    onHistory = onHistory,
-                                    onCollect = onCollect,
-                                    wide = wide,
-                                    usedBy = store::linkedBy,
-                                    chosen = chosen,
-                                    onChosen = { chosen = it },
-                                    menuId = projectMenu,
-                                    onMenuChange = { projectMenu = it },
-                                    topPadding = inset, bottomPadding = contentBottom,
-                                )
+                                val scrub = remember { PanelScrub() }
+                                val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState(lastScroll[0], lastScroll[1])
+                                DisposableEffect(grid) {
+                                    onDispose {
+                                        lastScroll[0] = grid.firstVisibleItemIndex
+                                        lastScroll[1] = grid.firstVisibleItemScrollOffset
+                                    }
+                                }
+                                val tabsTop = inset + if (wide) 8.dp else 24.dp
+                                ScrubPages(scrub, tab, 3, fill) { section ->
+                                    if (section == 2) {
+                                        TemplatesTab(version + changes, onTemplate, onTemplateProject,
+                                            fill.padding(top = tabsTop + 48.dp), query, engine,
+                                            presetsOnly = true, bottomPadding = contentBottom)
+                                    } else {
+                                        val assets = section == 1
+                                        val items = remember(section, projects, query) {
+                                            projects.filter { it.isElement == assets && matchesSearch(query, it.title) }
+                                        }
+                                        val drop = homeFileDropArea(
+                                            dropEnabled && section == tab && page == card && projectMenu == null && !creating && deletingMany == null && toReport.isEmpty(),
+                                        ) { pills.receive(it, assets, onHomeImport) }
+                                        ProjectsPane(
+                                            fill.then(drop), items, loaded, section, if (section == tab) grid else androidx.compose.foundation.lazy.grid.rememberLazyGridState(), settings, version + changes, onOpen, onExport, query,
+                                            onUpload = { pickerAssets = assets; picker.launch(HomeProjectFileTypes) },
+                                            onImportLink = onImportLink,
+                                            onDuplicate = { id -> duplicate(listOf(id)) },
+                                            onDelete = { id -> delete(setOf(id)) },
+                                            onHistory = onHistory,
+                                            onCollect = onCollect,
+                                            wide = wide,
+                                            usedBy = store::linkedBy,
+                                            chosen = chosen,
+                                            onChosen = { chosen = it },
+                                            menuId = projectMenu.takeIf { section == tab },
+                                            onMenuChange = { projectMenu = it },
+                                            topPadding = inset, bottomPadding = contentBottom,
+                                        )
+                                    }
+                                }
+                                ProjectSections(tab, Modifier.padding(horizontal = 16.dp).graphicsLayer {
+                                    val offset = when {
+                                        tab == 2 || shown.isEmpty() -> 0f
+                                        grid.firstVisibleItemIndex > 0 -> tabsTop.toPx() + size.height
+                                        else -> grid.firstVisibleItemScrollOffset.toFloat()
+                                    }
+                                    translationY = tabsTop.toPx() - offset
+                                }, scrub) { tab = it }
                             }
                         }
                         if (card != settingsDestination) {
@@ -450,12 +472,14 @@ fun HomeScreen(
                     .onSizeChanged { barHeight = it.height },
             )
         }
-        if (showFab && projectMenu == null) HomeFloatingAction(
-            action = action,
-            onClick = { if (action == HomeAction.Customize) { toolLaunch.capture(fab); customizingTools = true } else newProject() },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottom + 16.dp).measureLaunch(fab),
-            expanded = wide,
-        )
+        app.renotion.ui.theme.FloatingActionVisibility(showFab && projectMenu == null, Modifier.align(Alignment.BottomEnd)) {
+            HomeFloatingAction(
+                action = action,
+                onClick = { if (action == HomeAction.Customize) customizingTools = true else newProject() },
+                modifier = Modifier.padding(end = 16.dp, bottom = bottom + 16.dp),
+                expanded = wide,
+            )
+        }
         HomeImportPillHost(pills, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + if (showFab) 80.dp else 8.dp))
         deletingMany?.let { targets ->
             val elements = targets.all { it.isElement }
@@ -473,7 +497,7 @@ fun HomeScreen(
         if (toReport.isNotEmpty()) ImportDialog(toReport, onDismiss = onImportShown, onOpen = { onImportShown(); toReport.first().let { if (it.template) onTemplate(it.id) else onOpen(it.id) } })
         if (creating) {
             NewProjectSheet(
-                store, settings, projects.map { it.title }, initialElement, opening, source = if (HomeChrome.systemBar) Rect.Zero else fab.rect, onClose = { creating = false },
+                store, settings, projects.map { it.title }, initialElement, opening, onClose = { creating = false },
                 onOpen = { id -> lastScroll.fill(0); version++; onOpen(id) },
             )
         }
@@ -616,7 +640,7 @@ private fun ProjectsPane(
     shown: List<ProjectInfo>,
     loaded: Boolean,
     tab: Int,
-    onTab: (Int) -> Unit,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     settings: AppSettings,
     version: Int,
     onOpen: (String) -> Unit,
@@ -639,13 +663,6 @@ private fun ProjectsPane(
 ) {
     val thumbs = remember { projectThumbCache(64) }
     val seen = remember { HashSet<Any>() }
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(lastScroll[0], lastScroll[1])
-    DisposableEffect(gridState) {
-        onDispose {
-            lastScroll[0] = gridState.firstVisibleItemIndex
-            lastScroll[1] = gridState.firstVisibleItemScrollOffset
-        }
-    }
     val context = LocalContext.current
     var deleting by remember { mutableStateOf<ProjectInfo?>(null) }
     val byName = settings.sortBy == "name"
@@ -679,7 +696,7 @@ private fun ProjectsPane(
                 Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
                 val gutter = if (shown.isEmpty()) 16.dp else 0.dp
                 Column(Modifier.padding(horizontal = gutter)) {
-                    ProjectSections(tab, Modifier, onTab)
+                    Spacer(Modifier.height(48.dp))
                     val importFile = onUpload.takeIf { settings.xmlUpload }
                     val importLink = onImportLink.takeIf { tab == 0 }
                     val hasImports = importFile != null || importLink != null
@@ -822,9 +839,9 @@ internal fun listRows(list: List<ProjectInfo>, byName: Boolean, dates: DateTimeF
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ProjectSections(tab: Int, modifier: Modifier = Modifier.padding(horizontal = 16.dp), onTab: (Int) -> Unit) {
+private fun ProjectSections(tab: Int, modifier: Modifier, scrub: PanelScrub, onTab: (Int) -> Unit) {
     val titles = listOf(R.string.home_tab_projects, R.string.home_tab_assets, R.string.presets)
-    GlassSegmentedSelector(titles.map { stringResource(it) }, tab, onTab, modifier)
+    GlassSegmentedSelector(titles.map { stringResource(it) }, tab, onTab, modifier, onScrub = scrub::bind)
 }
 
 @Composable
@@ -842,14 +859,14 @@ private fun SortControl(byName: Boolean, onSort: (Boolean) -> Unit) {
         }
         RefMenu(open, { open = false }, Am.PanelInset, RoundedCornerShape(14.dp), Modifier.width(211.dp)) {
             SortRow(stringResource(R.string.home_sort_name), byName) { open = false; onSort(true) }
-            SortRow(stringResource(R.string.home_sort_date), !byName) { open = false; onSort(false) }
+            SortRow(stringResource(R.string.home_sort_date), !byName, 1) { open = false; onSort(false) }
         }
     }
 }
 
 @Composable
-private fun SortRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onClick).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun SortRow(label: String, selected: Boolean, index: Int = 0, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal(index).clickable(onClick = onClick).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = Am.HomeInk, fontSize = 16.sp)
         RadioButton(
             selected, onClick,

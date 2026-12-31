@@ -37,6 +37,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -113,6 +119,7 @@ internal fun GlassSegmentedSelector(
     val hasSelection = selectedIndex in labels.indices
     val useLens = supportsRefraction && androidx.compose.ui.platform.LocalView.current.isHardwareAccelerated
     var scrubbing by remember { mutableStateOf(false) }
+    var settling by remember { mutableStateOf(false) }
     BoxWithConstraints(
         modifier = modifier
             .widthIn(max = (labels.size * 240).dp)
@@ -137,18 +144,20 @@ internal fun GlassSegmentedSelector(
                 claimDrag = { !scrollable || (lastIndex > 0 && selectorIndex(it.x, segmentWidthPx, lastIndex + 1, rtl) == committed) },
                 onDragStarted = { dragPosition ->
                     travel = 0f
+                    settling = false
                     scrubbing = false
                     downIndex = selectorIndex(dragPosition.x, segmentWidthPx, lastIndex + 1, rtl)
                     dragAnchor = value
                     dragDistance = 0f
                 },
                 onDragStopped = {
-                    scrubbing = false
-                    val selected = selectorStop(committed, downIndex, dragAnchor + dragDistance / segmentWidthPx,
-                        travel >= touchSlop, false, lastIndex)
+                    val dragged = travel >= touchSlop
+                    val position = (dragAnchor + dragDistance / segmentWidthPx).coerceIn(0f, lastIndex.toFloat())
+                    val selected = if (dragged) homeReleasePage(position, velocity * lastIndex, lastIndex)
+                        else selectorStop(committed, downIndex, position, false, false, lastIndex)
+                    settling = scrubbing
                     currentOnSelect(selected)
-                    // Keep an unavailable or confirmation-gated option unselected.
-                    animateToValue(committed.toFloat(), pressed = false)
+                    animateToValue(if (dragged) selected.toFloat() else committed.toFloat(), pressed = false)
                 },
                 onDrag = { _, dragAmount ->
                     travel += abs(dragAmount.x)
@@ -158,13 +167,23 @@ internal fun GlassSegmentedSelector(
                     }
                     val target = (dragAnchor + dragDistance / segmentWidthPx)
                         .fastCoerceIn(0f, lastIndex.toFloat())
-                    updateValue(target)
+                    if (scrubbing) follow(target)
                 },
                 onDragCanceled = {
-                    scrubbing = false
+                    settling = scrubbing
                     animateToValue(selectorStop(committed, downIndex, targetValue, false, true, lastIndex).toFloat(), pressed = false)
                 }
             )
+        }
+        LaunchedEffect(dragAnimation, settling, selectedIndex) {
+            if (!settling) return@LaunchedEffect
+            // Let a disabled or confirmation-gated choice return to its committed value.
+            withFrameNanos { }
+            if (dragAnimation.isGestureActive) return@LaunchedEffect
+            dragAnimation.animateToValue(committed.toFloat(), pressed = false)
+            snapshotFlow { abs(dragAnimation.value - committed) }.first { it < .003f }
+            scrubbing = false
+            settling = false
         }
         LaunchedEffect(dragAnimation, selectedIndex) {
             val safeIndex = selectedIndex.fastCoerceIn(0, lastIndex)
@@ -173,7 +192,7 @@ internal fun GlassSegmentedSelector(
             }
         }
         val positionReader: () -> Float = remember(dragAnimation) { { dragAnimation.value } }
-        val scrubActive = scrubbing
+        val scrubActive = scrubbing && enabled
         DisposableEffect(positionReader, scrubActive) {
             if (scrubActive) {
                 currentOnScrub(positionReader)
@@ -203,7 +222,7 @@ internal fun GlassSegmentedSelector(
             },
             modifier = Modifier.matchParentSize()
         )
-        if (hasSelection) Box(
+        if (hasSelection || scrubActive) Box(
             modifier = Modifier
                 .width(segmentWidth)
                 .fillMaxHeight()
@@ -273,7 +292,8 @@ private fun SelectorMirror(
     val trackAlpha = lerp(TRACK_ALPHA, DARK_TRACK_ALPHA, darkFraction)
     val trackColor = colors.onSurface
     val tintColor = colors.primary
-    val contentColor = if (pillFillAlpha(dragAnimation.pressProgress) > .5f) colors.onPrimary else colors.onSurface
+    val solid by remember(dragAnimation) { derivedStateOf { pillFillAlpha(dragAnimation.pressProgress) > .5f } }
+    val contentColor = if (solid) colors.onPrimary else colors.onSurface
     Box(
         modifier = modifier
             .clearAndSetSemantics {}
@@ -444,3 +464,42 @@ private val SELECTOR_INNER_SHADOW = 8.dp
 private val MIRROR_OVERFLOW = 24.dp
 
 private val supportsRefraction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+// Only page selectors need a live panel. A value selector (codec, rate, etc.)
+// keeps its preview in the lens and commits through onSelect on release.
+internal class PanelScrub {
+    var reader by mutableStateOf<(() -> Float)?>(null)
+    fun bind(position: (() -> Float)?) { reader = position }
+    fun nearest(selected: Int, count: Int): Int =
+        reader?.invoke()?.fastRoundToInt()?.coerceIn(0, count - 1) ?: selected
+}
+
+@Composable
+internal fun ScrubPages(
+    scrub: PanelScrub,
+    selected: Int,
+    count: Int,
+    modifier: Modifier,
+    content: @Composable (Int) -> Unit,
+) {
+    val read = scrub.reader
+    val direction = if (androidx.compose.ui.platform.LocalLayoutDirection.current ==
+        androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
+    val range by remember(read, selected, count) {
+        derivedStateOf {
+            val p = read?.invoke()?.coerceIn(0f, count - 1f) ?: selected.toFloat()
+            p.toInt()..kotlin.math.ceil(p).toInt()
+        }
+    }
+    Box(modifier.clipToBounds(), propagateMinConstraints = true) {
+        for (page in range) key(page) {
+            Box(Modifier.fillMaxWidth().graphicsLayer {
+                val distance = page - (read?.invoke() ?: selected.toFloat())
+                translationX = direction * size.width * distance
+                scaleX = 1f - abs(distance) * .035f
+                scaleY = scaleX
+            }.then(if (read != null) Modifier.clearAndSetSemantics {} else Modifier),
+                propagateMinConstraints = true) { content(page) }
+        }
+    }
+}

@@ -65,7 +65,7 @@ import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Motion
 import androidx.compose.animation.core.tween
 import app.renotion.ui.theme.Presence
-import app.renotion.ui.theme.morphSurface
+import androidx.compose.ui.graphics.graphicsLayer
 import app.renotion.ui.theme.Swap
 import app.renotion.ui.theme.enterFade
 import app.renotion.ui.theme.presence
@@ -409,20 +409,16 @@ internal fun LowerPanels(state: EditorState, addLibrary: AddLibrary, top: Boolea
                 Box(lower.height(PanelHeight).background(Am.Panel).tutorialTarget("panel")) { (state.drawing as? app.renotion.editor.PointMode)?.let { PointPanel(state, it) } }
             }
             !app.renotion.platform.PlatformFeatures.desktop && (state.addOpen || (!MultiSelect.active && state.selectedId == null)) -> {
-                val anchor = remember { app.renotion.ui.theme.LaunchBounds() }
-                val progress = remember { androidx.compose.animation.core.Animatable(0f) }
-                androidx.compose.runtime.LaunchedEffect(state.addOpen) {
-                    val goal = if (state.addOpen) 1f else 0f
-                    progress.animateTo(goal, androidx.compose.animation.core.tween(
-                        (500 * kotlin.math.abs(goal - progress.value)).toInt(), easing = androidx.compose.animation.core.LinearEasing))
+                val progress = app.renotion.ui.theme.drawerProgress(state.addOpen)
+                app.renotion.ui.theme.FloatingActionVisibility(!state.addOpen, Modifier.align(Alignment.BottomEnd)) {
+                    Box {
+                        if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)
+                        AddButton(state, Modifier.align(Alignment.BottomEnd).tutorialTarget("add"))
+                    }
                 }
-                if (!state.addOpen && progress.value == 0f) {
-                    if (transitionHere && !state.settings.transitionInPreview) TransitionButton(state, Modifier.align(Alignment.BottomEnd).padding(bottom = 58.dp).tutorialTarget("transition"), fromEnd = true)
-                    AddButton(state, Modifier.align(Alignment.BottomEnd).tutorialTarget("add"), anchor)
-                } else {
+                if (state.addOpen || progress.value > 0f) {
                     AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel")
-                        .morphSurface(anchor.rect, Am.Accent, { progress.value },
-                            androidx.compose.ui.res.painterResource(R.drawable.symbol_add), Am.OnAccent, 16.dp), addLibrary)
+                        .graphicsLayer { translationY = size.height * (1f - progress.value) }, addLibrary)
                 }
             }
             state.addOpen -> AddPopup(state, lower.height(AddPopupHeight).tutorialTarget("add_panel"), addLibrary)
@@ -510,4 +506,3 @@ private fun Playback(state: EditorState) {
 
 internal fun previewFrameOffset(elapsedNanos: Long, fps: Int, speed: Int): Int =
     ((elapsedNanos.toDouble() * fps * speed / 4.0 + 250_000_000.0) / 1_000_000_000.0).toInt()
-

@@ -173,11 +173,12 @@ internal fun BorderShadowPanel(state: EditorState, layer: Layer, modifier: Modif
         if (editing == null && colourEditing != null) SideEffect { colourEditing = null }
         if (editing != null) ColourEditor(state, layer, editing)
         else if (rail) Column(Modifier.fillMaxSize()) {
-            RailBorderShadowTabs()
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            val scrub = remember { app.renotion.ui.home.PanelScrub() }
+            RailBorderShadowTabs(scrub)
+            app.renotion.ui.home.ScrubPages(scrub, tab, TabNames.size, Modifier.weight(1f).fillMaxWidth()) { page ->
                 when {
-                    tab == 0 -> if (endPicker >= 0) EndPicker(state, layer) else StrokeTab(state, layer)
-                    tab == 1 -> BorderTab(state, layer)
+                    page == 0 -> if (endPicker >= 0) EndPicker(state, layer) else StrokeTab(state, layer)
+                    page == 1 -> BorderTab(state, layer)
                     else -> ShadowTab(state, layer)
                 }
             }
@@ -192,11 +193,11 @@ internal fun BorderShadowPanel(state: EditorState, layer: Layer, modifier: Modif
 }
 
 @Composable
-private fun RailBorderShadowTabs() {
+private fun RailBorderShadowTabs(scrub: app.renotion.ui.home.PanelScrub) {
     if (!app.renotion.platform.PlatformFeatures.desktop) {
         app.renotion.ui.home.GlassSegmentedSelector(TabNames.map { stringResource(it) }, tab,
             { tab = it; endPicker = -1 }, Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            icons = TabIcons.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) })
+            onScrub = scrub::bind, icons = TabIcons.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it) })
         return
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).height(44.dp).clip(PanelShape).background(ButtonBg).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

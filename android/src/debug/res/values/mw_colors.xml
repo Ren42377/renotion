@@ -1,5 +1,6 @@
 <resources>
     <color name="mw_surface">#FAFAFA</color>
+    <color name="mw_glass">#DFFFFFFF</color>
     <color name="mw_ink">#0A0A0A</color>
     <color name="mw_muted">#59595E</color>
     <color name="mw_chip">#EAEAED</color>

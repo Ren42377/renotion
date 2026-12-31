@@ -71,6 +71,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -300,14 +303,19 @@ internal fun HomeBottomNavigation(
             val selected = pager.settledPage == index
             val strength = (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - index)).coerceIn(0f, 1f)
             val tint = if (pager.currentPage == index && pillFillAlpha(press) > .5f) colors.onPrimary else colors.onSurface
+            val label = stringResource(destination.label)
+            // Reserve the label slot, but lift the icon only as the lens covers its tab.
+            val reveal = ((strength - .72f) / .28f).coerceIn(0f, 1f)
             Column(
                 Modifier.weight(1f).heightIn(min = HomeNavHeight).clip(CircleShape)
+                    .semantics { contentDescription = label }
                     .selectable(selected, interactionSource = null, indication = null, role = Role.Tab) { onPage(index) }
                     .padding(horizontal = 3.dp, vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
             ) {
                 val zoom = Modifier.size(22.dp).graphicsLayer {
+                    translationY = 9.dp.toPx() * (1f - reveal)
                     scaleX = 1f + .2f * strength * bounce
                     scaleY = scaleX
                 }
@@ -317,9 +325,13 @@ internal fun HomeBottomNavigation(
                     Icon(painterResource(destination.icon), null, Modifier.size(22.dp), tint = tint.copy(alpha = 1f - strength))
                     Icon(painterResource(destination.selectedIcon), null, Modifier.size(22.dp), tint = tint.copy(alpha = strength))
                 }
-                Text(stringResource(destination.label), color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(label, Modifier.clearAndSetSemantics {}.graphicsLayer {
+                    alpha = reveal
+                    translationX = (pager.currentPage + pager.currentPageOffsetFraction - index) *
+                        size.width * (if (rtl) -1f else 1f)
+                }, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium,
-                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(10.sp, 12.sp))
+                    autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, 12.sp))
             }
         }
     }

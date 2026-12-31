@@ -150,7 +150,7 @@
     <string name="settings_media_ffamp">FFamp</string>
     <string name="settings_media_hint">FFamp adalah mesin milik Renotion untuk video dan suara: lebih cepat, dan bisa membuka lebih banyak jenis file. Standar memakai decoder bawaan ponsel. Perubahan berlaku saat Renotion dibuka lagi.</string>
     <string name="playback_resampling">Resampling pemutaran</string>
-    <string name="settings">Pengaturan</string>
+    <string name="settings">Setelan</string>
     <string name="your_video_ended_early_so_its">Video Anda berakhir lebih awal, jadi frame terakhirnya ditahan.\nGanti dengan klip yang lebih panjang untuk hasil yang lebih rapi.</string>
     <string name="video_frozen">Video dibekukan</string>
     <string name="media_slots">Slot media</string>

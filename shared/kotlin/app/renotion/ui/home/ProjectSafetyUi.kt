@@ -94,7 +94,7 @@ import app.renotion.i18n.txt
 fun OpeningOverlay(onCancel: () -> Unit) {
     var shown by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(80); shown = true; delay(4920); slow = true }
+    LaunchedEffect(Unit) { delay(340); shown = true; delay(4660); slow = true }
     Box(
         Modifier.fillMaxSize().background(if (shown) Color.Black.copy(alpha = if (slow) 0.6f else 0.35f) else Color.Transparent).pointerInput(Unit) { detectTapGestures { } },
         contentAlignment = Alignment.Center,
