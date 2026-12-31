@@ -116,7 +116,10 @@ fun TemplatesTab(version: Int, onTemplate: (String) -> Unit, onProject: (Scene) 
     val tabs: @Composable () -> Unit = {
         Column(Modifier.padding(horizontal = if (scrollTabs) 0.dp else 16.dp)) {
             Spacer(Modifier.height(if (wide) 8.dp else 24.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!app.renotion.platform.PlatformFeatures.desktop) {
+                GlassSegmentedSelector(listOf(stringResource(R.string.template_my_templates), stringResource(R.string.template_my_presets)),
+                    sub, { sub = it; menu = null })
+            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SubChip(stringResource(R.string.template_my_templates), sub == 0) { sub = 0; menu = null }
                 SubChip(stringResource(R.string.template_my_presets), sub == 1) { sub = 1; menu = null }
             }

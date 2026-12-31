@@ -226,6 +226,10 @@ internal fun BeatSegmentedRow(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (!app.renotion.platform.PlatformFeatures.desktop) {
+        app.renotion.ui.home.GlassSegmentedSelector(labels, selected, onSelect, modifier)
+        return
+    }
     val shape = RoundedCornerShape(10.dp)
     Row(
         modifier

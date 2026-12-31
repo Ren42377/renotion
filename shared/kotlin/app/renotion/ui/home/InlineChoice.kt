@@ -36,46 +36,21 @@ internal fun ThemeSelector(settings: AppSettings, showTitle: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val index = modes.indexOfFirst { it.first == settings.theme }.coerceAtLeast(0)
-    val drag = settings.themeDrag
-    val position = remember(settings) { Animatable(index.toFloat()) }
-    LaunchedEffect(drag, index) {
-        if (drag != null) position.snapTo(drag)
-        else position.animateTo(index.toFloat(), tween(220))
+    var reader by remember { mutableStateOf<(() -> Float)?>(null) }
+    LaunchedEffect(reader) {
+        val read = reader
+        if (read == null) settings.themeDrag = null
+        else snapshotFlow { read() }.collect { settings.themeDrag = it }
     }
     DisposableEffect(settings) { onDispose { settings.themeDrag = null } }
-    Column(Modifier.padding(12.dp)) {
-        if (showTitle) Text(stringResource(R.string.theme_select), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-        BoxWithConstraints(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(colors.surfaceContainerHighest).padding(4.dp)
-            .pointerInput(settings, rtl) {
-                fun move(x: Float) {
-                    val slot = (x / size.width * 3f - .5f).coerceIn(0f, 2f)
-                    settings.themeDrag = if (rtl) 2f - slot else slot
-                }
-                detectHorizontalDragGestures(
-                    onDragStart = { move(it.x) },
-                    onDragEnd = {
-                        settings.themeDrag?.let { settings.theme = modes[it.roundToInt()].first }
-                        settings.themeDrag = null
-                    },
-                    onDragCancel = { settings.themeDrag = null },
-                    onHorizontalDrag = { change, _ -> change.consume(); move(change.position.x) },
-                )
-            }) {
-            val step = maxWidth / 3
-            val current = drag ?: position.value
-            Box(Modifier.matchParentSize().offset(x = step * current).padding(end = step * 2)
-                .clip(RoundedCornerShape(18.dp)).background(colors.primary))
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup()) {
-                modes.forEachIndexed { i, mode ->
-                    Text(mode.second.text(), Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(18.dp)).selectable(index == i, role = Role.RadioButton) { settings.theme = mode.first }
-                        .padding(horizontal = 3.dp, vertical = 13.dp),
-                        color = if (current.roundToInt() == i) colors.onPrimary else colors.onSurface,
-                        textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
-                }
-            }
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (showTitle) Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_theme), null, Modifier.size(20.dp), tint = colors.onSurface)
+            Text(stringResource(R.string.theme_select), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
         }
+        GlassSegmentedSelector(modes.map { it.second.text() }, index, { settings.theme = modes[it].first },
+            icons = listOf(R.drawable.ic_theme_system, R.drawable.ic_theme_light, R.drawable.ic_theme_dark).map { painterResource(it) },
+            onScrub = { reader = it })
     }
 }
 

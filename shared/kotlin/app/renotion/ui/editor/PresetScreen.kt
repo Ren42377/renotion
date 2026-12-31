@@ -1,5 +1,6 @@
 package app.renotion.ui.editor
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.widthIn
 import app.renotion.ui.AppDialog
 import app.renotion.ui.adaptive.deskLayout
@@ -141,8 +142,9 @@ fun PresetScreen(state: EditorState) {
         }
     }
     val fit = if (box.width == 0) 1f else min(box.width.toFloat() / scene.width, box.height.toFloat() / scene.height)
-    LaunchedEffect(fit, pos, scene) {
-        if (box.width > 0) state.engine.setView(PreviewView(shown.startTime + pos, fit, (box.width - scene.width * fit) / 2, (box.height - scene.height * fit) / 2, 0, -1))
+    val previewArgb = Am.PreviewBg.toArgb()
+    LaunchedEffect(fit, pos, scene, previewArgb) {
+        if (box.width > 0) state.engine.setView(PreviewView(shown.startTime + pos, fit, (box.width - scene.width * fit) / 2, (box.height - scene.height * fit) / 2, 0, -1, backgroundArgb = previewArgb))
     }
     LaunchedEffect(playing, chosen, length) {
         if (!playing) return@LaunchedEffect

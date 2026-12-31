@@ -181,17 +181,15 @@ private fun SettingsList(
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) { ChoiceGroup { content() } }
         Box(Modifier.fillMaxWidth().onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
-            .clip(androidx.compose.ui.graphics.RectangleShape)
-            .glassBackdrop(source, { offset }, Am.HomeBg, 0.78f, 14.dp).pointerInput(Unit) {}) {
-            Header(title, scroll, onBack)
+            .pointerInput(Unit) {}) {
+            Box(Modifier.matchParentSize().fadingHeader(source) { offset })
+            Box(Modifier.safeHeader()) { Header(title, onBack) }
         }
     }
 }
 
 @Composable
-private fun Header(title: String, scroll: ScrollState, onBack: (() -> Unit)?) {
-    val pastHeader by remember(scroll) { derivedStateOf { scroll.value > 4 } }
-    val lined by animateFloatAsState(if (pastHeader) 1f else 0f, Ease, label = "line")
+private fun Header(title: String, onBack: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     Column {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
@@ -207,7 +205,6 @@ private fun Header(title: String, scroll: ScrollState, onBack: (() -> Unit)?) {
             Text(title, Modifier.padding(horizontal = 52.dp, vertical = 8.dp).semantics { heading() },
                 color = colors.onSurface, style = MaterialTheme.typography.titleLarge)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).graphicsLayer { alpha = lined }.background(colors.outlineVariant.copy(alpha = 0.72f)))
     }
 }
 

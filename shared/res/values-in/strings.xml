@@ -3363,4 +3363,6 @@
     <string name="background_amoled">AMOLED (hitam saat gelap)</string>
     <string name="background_true_black">Hitam</string>
     <string name="background_true_white">Putih</string>
+    <string name="home_file_short">File</string>
+    <string name="home_link_short">Tautan</string>
 </resources>

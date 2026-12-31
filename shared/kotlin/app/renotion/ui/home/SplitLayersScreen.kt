@@ -729,7 +729,10 @@ internal fun SplitPartEditor(
             }
         }
         Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!app.renotion.platform.PlatformFeatures.desktop) {
+            GlassSegmentedSelector(listOf(stringResource(R.string.palette_add), stringResource(R.string.draw_erase)),
+                if (addMode) 0 else 1, { onAddModeChange(it == 0) })
+        } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             EditorModePill(stringResource(R.string.palette_add), selected = addMode, modifier = Modifier.weight(1f)) { onAddModeChange(true) }
             EditorModePill(stringResource(R.string.draw_erase), selected = !addMode, modifier = Modifier.weight(1f)) { onAddModeChange(false) }
         }

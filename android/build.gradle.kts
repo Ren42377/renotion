@@ -231,6 +231,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation("org.dyn4j:dyn4j:5.0.2")
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation("io.github.kyant0:backdrop:2.0.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     // The BOM pins 1.4.0, where the Expressive theme and motion scheme are internal.

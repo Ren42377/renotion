@@ -40,6 +40,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import app.renotion.export.formatBytes
@@ -352,7 +355,7 @@ fun HomeScreen(
         Row(Modifier.fillMaxSize().onGloballyPositioned { backdropOrigin = it.positionInRoot() }
             .recordGlassSource(backdrop).background(Am.HomeBg).toolBackdrop()) {
             if (inRail) HomeNavigationRail(page, goPage, settings.vibration)
-            Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.captionBar))) {
+            Column(Modifier.weight(1f).fillMaxHeight()) {
                 val fill = Modifier.fillMaxSize()
                 HorizontalPager(
                     pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = false,
@@ -416,22 +419,9 @@ fun HomeScreen(
                         if (card != settingsDestination) {
                             Box(Modifier.fillMaxWidth().onSizeChanged { inset = with(density) { it.height.toDp() } }
                                 .pointerInput(Unit) {}) {
-                                // Mask just the backdrop, keeping labels and controls sharp.
-                                Box(Modifier.matchParentSize()
-                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                                    .drawWithCache {
-                                        val fade = Brush.verticalGradient(
-                                            0f to Color.Black, .48f to Color.Black,
-                                            .68f to Color.Black.copy(alpha = .78f),
-                                            .85f to Color.Black.copy(alpha = .24f), 1f to Color.Transparent,
-                                        )
-                                        onDrawWithContent {
-                                            drawContent()
-                                            drawRect(fade, blendMode = BlendMode.DstIn)
-                                        }
-                                    }
-                                    .glassBackdrop(glass, { origin }, Am.HomeBg, .35f, 20.dp, underlay = Am.HomeBg))
+                                Box(Modifier.matchParentSize().fadingHeader(glass) { origin })
                                 val picked = if (card == 0 && chosen.isNotEmpty()) shown.filter { it.id in chosen } else emptyList()
+                                Box(Modifier.safeHeader()) {
                                 if (selecting) SelectionBar(
                                     picked.size, picked.size == 1, picked.none { it.damaged },
                                     onClose = { chosen = emptySet() },
@@ -441,6 +431,7 @@ fun HomeScreen(
                                     onSend = { picked.singleOrNull()?.let { chosen = emptySet(); DeviceSend.scan(context, it) } },
                                     onDelete = { deletingMany = picked },
                                 ) else TopBar(if (card == page) search else null, card) { search = it }
+                                }
                             }
                         }
                     }
@@ -688,7 +679,7 @@ private fun ProjectsPane(
                 ProjectSections(tab, onTab)
                 if (shown.isNotEmpty()) {
                     Spacer(Modifier.height(13.dp))
-                    ListHeader(if (tab == 0) stringResource(R.string.home_your_projects) else null, byName) { settings.sortBy = if (it) "name" else "date" }
+                    ListHeader(byName) { settings.sortBy = if (it) "name" else "date" }
                 }
                 if (settings.xmlUpload || (tab == 0 && onImportLink != null)) HomeImportRow(
                     tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onImportLink,
@@ -813,37 +804,19 @@ internal fun listRows(list: List<ProjectInfo>, byName: Boolean, dates: DateTimeF
 @Composable
 private fun ProjectSections(tab: Int, onTab: (Int) -> Unit) {
     val titles = listOf(R.string.home_tab_projects, R.string.home_tab_assets, R.string.presets)
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        titles.forEachIndexed { index, label ->
-            val shapes = when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                titles.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-            ToggleButton(
-                checked = tab == index,
-                onCheckedChange = { if (it) onTab(index) },
-                modifier = Modifier.heightIn(min = 48.dp).semantics { role = Role.RadioButton },
-                shapes = shapes,
-            ) {
-                Text(stringResource(label))
-            }
-        }
-    }
+    GlassSegmentedSelector(titles.map { stringResource(it) }, tab, onTab, Modifier.padding(horizontal = 16.dp))
 }
 
 @Composable
-private fun ListHeader(title: String?, byName: Boolean, onSort: (Boolean) -> Unit) {
+private fun ListHeader(byName: Boolean, onSort: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title.orEmpty(), Modifier.weight(1f), color = Am.Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+        Spacer(Modifier.weight(1f))
         Box {
             Row(Modifier.height(48.dp).clickable { open = true }, verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (byName) R.string.home_sort_by_name else R.string.home_sort_by_date), color = Am.Navy, fontSize = 15.sp)
+                Icon(painterResource(R.drawable.mw_sort_order), null, Modifier.size(20.dp), tint = Am.Navy)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(if (byName) R.string.home_sort_name else R.string.home_sort_date), color = Am.Navy, fontSize = 15.sp)
                 Icon(HomeIcons.ChevronDown, null, Modifier.size(24.dp), tint = Am.Navy)
             }
             RefMenu(open, { open = false }, Am.Card, RoundedCornerShape(14.dp), Modifier.width(211.dp)) {
@@ -1214,3 +1187,26 @@ internal fun RemovalDetails(name: String?, history: Boolean = false, users: List
         Text(stringResource(R.string.confirm_remove_warning))
     }
 }
+
+
+// Keep the mask isolated from the title, search and status bar controls.
+@Composable
+internal fun Modifier.fadingHeader(source: androidx.compose.ui.graphics.layer.GraphicsLayer?, origin: () -> Offset): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val fade = Brush.verticalGradient(
+                0f to Color.Black, .54f to Color.Black,
+                .75f to Color.Black.copy(alpha = .82f),
+                .9f to Color.Black.copy(alpha = .28f), 1f to Color.Transparent,
+            )
+            onDrawWithContent {
+                drawContent()
+                drawRect(fade, blendMode = BlendMode.DstIn)
+            }
+        }
+        .glassBackdrop(source, origin, Am.HomeBg, .35f, 20.dp, underlay = Am.HomeBg)
+
+internal fun Modifier.safeHeader() = windowInsetsPadding(
+    WindowInsets.statusBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+)

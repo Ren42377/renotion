@@ -226,7 +226,10 @@ internal fun CustomizeToolsSheet(settings: AppSettings, onClose: () -> Unit) {
         }
     }) {
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card).padding(4.dp).selectableGroup()) {
+        if (!app.renotion.platform.PlatformFeatures.desktop) {
+            GlassSegmentedSelector(listOf(stringResource(R.string.tools_customize_page), stringResource(R.string.tools_customize_project)),
+                tab, { board.dragging = null; tab = it })
+        } else Row(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(22.dp)).background(Am.Card).padding(4.dp).selectableGroup()) {
             listOf(R.string.tools_customize_page, R.string.tools_customize_project).forEachIndexed { i, label ->
                 val on = tab == i
                 Box(

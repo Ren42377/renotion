@@ -3441,4 +3441,6 @@
     <string name="background_amoled">AMOLED (black in dark mode)</string>
     <string name="background_true_black">Black</string>
     <string name="background_true_white">White</string>
+    <string name="home_file_short">File</string>
+    <string name="home_link_short">Link</string>
 </resources>

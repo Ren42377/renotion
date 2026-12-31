@@ -41,7 +41,7 @@ internal fun monochromePalette(fraction: Float): Palette {
     fun tone(day: Long, night: Long) = lerp(Color(day), Color(night), t)
     val base = if (dark) darkColorScheme() else lightColorScheme()
     val bg = tone(0xFFFAFAFA, 0xFF000000)
-    val card = tone(0xFFFFFFFF, 0xFF0A0A0C)
+    val card = tone(0xFFFFFFFF, 0xFF141416)
     val variant = tone(0xFFD6D6D6, 0xFF16161A)
     val ink = if (dark) Color.White else Color.Black
     val inverse = if (dark) Color.Black else Color.White
@@ -55,16 +55,18 @@ internal fun monochromePalette(fraction: Float): Palette {
         tertiaryContainer = tone(0xFFF2F2F2, 0xFF242424), onTertiaryContainer = ink,
         background = bg, onBackground = ink, surface = card, onSurface = ink,
         surfaceDim = bg, surfaceBright = tone(0xFFFFFFFF, 0xFF3F3F3F),
-        surfaceVariant = variant, onSurfaceVariant = tone(0xFF6B6B6B, 0xFFAEAEAE),
+        surfaceVariant = variant, onSurfaceVariant = tone(0xFF59595E, 0xFFB7B7BF),
         surfaceContainerLowest = bg, surfaceContainerLow = card,
-        surfaceContainer = tone(0xFFF4F4F4, 0xFF16161A),
-        surfaceContainerHigh = tone(0xFFFFFFFF, 0xFF262626),
-        surfaceContainerHighest = tone(0xFFECECEC, 0xFF303030),
+        surfaceContainer = tone(0xFFEFEFF1, 0xFF202024),
+        surfaceContainerHigh = tone(0xFFE4E4E7, 0xFF303035),
+        surfaceContainerHighest = tone(0xFFD8D8DE, 0xFF424248),
         outline = tone(0xFF777777, 0xFF929292), outlineVariant = tone(0xFFE5E5EA, 0xFF38383A),
         inverseSurface = ink, inverseOnSurface = inverse, inversePrimary = inverse,
     )
     return systemPaletteFrom(scheme, dark).copy(
-        HomeBg = bg, Button = tone(0xFFFFFFFF, 0xFF3F3F3F),
+        HomeBg = bg, PreviewBg = bg, TimelineBg = card,
+        Button = scheme.surfaceContainerHigh, SheetBg = scheme.surfaceContainer,
+        Field = scheme.surfaceContainerHigh, Well = scheme.surfaceContainerHighest,
         HomeDrawer = card, SelectionBorder = primary,
     )
 }

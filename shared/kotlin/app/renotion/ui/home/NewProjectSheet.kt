@@ -485,21 +485,8 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TypeToggle(form: Form) {
-    Row(
-        Modifier.padding(horizontal = 24.dp).fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        ToggleButton(
-            checked = !form.element, onCheckedChange = { if (it) form.switchType(false) },
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
-            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-        ) { Text(stringResource(R.string.newproject_segment_project)) }
-        ToggleButton(
-            checked = form.element, onCheckedChange = { if (it) form.switchType(true) },
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
-            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-        ) { Text(stringResource(R.string.newproject_segment_asset)) }
-    }
+    GlassSegmentedSelector(listOf(stringResource(R.string.newproject_segment_project), stringResource(R.string.newproject_segment_asset)),
+        if (form.element) 1 else 0, { form.switchType(it == 1) }, Modifier.padding(horizontal = 24.dp))
 }
 
 @Composable

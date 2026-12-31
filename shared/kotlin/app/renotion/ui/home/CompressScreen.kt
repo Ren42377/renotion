@@ -425,6 +425,10 @@ internal fun Label(text: String) = Text(text, Modifier.padding(top = 16.dp, bott
 
 @Composable
 internal fun Chips(options: List<String>, selected: Int, enabled: Boolean, onPick: (Int) -> Unit) {
+    if (!app.renotion.platform.PlatformFeatures.desktop && enabled && options.size in 2..4) {
+        GlassSegmentedSelector(options, selected, onPick)
+        return
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, option -> ToolChip(option, i == selected, enabled) { onPick(i) } }
     }

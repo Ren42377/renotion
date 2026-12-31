@@ -855,7 +855,7 @@ class EngineThread(private val background: Int, context: Context? = null, privat
                 val renderView = if (fix == 1f) v else v.copy(scale = v.scale * fix, dx = v.dx * fix, dy = v.dy * fix, refPx = v.refPx * fix)
                 drawing = v.takeIf { it.accurateBlur }
                 val failed = try {
-                    target != 0L && native.renderScene(target, renderView.timeMs.toDouble(), renderView.scale, renderView.dx, renderView.dy, background, renderView.selectedId, renderView.handles, renderView) != 0
+                    target != 0L && native.renderScene(target, renderView.timeMs.toDouble(), renderView.scale, renderView.dx, renderView.dy, renderView.backgroundArgb ?: background, renderView.selectedId, renderView.handles, renderView) != 0
                 } finally {
                     drawing = null
                 }

@@ -1,5 +1,6 @@
 package app.renotion.ui.home
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import app.renotion.ui.AppDialog
 import app.renotion.globalState
@@ -267,8 +268,9 @@ fun TemplateEditor(templateId: String, engine: EngineThread, settings: AppSettin
     LaunchedEffect(playing) { engine.setPlaying(playing) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playing = false }
     val fit =if (box.width == 0) 1f else min(box.width.toFloat() / shown.width, box.height.toFloat() / shown.height)
-    LaunchedEffect(fit, time, shown, box) {
-        if (box.width > 0) engine.setView(PreviewView(time, fit, (box.width - shown.width * fit) / 2, (box.height - shown.height * fit) / 2, 0, -1))
+    val previewArgb = Am.PreviewBg.toArgb()
+    LaunchedEffect(fit, time, shown, box, previewArgb) {
+        if (box.width > 0) engine.setView(PreviewView(time, fit, (box.width - shown.width * fit) / 2, (box.height - shown.height * fit) / 2, 0, -1, backgroundArgb = previewArgb))
     }
     LaunchedEffect(playing) {
         if (!playing) return@LaunchedEffect

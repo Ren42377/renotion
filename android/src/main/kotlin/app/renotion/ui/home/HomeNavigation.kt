@@ -1,13 +1,22 @@
 package app.renotion.ui.home
 
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.emptyBackdrop
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.core.spring
@@ -180,15 +189,14 @@ internal fun HomeBottomNavigation(
     val press by animateFloatAsState(if (pressed) 1f else 0f, spring(1f, 1000f), label = "lens")
     val bounce by animateFloatAsState(if (pressed) 1f else 0f, spring(.65f, 250f), label = "lift")
     val stretchVelocity by animateFloatAsState(speed, spring(.5f, 300f), label = "stretch")
-    val lensLayer = rememberGraphicsLayer()
-    val lens = if (android.os.Build.VERSION.SDK_INT >= 33 && backdrop != null)
-        remember { runCatching { PillLens() }.getOrNull() } else null
+    val tabs = rememberLayerBackdrop()
     fun bounds(width: Float, height: Float, inset: Float): Rect {
         val progress = pager.currentPage + pager.currentPageOffsetFraction
         return pillBounds(width, height, inset, entries.size, progress, rtl, pull + resistance.value, bounce, stretchVelocity)
     }
+    Box(modifier) {
     Row(
-        modifier.heightIn(min = HomeNavHeight)
+        Modifier.fillMaxWidth().layerBackdrop(tabs).heightIn(min = HomeNavHeight)
             .shadow(5.dp, CircleShape, clip = false).clip(CircleShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -201,18 +209,6 @@ internal fun HomeBottomNavigation(
                     } finally {
                         pressed = false
                         speed = 0f
-                    }
-                }
-            }
-            .drawWithCache {
-                onDrawWithContent {
-                    if (press <= .001f || lens == null || android.os.Build.VERSION.SDK_INT < 33) {
-                        drawContent()
-                    } else {
-                        val area = bounds(size.width, size.height, 5.dp.toPx())
-                        lensLayer.record { this@onDrawWithContent.drawContent() }
-                        lensLayer.renderEffect = lens.effect(area, press, density)
-                        drawLayer(lensLayer)
                     }
                 }
             }
@@ -329,6 +325,23 @@ internal fun HomeBottomNavigation(
             }
         }
     }
+    if (press > .001f) Box(Modifier.matchParentSize().layout { measurable, c ->
+        val area = bounds(c.maxWidth.toFloat(), c.maxHeight.toFloat(), 5.dp.toPx())
+        val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(area.width.roundToInt(), area.height.roundToInt()))
+        layout(c.maxWidth, c.maxHeight) { child.place(area.left.roundToInt(), area.top.roundToInt()) }
+    }.drawBackdrop(
+        backdrop = tabs, shape = { CircleShape },
+        effects = {
+            if (android.os.Build.VERSION.SDK_INT >= 33) lens(10.dp.toPx() * press, 14.dp.toPx() * press, chromaticAberration = true)
+        },
+        highlight = { Highlight.Default.copy(alpha = press) },
+        innerShadow = { InnerShadow(radius = 8.dp * press, alpha = press) },
+        layerBlock = {
+            scaleX = 1f + .39f * bounce
+            scaleY = scaleX
+        },
+    ))
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -394,37 +407,4 @@ internal fun pillBounds(
     return Rect(Offset(x, (height - h) / 2), Size(w, h))
 }
 
-@androidx.annotation.RequiresApi(33)
-internal class PillLens {
-    private val shader = android.graphics.RuntimeShader("""
-        uniform shader content;
-        uniform float4 capsule;
-        uniform float pressure;
-        uniform float dp;
-        uniform float2 optics;
-        half4 main(float2 p) {
-            float2 q = p - capsule.xy;
-            float r = min(capsule.z, capsule.w);
-            float span = capsule.z - r;
-            q.x -= clamp(q.x, -span, span);
-            float depth = r - length(q);
-            if (depth <= 0.0) return content.eval(p);
-            float edge = 1.0 - smoothstep(0.0, optics.x * dp, depth);
-            float2 offset = q / max(1.0, r) * (optics.y * dp * pressure * edge);
-            half4 pixel = content.eval(p - offset);
-            pixel.r = content.eval(p - offset * 1.04).r;
-            pixel.b = content.eval(p - offset * 0.96).b;
-            float shade = 1.0 - smoothstep(0.0, 8.0 * dp, depth);
-            float reflection = (-q.y / max(r, 1.0) * 0.16 - 0.03) * shade;
-            return mix(content.eval(p), half4(clamp(pixel.rgb + half3(reflection), 0.0, 1.0), pixel.a),
-                half(pressure * smoothstep(0.0, dp, depth)));
-        }
-    """)
-    fun effect(rect: Rect, pressure: Float, density: Float, edge: Float = 10f, bend: Float = 14f): androidx.compose.ui.graphics.RenderEffect {
-        shader.setFloatUniform("capsule", rect.center.x, rect.center.y, rect.width / 2, rect.height / 2)
-        shader.setFloatUniform("pressure", pressure.coerceIn(0f, 1f))
-        shader.setFloatUniform("dp", density)
-        shader.setFloatUniform("optics", edge, bend)
-        return android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
-    }
-}
+internal val LocalGlassBackdrop = staticCompositionLocalOf<Backdrop> { emptyBackdrop() }

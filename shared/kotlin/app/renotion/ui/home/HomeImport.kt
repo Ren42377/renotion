@@ -1,5 +1,8 @@
 package app.renotion.ui.home
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -205,8 +208,9 @@ private fun HomeImportButton(icon: androidx.compose.ui.graphics.vector.ImageVect
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = Am.Navy)
-        Text(label, Modifier.weight(1f), color = Am.Navy, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2)
-        Icon(HomeIcons.ChevronRight, null, Modifier.size(18.dp), tint = Am.HomeMid)
+        Text(stringResource(if (icon == HomeIcons.ImportFile) R.string.home_file_short else R.string.home_link_short),
+            Modifier.weight(1f).clearAndSetSemantics { contentDescription = label }, color = Am.Navy,
+            fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
     }
 }
 
