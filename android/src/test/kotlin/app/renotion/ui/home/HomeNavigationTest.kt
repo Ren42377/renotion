@@ -8,6 +8,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class HomeNavigationTest {
+    @Test fun pressedLensDoesNotRetainTheIdlePill() {
+        assertEquals(1f, pillFillAlpha(0f), 0f)
+        assertEquals(.5f, pillFillAlpha(.3f), .001f)
+        assertEquals(0f, pillFillAlpha(.6f), 0f)
+        assertEquals(0f, pillFillAlpha(1f), 0f)
+    }
+
     @Test fun liquidChoiceRespectsDirectionBoundsAndCancellation() {
         assertEquals(0, selectorIndex(10f, 90f, 3, false))
         assertEquals(2, selectorIndex(10f, 90f, 3, true))

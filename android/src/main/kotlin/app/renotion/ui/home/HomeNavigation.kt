@@ -215,14 +215,12 @@ internal fun HomeBottomNavigation(
             .glassBackdrop(backdrop, backdropOrigin, glassTint, 0.55f, blurRadius = 19.dp)
             .drawWithCache {
                 onDrawBehind {
-                    val area = bounds(size.width, size.height, 5.dp.toPx())
-                    val round = CornerRadius(area.height / 2f)
-                    drawRoundRect(innerTint, area.topLeft, area.size, round, alpha = 1f - .89f * press)
-                    if (press > 0f) drawRoundRect(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = .26f), Color.Transparent, Color.Black.copy(alpha = .08f)),
-                            area.top, area.bottom),
-                        area.topLeft, area.size, round, alpha = press)
+                    val alpha = pillFillAlpha(press)
+                    if (alpha > 0f) {
+                        val area = bounds(size.width, size.height, 5.dp.toPx())
+                        drawRoundRect(innerTint, area.topLeft, area.size,
+                            CornerRadius(area.height / 2f), alpha = alpha)
+                    }
                 }
             }
             .pointerInput(pager, rtl, haptics) {
@@ -301,10 +299,10 @@ internal fun HomeBottomNavigation(
         entries.forEachIndexed { index, destination ->
             val selected = pager.settledPage == index
             val strength = (1f - abs(pager.currentPage + pager.currentPageOffsetFraction - index)).coerceIn(0f, 1f)
-            val tint = if (pager.currentPage == index && press < .5f) colors.onPrimary else colors.onSurface
+            val tint = if (pager.currentPage == index && pillFillAlpha(press) > .5f) colors.onPrimary else colors.onSurface
             Column(
                 Modifier.weight(1f).heightIn(min = HomeNavHeight).clip(CircleShape)
-                    .selectable(selected, role = Role.Tab) { onPage(index) }
+                    .selectable(selected, interactionSource = null, indication = null, role = Role.Tab) { onPage(index) }
                     .padding(horizontal = 3.dp, vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),

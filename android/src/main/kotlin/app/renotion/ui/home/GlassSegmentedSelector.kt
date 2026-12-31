@@ -42,10 +42,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.Role
@@ -67,6 +65,9 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import kotlin.math.abs
+
+// Clear the solid fill before the lens reaches full size, including during slow drags.
+internal fun pillFillAlpha(press: Float): Float = (1f - press / .6f).coerceIn(0f, 1f)
 
 internal fun selectorIndex(x: Float, width: Float, count: Int, rtl: Boolean): Int {
     if (count <= 1) return 0
@@ -231,11 +232,6 @@ internal fun GlassSegmentedSelector(
                         scaleX = indicatorScaleX(dragAnimation)
                         scaleY = indicatorScaleY(dragAnimation)
                     },
-                    onDrawSurface = {
-                        drawRect(
-                            Color.Black.copy(alpha = SELECTOR_PRESSED_SHADE_ALPHA * dragAnimation.pressProgress)
-                        )
-                    }
                 )
         )
         Box(
@@ -275,12 +271,9 @@ private fun SelectorMirror(
     val darkFraction = if (MaterialTheme.colorScheme.primary == Color.White) 1f else 0f
     val surfaceColor = colors.surface
     val trackAlpha = lerp(TRACK_ALPHA, DARK_TRACK_ALPHA, darkFraction)
-    val rimColor = colors.onSurface
     val trackColor = colors.onSurface
     val tintColor = colors.primary
-    val flip = ((dragAnimation.pressProgress - CONTENT_FLIP_START) / CONTENT_FLIP_SPAN)
-        .fastCoerceIn(0f, 1f)
-    val contentColor = lerp(colors.onPrimary, colors.primary, flip)
+    val contentColor = if (pillFillAlpha(dragAnimation.pressProgress) > .5f) colors.onPrimary else colors.onSurface
     Box(
         modifier = modifier
             .clearAndSetSemantics {}
@@ -293,21 +286,12 @@ private fun SelectorMirror(
                     topLeft = Offset(-overflow, -overflow),
                     size = Size(size.width + overflow * 2f, size.height + overflow * 2f)
                 )
-                val press = dragAnimation.pressProgress
-                drawRoundRect(
-                    color = trackColor.copy(alpha = trackAlpha),
-                    cornerRadius = CornerRadius(size.height / 2f)
-                )
-                val rimWidth = MIRROR_RIM_WIDTH.toPx()
-                drawRoundRect(
-                    color = rimColor.copy(alpha = MIRROR_RIM_PRESSED_ALPHA * press),
-                    topLeft = Offset(rimWidth / 2f, rimWidth / 2f),
-                    size = Size(size.width - rimWidth, size.height - rimWidth),
-                    cornerRadius = CornerRadius((size.height - rimWidth) / 2f),
-                    style = Stroke(width = rimWidth)
-                )
-                val tintAlpha = lerp(SELECTOR_TINT_ALPHA, 0f, press)
+                val tintAlpha = pillFillAlpha(dragAnimation.pressProgress)
                 if (tintAlpha > 0f) {
+                    drawRoundRect(
+                        color = trackColor.copy(alpha = trackAlpha * tintAlpha),
+                        cornerRadius = CornerRadius(size.height / 2f)
+                    )
                     val left = (if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) labels.lastIndex - dragAnimation.value else dragAnimation.value) * segmentWidthPx
                     scale(
                         scaleX = indicatorScaleX(dragAnimation),
@@ -448,20 +432,14 @@ private fun indicatorScaleY(animation: DampedDragAnimation): Float {
 
 private const val TRACK_ALPHA = 0.06f
 private const val DARK_TRACK_ALPHA = 0.11f
-private const val SELECTOR_TINT_ALPHA = 1f
-private const val SELECTOR_PRESSED_SHADE_ALPHA = 0.03f
-private const val MIRROR_RIM_PRESSED_ALPHA = 0.3f
 private const val SELECTOR_PRESSED_SCALE = 78f / 56f
 private const val SELECTOR_CONTENT_PRESS_SCALE = 1.12f
 private const val SELECTOR_VELOCITY_SCALE = 10f
 private const val SELECTOR_SQUISH = 0.2f
-private const val CONTENT_FLIP_START = 0.2f
-private const val CONTENT_FLIP_SPAN = 0.5f
 private val SELECTOR_HEIGHT = 48.dp
 private val SELECTOR_WITH_ICONS_HEIGHT = 52.dp
 private val SELECTOR_LENS_HEIGHT = 10.dp
 private val SELECTOR_LENS_AMOUNT = 14.dp
-private val MIRROR_RIM_WIDTH = 1.5.dp
 private val SELECTOR_INNER_SHADOW = 8.dp
 private val MIRROR_OVERFLOW = 24.dp
 
