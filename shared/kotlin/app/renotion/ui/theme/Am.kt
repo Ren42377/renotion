@@ -492,6 +492,7 @@ data class Palette(
 }
 
 object Am {
+    internal val DarkFab = Color(0xFF505050)
     var palette: Palette by globalState { mutableStateOf(Palette.Renotion) }
 
     val editorIsLight: Boolean get() = palette.TopBar.luminance() > 0.5f
@@ -505,6 +506,7 @@ object Am {
 
     val TopBar: Color get() = palette.TopBar
     val PreviewBg: Color get() = palette.PreviewBg
+    internal val EditorPreviewBg: Color get() = if (app.renotion.platform.PlatformFeatures.desktop || editorIsLight) PreviewBg else TopBar
     val TimelineBg: Color get() = palette.TimelineBg
     val Panel: Color get() = palette.Panel
     val PanelInset: Color get() = palette.PanelInset

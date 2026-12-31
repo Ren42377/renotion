@@ -191,7 +191,7 @@ internal fun CachedFrame(state: EditorState, usable: Boolean, live: LiveHandoff,
         }
     }
     val rendered = state.engine.rendered.collectAsState()
-    val background = Am.PreviewBg
+    val background = Am.EditorPreviewBg
     Canvas(Modifier.fillMaxSize()) {
         val shown = player.shown ?: return@Canvas
         val frame = state.frame

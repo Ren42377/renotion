@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.paneTitle
@@ -517,7 +517,7 @@ internal fun ToolPanel(title: String, onClose: () -> Unit, bottom: @Composable C
                 .then(if (wide) Modifier.padding(16.dp).offset { androidx.compose.ui.unit.IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) } else Modifier)
                 .width(width).heightIn(max = height)
                 .windowFadeIn()
-                .shadow(18.dp, shape).clip(shape).background(Am.SheetBg)
+                .softShadow(18.dp, shape).clip(shape).background(Am.SheetBg)
                 .pointerInput(Unit) {}
                 .semantics { paneTitle = title },
         ) {

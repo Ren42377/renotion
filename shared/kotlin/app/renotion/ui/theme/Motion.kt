@@ -3,6 +3,8 @@ package app.renotion.ui.theme
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -161,13 +163,29 @@ internal fun drawerProgress(open: Boolean): androidx.compose.animation.core.Anim
     return progress
 }
 
+// Keep the blur inside the margins of floating surfaces. Clip the content
+// separately, after drawing the shadow.
+internal fun Modifier.softShadow(elevation: Dp, shape: Shape): Modifier {
+    if (app.renotion.platform.PlatformFeatures.desktop) return shadow(elevation, shape)
+    val blur = elevation.coerceAtMost(10.dp)
+    return dropShadow(shape) {
+        radius = blur.toPx()
+        offset = Offset(0f, (blur * .25f).toPx())
+        color = Color.Black
+        alpha = if (elevation >= 12.dp) .24f else .16f
+    }
+}
+
 @Composable
 internal fun FloatingActionVisibility(visible: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
     androidx.compose.animation.AnimatedVisibility(
         visible, modifier,
-        enter = androidx.compose.animation.slideInVertically(tween(260, easing = Motion.EaseOut)) { it },
-        exit = androidx.compose.animation.slideOutVertically(tween(170, easing = Motion.EaseIn)) { it },
-    ) { content() }
+        enter = fadeIn(tween(150, easing = Motion.EaseOut)),
+        exit = fadeOut(tween(110, easing = Motion.EaseIn)),
+    ) {
+        // The fade layer clips at its bounds. Bottom/end clearance comes from the button.
+        Box(Modifier.padding(start = 10.dp, top = 10.dp)) { content() }
+    }
 }
 
 const val WindowFadeMs = 140

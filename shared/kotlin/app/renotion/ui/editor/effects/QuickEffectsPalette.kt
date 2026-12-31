@@ -41,7 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -396,7 +396,7 @@ internal fun QuickEffectsPalette(state: EditorState, onDismiss: () -> Unit) {
                 .fillMaxWidth()
                 .heightIn(max = panelMaxH)
                 .testTag("quick-effects-palette")
-                .shadow(24.dp, cardShape)
+                .softShadow(24.dp, cardShape)
                 .clip(cardShape)
                 .background(Am.Panel)
                 .border(1.dp, Am.Line, cardShape)

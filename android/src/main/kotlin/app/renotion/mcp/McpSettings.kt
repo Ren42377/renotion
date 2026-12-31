@@ -1,11 +1,10 @@
 package app.renotion.mcp
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,7 +12,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.renotion.ui.home.DialogPill
-import app.renotion.ui.theme.Am
+import app.renotion.ui.home.GlassSwitch
+import app.renotion.ui.home.HomeIcons
 
 @Composable
 internal fun AccessIndicator(ready: Boolean) {
@@ -32,72 +32,134 @@ private fun McpDialog(session: McpSession) {
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
     ) { session.enableLan(it) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var reset by remember { mutableStateOf(false) }
     var copied by remember(session.address) { mutableStateOf(false) }
     Dialog(onDismissRequest = session::dismiss) {
-        Column(Modifier.fillMaxWidth().background(Am.Card, RoundedCornerShape(20.dp))
-            .verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Server MCP", color = Am.Navy, fontWeight = FontWeight.Bold)
-            Text(session.notice, color = Am.Accent)
-            Text("Setiap klien punya editor sendiri. Perubahan proyek disinkronkan otomatis. Perangkat yang diizinkan bisa membaca media, mengedit, dan menghapus proyek.",color=Am.Navy)
-            if (!session.enabled) DialogPill("Aktifkan server", Modifier.fillMaxWidth()) {
-                if (android.os.Build.VERSION.SDK_INT >= 33 && !session.notificationsAllowed())
-                    permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                else session.activate()
-            }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Lokal · HP ini",Modifier.weight(1f),color=Am.Navy)
-                app.renotion.ui.home.GlassSwitch(session.local,session::enableLocal)
-            }
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text("Wi-Fi · jaringan yang sama",Modifier.weight(1f),color=Am.Navy)
-                app.renotion.ui.home.GlassSwitch(session.lan,{ on ->
-                    if (on && !canUseLan(ctx)) network.launch(LAN_PERMISSION) else session.enableLan(on)
-                })
-            }
-            if (session.lan) {
-                val address = session.address
-                if (address == null) Text(if (session.enabled) "Menunggu Wi-Fi lokal tanpa VPN" else "Aktifkan server untuk melihat alamat.",color=Am.Navy)
-                else {
-                    Text(address, color=Am.Accent,fontWeight=FontWeight.Bold)
-                    DialogPill(if(copied) "Alamat disalin" else "Salin alamat",Modifier.fillMaxWidth()) {
-                        ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
-                            android.content.ClipData.newPlainText("MCP",address))
-                        copied=true
+        Surface(Modifier.widthIn(max = 360.dp).fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Server MCP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Detail(session.notice)
+                    }
+                    IconButton(onClick = session::dismiss) { Icon(HomeIcons.Close, "Tutup", Modifier.size(20.dp)) }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    ConnectionRow("Lokal · HP ini", session.local, session::enableLocal)
+                    ConnectionRow("Wi-Fi · jaringan yang sama", session.lan) { on ->
+                        if (on && !canUseLan(ctx)) network.launch(LAN_PERMISSION) else session.enableLan(on)
+                    }
+                    if (session.lan && session.enabled) {
+                        val address = session.address
+                        if (address == null) Detail("Menunggu Wi-Fi lokal tanpa VPN")
+                        else Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(address, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                                    android.content.ClipData.newPlainText("MCP", address))
+                                copied = true
+                            }) { Text(if (copied) "Disalin" else "Salin") }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    when {
+                        !session.enabled -> DialogPill("Aktifkan server", Modifier.fillMaxWidth()) {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 && !session.notificationsAllowed())
+                                permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            else session.activate()
+                        }
+                        session.accepting -> Pairing(session)
+                        else -> DialogPill("Pasangkan perangkat", Modifier.fillMaxWidth(), onClick = session::beginPair)
+                    }
+                    if (session.devices.isNotEmpty()) {
+                        Disclosure("Perangkat terpasang · ${session.devices.size}") { Devices(session) }
+                    }
+                    if (session.recent.isNotEmpty()) {
+                        Disclosure("Aktivitas terakhir") { session.recent.forEach { Detail(it) } }
+                    }
+                    if (session.enabled) {
+                        TextButton(onClick = { session.stop() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Matikan server")
+                        }
                     }
                 }
             }
-            if (session.accepting) {
-                val c=session.candidate
-                if (c!=null) {
-                    Text(c.device.label+" · "+c.client+" · "+c.from,color=Am.Navy)
-                    Text("Pastikan kode pada klien sama dengan kode berikut.",color=Am.Navy)
-                    Text(c.code,color=Am.Accent,fontWeight=FontWeight.Bold)
-                    DialogPill("Kode sama, izinkan perangkat",Modifier.fillMaxWidth(),onClick=session::confirm)
-                }
-                DialogPill(if(c==null) "Batalkan pemasangan" else "Tolak",Modifier.fillMaxWidth(),onClick=session::reject)
-            } else DialogPill("Pasangkan perangkat",Modifier.fillMaxWidth(),onClick=session::beginPair)
-            Text("Perangkat terpasang · ${session.devices.size}",color=Am.Navy,fontWeight=FontWeight.Bold)
-            if (session.devices.isEmpty()) Text("Belum ada pasangan. Pilih Pasangkan perangkat lalu gunakan ren_pair. Jika sertifikat berubah, gunakan ren_repair.",color=Am.Navy)
-            for (device in session.devices) {
-                val clients=session.online[device.digest].orEmpty()
-                val ago = if (device.seen==0L) "Belum aktif" else android.text.format.DateUtils.getRelativeTimeSpanString(device.seen).toString()
-                Text(device.label + if(device.localOnly) " · lokal" else " · Wi-Fi",color=Am.Navy,fontWeight=FontWeight.Bold)
-                Text(if(clients.isEmpty()) ago else "Aktif · "+clients.joinToString(),color=Am.HomeDim)
-                if (session.enabled) {
-                    if (device.digest in session.paused) DialogPill("Izinkan kembali",Modifier.fillMaxWidth()) { session.allow(device.digest) }
-                    else DialogPill("Putuskan",Modifier.fillMaxWidth()) { session.disconnect(device.digest,false) }
-                }
-                DialogPill("Cabut akses",Modifier.fillMaxWidth()) { session.disconnect(device.digest,true) }
+        }
+    }
+}
+
+@Composable
+private fun Detail(text: String) {
+    Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun ConnectionRow(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyMedium)
+        GlassSwitch(checked, change)
+    }
+}
+
+@Composable
+private fun Disclosure(title: String, content: @Composable () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(vertical = 4.dp)) {
+        Text(title, Modifier.weight(1f))
+        Icon(if (expanded) HomeIcons.ChevronUp else HomeIcons.ChevronDown, null, Modifier.size(18.dp))
+    }
+    if (expanded) content()
+}
+
+@Composable
+private fun Pairing(session: McpSession) {
+    val candidate = session.candidate
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Detail("Perangkat yang diizinkan bisa membaca media, mengedit, dan menghapus proyek.")
+        if (candidate == null) {
+            Detail("Gunakan ren_pair untuk perangkat baru atau ren_repair jika sertifikat berubah.")
+        } else {
+            Text("${candidate.device.label} · ${candidate.client} · ${candidate.from}", style = MaterialTheme.typography.bodyMedium)
+            Detail("Izinkan hanya jika kode di kedua perangkat sama.")
+            Text(candidate.code, Modifier.align(Alignment.CenterHorizontally),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            DialogPill("Kode sama, izinkan perangkat", Modifier.fillMaxWidth(), onClick = session::confirm)
+        }
+        TextButton(onClick = session::reject, modifier = Modifier.fillMaxWidth()) {
+            Text(if (candidate == null) "Batalkan pemasangan" else "Tolak")
+        }
+    }
+}
+
+@Composable
+private fun Devices(session: McpSession) {
+    var reset by remember(session.devices) { mutableStateOf(false) }
+    Detail("Setiap klien punya editor sendiri. Perubahan proyek disinkronkan otomatis.")
+    for (device in session.devices) {
+        val clients = session.online[device.digest].orEmpty()
+        val ago = if (device.seen == 0L) "Belum aktif" else android.text.format.DateUtils.getRelativeTimeSpanString(device.seen).toString()
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Text(device.label + if (device.localOnly) " · lokal" else " · Wi-Fi", style = MaterialTheme.typography.titleSmall)
+        Detail(if (clients.isEmpty()) ago else "Aktif · " + clients.joinToString())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (session.enabled) {
+                val paused = device.digest in session.paused
+                TextButton(onClick = {
+                    if (paused) session.allow(device.digest) else session.disconnect(device.digest, false)
+                }, modifier = Modifier.weight(1f)) { Text(if (paused) "Izinkan kembali" else "Putuskan") }
             }
-            if (reset) {
-                Text("Semua perangkat akan perlu dipasangkan lagi.",color=Am.Navy)
-                DialogPill("Ya, cabut semua akses",Modifier.fillMaxWidth()) { session.reset(); reset=false }
-                DialogPill("Batal",Modifier.fillMaxWidth()) { reset=false }
-            } else DialogPill("Reset semua pasangan",Modifier.fillMaxWidth()) { reset=true }
-            if (session.enabled) DialogPill("Matikan server",Modifier.fillMaxWidth()) { session.stop() }
-            session.recent.forEach { Text(it,color=Am.HomeDim) }
-            DialogPill("Tutup",Modifier.fillMaxWidth(),onClick=session::dismiss)
+            TextButton(onClick = { session.disconnect(device.digest, true) }, modifier = Modifier.weight(1f)) {
+                Text("Cabut akses", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    if (reset) {
+        Detail("Semua perangkat harus dipasangkan lagi.")
+        DialogPill("Ya, cabut semua akses", Modifier.fillMaxWidth()) { session.reset() }
+        TextButton(onClick = { reset = false }, modifier = Modifier.fillMaxWidth()) { Text("Batal") }
+    } else {
+        TextButton(onClick = { reset = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Reset semua pasangan", color = MaterialTheme.colorScheme.error)
         }
     }
 }

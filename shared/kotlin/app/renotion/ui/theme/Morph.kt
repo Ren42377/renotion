@@ -110,6 +110,31 @@ internal fun Modifier.morphSurface(
     }.graphicsLayer { alpha = incomingAlpha(progress()) }
 }
 
+// Editor menus have custom placement. Keep the desktop transitions and
+// let Android use the supplied position without covering the trigger.
+@Composable
+internal fun MenuWindow(
+    position: PopupPositionProvider,
+    dismiss: () -> Unit,
+    origin: TransformOrigin = TransformOrigin(1f, 0f),
+    content: @Composable (TransformOrigin) -> Unit,
+) {
+    if (PlatformFeatures.desktop) MorphPopup(position, dismiss, origin, content)
+    else Popup(position, dismiss, PopupProperties(focusable = true)) { content(origin) }
+}
+
+@Composable
+internal fun MenuColumn(origin: TransformOrigin, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    if (PlatformFeatures.desktop) MorphColumn(origin, modifier, content = content)
+    else Column(modifier, content = content)
+}
+
+@Composable
+internal fun MenuPresence(visible: Boolean, content: @Composable () -> Unit) {
+    if (PlatformFeatures.desktop) MorphPresence(visible, content)
+    else if (visible) content()
+}
+
 private val LocalMenuAnchor = compositionLocalOf<Rect?> { null }
 private const val MenuOpenMs = 240
 private const val MenuCloseMs = 165

@@ -496,7 +496,7 @@ private object AboveAnchor : PopupPositionProvider {
 private fun OverflowMenu(state: EditorState, bezier: Boolean, overshoot: Boolean, toggleOvershoot: () -> Unit, onDismiss: () -> Unit) {
     Popup(AboveAnchor, onDismiss, PopupProperties(focusable = true)) {
         NativeOverlayLayer {
-            app.renotion.ui.theme.MorphColumn(TransformOrigin(0f, 1f), Modifier.width(250.dp).clip(RoundedCornerShape(8.dp)).background(MenuBg)) {
+            app.renotion.ui.theme.MenuColumn(TransformOrigin(0f, 1f), Modifier.width(250.dp).clip(RoundedCornerShape(8.dp)).background(MenuBg)) {
                 MenuRow(stringResource(R.string.easing_copy_curve), true, false) { state.copyCurve(); onDismiss() }
                 MenuRow(stringResource(R.string.easing_paste_curve), state.canPasteCurve, true) { state.pasteCurve(); onDismiss() }
                 MenuRow(stringResource(R.string.easing_apply_to_all), state.canPasteCurve, true) { state.pasteCurveToAll(); onDismiss() }

@@ -42,7 +42,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import app.renotion.ui.home.MorphDropdown as DropdownMenu
+import app.renotion.ui.home.AppDropdown as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -64,7 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -469,7 +469,7 @@ internal fun ToolSheet(
                 val twoColumns = side != null && maxWidth >= FramedTwoColumns
                 val width = minOf(maxWidth, if (twoColumns) 1040.dp else 680.dp)
                 val height = minOf(maxHeight, 820.dp, if (twoColumns) width * 0.75f else 820.dp)
-                Box(Modifier.size(width, height).shadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).pointerInput(Unit) { detectTapGestures { } }) {
+                Box(Modifier.size(width, height).softShadow(24.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).pointerInput(Unit) { detectTapGestures { } }) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalWide provides false) { body(twoColumns) }
                 }
             } else if (bounded || LocalWide.current) BoxWithConstraints(Modifier.fillMaxSize().background(shell), contentAlignment = Alignment.Center) {

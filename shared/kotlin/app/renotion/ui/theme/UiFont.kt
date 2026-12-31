@@ -21,7 +21,6 @@ import app.renotion.platform.LocalContext
 import java.io.File
 
 object UiFonts {
-    val androidDefault = FontName("googlefonts", "Poppins")
     fun bundled(): List<FontName> = FontCatalog.entries.filter { it.bundled && it.name.weight == 400 && !it.name.italic }.map { it.name }.distinctBy { it.family }
 
     fun files(font: FontName?, resolve: (FontName) -> File?): List<Pair<File, Int>> {
@@ -54,7 +53,7 @@ fun TextStyle.withUiFont(): TextStyle = LocalUiFont.current?.takeIf { fontFamily
 @Composable
 fun UiFontHost(settings: AppSettings, content: @Composable () -> Unit) {
     val context = LocalContext.current
-    val name = if (app.renotion.platform.PlatformFeatures.desktop) settings.uiFont else UiFonts.androidDefault.xml
+    val name = settings.uiFont
     val family = remember(name) {
         name?.let { chosen -> val library = FontLibrary(context); UiFonts.family(UiFonts.files(FontName.parse(chosen)) { library.renderFile(it.xml) }) }
     }

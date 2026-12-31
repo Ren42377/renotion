@@ -29,7 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -78,8 +78,15 @@ fun AppDialog(
             val shape = MaterialTheme.shapes.extraLarge
             Column(
                 modifier.widthIn(max = 440.dp).fillMaxWidth().heightIn(max = maxHeight)
-                    .graphicsLayer { alpha = shown.value.coerceIn(0f, 1f); val s = 0.95f + 0.05f * shown.value; scaleX = s; scaleY = s }
-                    .shadow(6.dp, shape).clip(shape).background(containerColor)
+                    .graphicsLayer {
+                        if (!app.renotion.platform.PlatformFeatures.desktop) {
+                            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                        }
+                        alpha = shown.value.coerceIn(0f, 1f)
+                        scaleX = 0.95f + 0.05f * shown.value
+                        scaleY = scaleX
+                    }
+                    .softShadow(6.dp, shape).clip(shape).background(containerColor)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(start = 22.dp, end = 22.dp, top = if (title != null || onClose != null) 18.dp else 22.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

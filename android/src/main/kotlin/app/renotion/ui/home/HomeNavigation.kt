@@ -50,7 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -121,19 +121,24 @@ internal fun HomeFloatingAction(
     }
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.large
+    val fill = if (Am.homeIsLight) colors.primary else Am.DarkFab
+    val ink = if (Am.homeIsLight) colors.onPrimary else Color.White
+    val elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+    val button = modifier.softShadow(6.dp, shape)
     if (expanded) {
         ExtendedFloatingActionButton(
             text = { Text(label) },
             icon = { glyph(null) },
             onClick = onClick,
-            modifier = modifier,
+            modifier = button,
+            elevation = elevation,
             shape = shape,
-            containerColor = colors.primary,
-            contentColor = colors.onPrimary,
+            containerColor = fill,
+            contentColor = ink,
         )
     } else {
-        FloatingActionButton(onClick = onClick, modifier = modifier, shape = shape,
-            containerColor = colors.primary, contentColor = colors.onPrimary,
+        FloatingActionButton(onClick = onClick, modifier = button, shape = shape, elevation = elevation,
+            containerColor = fill, contentColor = ink,
         ) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 glyph(label)
@@ -171,7 +176,6 @@ internal suspend fun PagerState.settleHomePage(page: Int) {
 internal fun HomeBottomNavigation(
     pager: PagerState,
     onPage: (Int) -> Unit,
-    vibrate: Boolean,
     scope: CoroutineScope,
     backdrop: GraphicsLayer?,
     backdropOrigin: () -> Offset,
@@ -185,8 +189,6 @@ internal fun HomeBottomNavigation(
     var pull by remember { mutableFloatStateOf(0f) }
     val resistance = remember { androidx.compose.animation.core.Animatable(0f) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val haptics = LocalHapticFeedback.current
-    val feedback by rememberUpdatedState(vibrate)
     var pressed by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(0f) }
     val press by animateFloatAsState(if (pressed) 1f else 0f, spring(1f, 1000f), label = "lens")
@@ -199,8 +201,8 @@ internal fun HomeBottomNavigation(
     }
     Box(modifier) {
     Row(
-        Modifier.fillMaxWidth().layerBackdrop(tabs).heightIn(min = HomeNavHeight)
-            .shadow(5.dp, CircleShape, clip = false).clip(CircleShape)
+        Modifier.fillMaxWidth().heightIn(min = HomeNavHeight)
+            .softShadow(5.dp, CircleShape).layerBackdrop(tabs).clip(CircleShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(false, PointerEventPass.Initial)
@@ -226,13 +228,12 @@ internal fun HomeBottomNavigation(
                     }
                 }
             }
-            .pointerInput(pager, rtl, haptics) {
+            .pointerInput(pager, rtl) {
                 var updates: Channel<Float>? = null
                 val velocity = VelocityTracker()
                 var lastMove = 0L
                 var excess = 0f
                 var position = 0f
-                var last = 0
                 var finishDrag: ((Boolean) -> Unit)? = null
                 try {
                     detectHorizontalDragGestures(
@@ -243,7 +244,6 @@ internal fun HomeBottomNavigation(
                             excess = 0f
                             val start = pager.settledPage
                             position = pager.currentPage + pager.currentPageOffsetFraction
-                            last = position.roundToInt()
                             val positions = Channel<Float>(Channel.CONFLATED)
                             updates = positions
                             var destination = start
@@ -286,9 +286,6 @@ internal fun HomeBottomNavigation(
                             excess = if (raw == position) 0f else excess + raw - position
                             pull = (if (rtl) -1f else 1f) * 0.12f * excess / (0.25f + abs(excess))
                             updates?.trySend(position)
-                            val target = position.roundToInt()
-                            if (target != last && feedback) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            last = target
                         },
                     )
                 } finally {

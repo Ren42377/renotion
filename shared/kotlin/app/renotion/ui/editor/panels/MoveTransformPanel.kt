@@ -246,7 +246,8 @@ private fun PositionTab(state: EditorState, layer: Layer, onFlip: (() -> Unit)?,
                 }
                 val useX = activeTurn == null || padNow.x
                 val useY = activeTurn == null || padNow.y
-                travel += drag / density * scale
+                val xyScale = if (!app.renotion.platform.PlatformFeatures.desktop && scale == 1f) 1.5f else scale
+                travel += drag / density * xyScale
                 val dx = if (useX) travel.x else 0f
                 val dy = if (useY) travel.y else 0f
                 val snapped = if (state.playing) Offset(dx, dy) else Offset(if (useX) axes.first.map(dx) else 0f, if (useY) axes.second.map(dy) else 0f)

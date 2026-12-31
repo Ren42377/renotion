@@ -131,7 +131,7 @@ private fun SceneStillOverlay(
     val next = requested.second.takeIf { requested.first > createdAt } ?: still?.view
     if (still != null && next != null && presented !== mine) {
         val image = androidx.compose.runtime.remember(still) { still.bitmap.asImageBitmap() }
-        val background = app.renotion.ui.theme.Am.PreviewBg
+        val background = next.backgroundArgb?.let { androidx.compose.ui.graphics.Color(it) } ?: app.renotion.ui.theme.Am.PreviewBg
         androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
             val k = next.scale / still.view.scale
             val f = if (divisor > 1) divisor.toFloat() else 1f

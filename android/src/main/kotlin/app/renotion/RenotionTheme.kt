@@ -13,11 +13,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.renotion.ui.theme.Am
 import app.renotion.ui.theme.Accents
 import app.renotion.ui.theme.Palette
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+internal val GoogleSans = FontFamily((400..700 step 100).map { weight ->
+    Font(
+        R.font.google_sans,
+        weight = FontWeight(weight),
+        variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+    )
+})
 
 private val RenotionShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
@@ -42,32 +54,32 @@ internal fun monochromePalette(fraction: Float): Palette {
     fun highContrast(surface: Color) = if (Accents.contrast(surface, Color.Black) >= 4.5f) Color.Black else Color.White
     val dark = highContrast(bg) == Color.White
     val base = if (dark) darkColorScheme() else lightColorScheme()
-    val card = tone(0xFFFFFFFF, 0xFF303030)
-    val variant = tone(0xFFD6D6D6, 0xFF16161A)
+    val card = tone(0xFFE8E8E8, 0xFF303030)
+    val variant = tone(0xFFC2C2C2, 0xFF16161A)
     val ink = if (dark) Color.White else Color.Black
     val inverse = if (dark) Color.Black else Color.White
     val primary = if (dark) Color.White else if (t == 0f) Color(0xFF0A0A0A) else Color.Black
-    val muted = tone(0xFF59595E, 0xFFB7B7BF).takeIf { Accents.contrast(it, card) >= 4.5f } ?: highContrast(card)
+    val muted = tone(0xFF444444, 0xFFB7B7BF).takeIf { Accents.contrast(it, card) >= 4.5f } ?: highContrast(card)
     val scheme = base.copy(
         primary = primary, onPrimary = inverse, surfaceTint = primary,
         primaryContainer = tone(0xFFE2E2E2, 0xFF3A3A3A), onPrimaryContainer = ink,
         secondary = tone(0xFF545454, 0xFFB4B4B4), onSecondary = inverse,
-        secondaryContainer = tone(0xFFE9E9E9, 0xFF484848), onSecondaryContainer = ink,
+        secondaryContainer = tone(0xFFCCCCCC, 0xFF484848), onSecondaryContainer = ink,
         tertiary = tone(0xFF666666, 0xFFAEAEAE), onTertiary = inverse,
         tertiaryContainer = tone(0xFFF2F2F2, 0xFF242424), onTertiaryContainer = ink,
-        background = bg, onBackground = ink, surface = card, onSurface = ink,
+        background = bg, onBackground = ink, surface = tone(0xFFFFFFFF, 0xFF303030), onSurface = ink,
         surfaceDim = bg, surfaceBright = tone(0xFFFFFFFF, 0xFF3F3F3F),
         surfaceVariant = variant, onSurfaceVariant = muted,
         surfaceContainerLowest = bg, surfaceContainerLow = card,
-        surfaceContainer = tone(0xFFEFEFF1, 0xFF202024),
-        surfaceContainerHigh = tone(0xFFE4E4E7, 0xFF414141),
-        surfaceContainerHighest = tone(0xFFD8D8DE, 0xFF515151),
-        outline = tone(0xFF777777, 0xFF929292), outlineVariant = tone(0xFFE5E5EA, 0xFF545454),
+        surfaceContainer = tone(0xFFDEDEDE, 0xFF242424),
+        surfaceContainerHigh = tone(0xFFD4D4D4, 0xFF414141),
+        surfaceContainerHighest = tone(0xFFC8C8C8, 0xFF515151),
+        outline = tone(0xFF666666, 0xFF929292), outlineVariant = tone(0xFFBBBBBB, 0xFF545454),
         inverseSurface = ink, inverseOnSurface = inverse, inversePrimary = inverse,
     )
     return systemPaletteFrom(scheme, dark).copy(
         HomeBg = bg, PreviewBg = bg, TimelineBg = tone(0xFFFFFFFF, 0xFF141416),
-        Button = tone(0xFFD1D1D6, 0xFF484848), SheetBg = scheme.surfaceContainer,
+        Button = tone(0xFFFFFFFF, 0xFF484848), SheetBg = scheme.surfaceContainer,
         Field = scheme.surfaceContainerHigh, Well = scheme.surfaceContainerHighest,
         HomeDrawer = card, SelectionBorder = primary,
     )

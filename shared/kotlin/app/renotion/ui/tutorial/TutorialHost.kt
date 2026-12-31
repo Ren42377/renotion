@@ -52,7 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -504,7 +504,7 @@ private fun CoachCard(view: TourView, onCollapse: () -> Unit, onExit: () -> Unit
     val step = view.step
     val shape = RoundedCornerShape(14.dp)
     Column(
-        Modifier.fillMaxWidth().shadow(10.dp, shape).clip(shape).background(Am.Field).border(1.dp, Am.Line, shape)
+        Modifier.fillMaxWidth().softShadow(10.dp, shape).clip(shape).background(Am.Field).border(1.dp, Am.Line, shape)
             .pointerInput(Unit) {}.padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -540,7 +540,7 @@ private fun Pill(view: TourView, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     val label = stringResource(R.string.tutorial_pill, view.number, view.count)
     Row(
-        Modifier.shadow(8.dp, shape).clip(shape).background(Am.Field).border(1.dp, Am.Accent, shape)
+        Modifier.softShadow(8.dp, shape).clip(shape).background(Am.Field).border(1.dp, Am.Accent, shape)
             .clickable(onClickLabel = stringResource(R.string.tutorial_show), role = Role.Button, onClick = onOpen).heightIn(min = 44.dp).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -575,7 +575,7 @@ private fun PausedBanner(onContinue: () -> Unit, onExit: () -> Unit) {
         ScaledFonts {
             val shape = RoundedCornerShape(14.dp)
             Row(
-                Modifier.widthIn(max = 480.dp).fillMaxWidth().shadow(8.dp, shape).clip(shape).background(Am.Card).border(1.dp, Am.HomeLine, shape)
+                Modifier.widthIn(max = 480.dp).fillMaxWidth().softShadow(8.dp, shape).clip(shape).background(Am.Card).border(1.dp, Am.HomeLine, shape)
                     .pointerInput(Unit) {}.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

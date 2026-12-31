@@ -45,7 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.pointerInput
@@ -331,7 +331,7 @@ private fun RailEditorBody(state: EditorState, onExit: () -> Unit, addLibrary: A
                 val bubbleShape = RoundedCornerShape(22.dp)
                 Box(
                     Modifier.widthIn(max = 440.dp).width(420.dp).height(256.dp)
-                        .shadow(20.dp, bubbleShape).clip(bubbleShape).border(1.dp, Am.FieldHi, bubbleShape).background(Am.Field)
+                        .softShadow(20.dp, bubbleShape).clip(bubbleShape).border(1.dp, Am.FieldHi, bubbleShape).background(Am.Field)
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
                     EasingPanel(state, Modifier.fillMaxSize())

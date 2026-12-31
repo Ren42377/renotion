@@ -316,7 +316,7 @@ class MainActivity : ComponentActivity() {
             }
             val open = editor
             val editorTheme = (open != null && open.toolOpen == 0) || editingTemplate != null
-            RenotionTheme(editorTheme) { app.renotion.ui.theme.UiFontHost(settings) {
+            RenotionTheme(editorTheme) { app.renotion.ui.theme.UiFontTheme(GoogleSans) {
             val light = if (editorTheme) Am.editorIsLight else Am.homeIsLight
             val homeBg = Am.HomeBg
             LaunchedEffect(homeBg) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(homeBg.toArgb())) }

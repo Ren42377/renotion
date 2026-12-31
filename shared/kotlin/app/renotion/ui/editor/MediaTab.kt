@@ -36,7 +36,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -355,11 +355,11 @@ internal fun MediaTab(state: EditorState, modifier: Modifier, library: AddLibrar
                     AddActionTile(media.firstOrNull { it.albumId == album }?.album ?: allLabel, ChromeIcons.ChevronDown,
                         Modifier.fillMaxSize(), active = album != null) { albumsOpen = true }
                     val position = remember { CellDrop() }
-                    app.renotion.ui.theme.MorphPresence(albumsOpen) {
-                        app.renotion.ui.theme.MorphPopup(position, { albumsOpen = false }) { pivot ->
+                    app.renotion.ui.theme.MenuPresence(albumsOpen) {
+                        app.renotion.ui.theme.MenuWindow(position, { albumsOpen = false }) { pivot ->
                             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
-                                app.renotion.ui.theme.MorphColumn(pivot, Modifier.width(220.dp).heightIn(max = 300.dp)
-                                    .shadow(6.dp, MaterialTheme.shapes.medium)
+                                app.renotion.ui.theme.MenuColumn(pivot, Modifier.padding(if (app.renotion.platform.PlatformFeatures.desktop) 0.dp else 10.dp).width(220.dp).heightIn(max = 300.dp)
+                                    .softShadow(6.dp, MaterialTheme.shapes.medium).clip(MaterialTheme.shapes.medium)
                                     .background(if (album != null) colors.secondaryContainer else colors.surfaceContainerHigh)
                                     .verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                                     val albums = listOf(null to allLabel) + media.distinctBy { it.albumId }.map { it.albumId to it.album }

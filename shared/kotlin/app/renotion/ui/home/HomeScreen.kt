@@ -109,7 +109,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -349,8 +349,14 @@ fun HomeScreen(
                 goPage(settingsDestination)
             }
         }
-        val action = homeAction(page)
-        val showFab = !HomeChrome.systemBar && !covered && action != HomeAction.None && !pager.isScrollInProgress
+        fun showFab(card: Int): Boolean {
+            if (HomeChrome.systemBar || creating || toReport.isNotEmpty() || homeAction(card) == HomeAction.None) return false
+            return when (card) {
+                0 -> chosen.isEmpty() && deletingMany == null && projectMenu == null
+                2 -> !customizingTools
+                else -> true
+            }
+        }
         val contentBottom = bottom + if (HomeChrome.systemBar) 0.dp else 76.dp
         val cardShape = RoundedCornerShape(24.dp)
         val cardSurface = Am.HomeBg
@@ -456,6 +462,19 @@ fun HomeScreen(
                                 ) else TopBar(if (card == page) search else null, card) { search = it }
                                 }
                             }
+                            val action = homeAction(card)
+                            app.renotion.ui.theme.FloatingActionVisibility(showFab(card), Modifier.align(Alignment.BottomEnd)) {
+                                HomeFloatingAction(
+                                    action = action,
+                                    onClick = {
+                                        if (card == pager.settledPage && !pager.isScrollInProgress) {
+                                            if (action == HomeAction.Customize) customizingTools = true else newProject()
+                                        }
+                                    },
+                                    modifier = Modifier.padding(end = 16.dp, bottom = bottom + 16.dp),
+                                    expanded = wide,
+                                )
+                            }
                         }
                     }
                 }
@@ -466,21 +485,13 @@ fun HomeScreen(
             LaunchedEffect(page) { HomeChrome.onPage?.invoke(page) }
         } else if (bottomNavigation) {
             HomeBottomNavigation(
-                pager, goPage, settings.vibration, scope, backdrop, { backdropOrigin },
+                pager, goPage, scope, backdrop, { backdropOrigin },
                 Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = navInset + HomeNavBottomGap)
                     .widthIn(max = if (wide) 420.dp else 368.dp).fillMaxWidth()
                     .onSizeChanged { barHeight = it.height },
             )
         }
-        app.renotion.ui.theme.FloatingActionVisibility(showFab && projectMenu == null, Modifier.align(Alignment.BottomEnd)) {
-            HomeFloatingAction(
-                action = action,
-                onClick = { if (action == HomeAction.Customize) customizingTools = true else newProject() },
-                modifier = Modifier.padding(end = 16.dp, bottom = bottom + 16.dp),
-                expanded = wide,
-            )
-        }
-        HomeImportPillHost(pills, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + if (showFab) 80.dp else 8.dp))
+        HomeImportPillHost(pills, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + if (showFab(page)) 80.dp else 8.dp))
         deletingMany?.let { targets ->
             val elements = targets.all { it.isElement }
             val users by produceState(emptyList<String>(), targets) { value = withContext(Dispatchers.IO) { store.linkedBy(targets.filter { it.isElement }.map { it.id }).toList() } }
@@ -724,9 +735,16 @@ private fun ProjectsPane(
             }
         }
         if (shown.isNotEmpty()) ProjectGrid(rows, gridState, wide, bottomPadding, controls, card)
-        else controls()
-        if (loaded && shown.isEmpty() && query.isNotBlank()) NoMatches(query, if (tab == 1) R.string.search_no_assets else R.string.search_no_projects, Modifier.fillMaxWidth().padding(top = topPadding + 120.dp), Am.Navy, 17.sp)
-        else if (loaded && shown.isEmpty()) EmptyState(element = tab == 1, Modifier.padding(top = topPadding, bottom = bottomPadding))
+        else if (loaded && query.isNotBlank()) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = bottomPadding)) {
+                controls()
+                NoMatches(query, if (tab == 1) R.string.search_no_assets else R.string.search_no_projects,
+                    Modifier.fillMaxWidth().padding(top = 24.dp), Am.Navy, 17.sp)
+            }
+        } else {
+            controls()
+            if (loaded) EmptyState(element = tab == 1, Modifier.padding(top = topPadding, bottom = bottomPadding))
+        }
     }
     deleting?.let { target ->
         val users by produceState(emptyList<String>(), target.id) { if (target.isElement) value = withContext(Dispatchers.IO) { usedBy(target.id) } }
@@ -944,7 +962,8 @@ private fun ProjectCard(
             }
         } else Box(Modifier.align(Alignment.CenterEnd)) {
             Box(
-                Modifier.size(48.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHigh).clickable(role = Role.Button, onClick = onMenu).holdToPick(pick, vibrate, onMenu),
+                Modifier.size(48.dp).clip(MaterialTheme.shapes.large)
+                    .clickable(role = Role.Button, onClick = onMenu).holdToPick(pick, vibrate, onMenu),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.symbol_more_vert), stringResource(R.string.home_more), Modifier.size(24.dp), tint = colors.onSurfaceVariant)
@@ -1154,7 +1173,7 @@ private fun promptText(): AnnotatedString {
 }
 
 @Composable
-internal fun MorphDropdown(
+internal fun AppDropdown(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1179,13 +1198,27 @@ internal fun RefMenu(
     scroll: androidx.compose.foundation.ScrollState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (!app.renotion.platform.PlatformFeatures.desktop && !LocalSettingsBubble.current) {
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismiss,
+            modifier = modifier.heightIn(max = maxHeight),
+            scrollState = scroll ?: rememberScrollState(),
+            shape = shape,
+            containerColor = color,
+        ) {
+            val menu = this
+            app.renotion.ui.editor.panels.NativeOverlayLayer { content(menu) }
+        }
+        return
+    }
     app.renotion.ui.theme.MorphPresence(expanded) {
         app.renotion.ui.theme.MorphPopup(MenuPosition, onDismiss) { pivot ->
             app.renotion.ui.editor.panels.NativeOverlayLayer {
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.LocalContentColor provides androidx.compose.material3.contentColorFor(color),
                 ) {
-                    app.renotion.ui.theme.MorphColumn(pivot, Modifier.shadow(8.dp, shape).background(color)
+                    app.renotion.ui.theme.MorphColumn(pivot, Modifier.padding(if (app.renotion.platform.PlatformFeatures.desktop) 0.dp else 12.dp).softShadow(8.dp, shape).clip(shape).background(color)
                         .then(modifier).heightIn(max = maxHeight).verticalScroll(scroll ?: rememberScrollState()), shape, content)
                 }
             }

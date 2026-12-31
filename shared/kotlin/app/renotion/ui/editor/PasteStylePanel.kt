@@ -99,9 +99,9 @@ internal fun StylePasteHost(state: EditorState) {
 internal fun PasteStylePopup(state: EditorState, position: PopupPositionProvider, onDismiss: () -> Unit) {
     val snapshot = StyleClipboard.snapshot ?: return
     val context = LocalContext.current
-    app.renotion.ui.theme.MorphPopup(position, onDismiss) { pivot ->
+    app.renotion.ui.theme.MenuWindow(position, onDismiss) { pivot ->
         app.renotion.ui.editor.panels.NativeOverlayLayer {
-            app.renotion.ui.theme.MorphColumn(pivot, Modifier.deskCursor().width(if (deskLayout) 244.dp else 250.dp).clip(TileShape).background(Am.Field)) {
+            app.renotion.ui.theme.MenuColumn(pivot, Modifier.deskCursor().width(if (deskLayout) 244.dp else 250.dp).clip(TileShape).background(Am.Field)) {
                 PasteStylePanel(
                     snapshot = snapshot,
                     selected = StyleClipboard.selection,

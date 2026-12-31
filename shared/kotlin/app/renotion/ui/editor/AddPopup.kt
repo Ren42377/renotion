@@ -94,6 +94,7 @@ import app.renotion.editor.startFreehand
 import app.renotion.editor.startVectorDrawing
 import app.renotion.model.ShapeCatalog
 import app.renotion.ui.theme.Am
+import app.renotion.ui.theme.softShadow
 import app.renotion.ui.theme.animatedColor
 import app.renotion.ui.editor.panels.buttonLabel
 import app.renotion.ui.theme.Motion
@@ -158,8 +159,11 @@ fun AddButton(state: EditorState, modifier: Modifier = Modifier) {
         Box(modifier.size(73.dp).tutorialGuard(), contentAlignment = Alignment.Center) {
             androidx.compose.material3.FloatingActionButton(
                 onClick = { state.addOpen = true },
+                modifier = Modifier.softShadow(5.dp, androidx.compose.material3.MaterialTheme.shapes.large),
+                elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                 shape = androidx.compose.material3.MaterialTheme.shapes.large,
-                containerColor = colors.primary, contentColor = colors.onPrimary,
+                containerColor = if (Am.editorIsLight) colors.primary else Am.DarkFab,
+                contentColor = if (Am.editorIsLight) colors.onPrimary else Color.White,
             ) {
                 val label = stringResource(R.string.add_layer)
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

@@ -16,7 +16,7 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.draw.shadow
+import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.Role
 import app.renotion.ui.theme.Motion
@@ -101,7 +101,7 @@ internal fun ThinSwitch(
     Box(modifier.size(47.dp, 27.dp).toggleable(value = on, interactionSource = press, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onChange)) {
         Box(Modifier.matchParentSize().pressShape(press, CircleShape))
         Box(Modifier.offset(7.5.dp, 6.5.dp).size(28.dp, 14.dp).background(if (on) onTrack else offTrack, RoundedCornerShape(7.dp)))
-        Box(Modifier.offset(thumbX, 3.5.dp).size(20.dp).shadow(2.dp, CircleShape).background(if (on) onThumb else Am.Thumb, CircleShape))
+        Box(Modifier.offset(thumbX, 3.5.dp).size(20.dp).softShadow(2.dp, CircleShape).background(if (on) onThumb else Am.Thumb, CircleShape))
     }
 }
 

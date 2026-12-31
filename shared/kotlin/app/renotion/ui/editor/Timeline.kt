@@ -33,7 +33,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.ImeAction
-import app.renotion.ui.home.MorphDropdown as DropdownMenu
+import app.renotion.ui.home.AppDropdown as DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -2984,6 +2984,7 @@ private fun DrawScope.drawClipHook(x: Float, y: Float) {
 private fun DrawScope.drawPlayhead(originX: Float, timecode: String, measurer: TextMeasurer, styles: TimelineStyles, outline: Path, onBookmark: Boolean, minLeft: Float = Float.NEGATIVE_INFINITY, note: String? = null) {
     val width = PlayheadWidth.toPx()
     val line = when {
+        !PlatformFeatures.desktop -> if (Am.editorIsLight) Color.Black else Color.White
         onBookmark -> BookmarkColor
         deskLayout -> Am.OnDark
         else -> Am.TimelineBg

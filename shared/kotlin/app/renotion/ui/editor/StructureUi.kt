@@ -506,9 +506,9 @@ private fun SelectionButton(icon: ImageVector, description: String, modifier: Mo
 @Composable
 internal fun ChoiceList(items: List<String>, onDismiss: () -> Unit, below: Boolean = false, onPick: (Int) -> Unit) {
     val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 1f else 0f
-    app.renotion.ui.theme.MorphPopup(if (below) DropOrRise else ChoicePosition, onDismiss,
+    app.renotion.ui.theme.MenuWindow(if (below) DropOrRise else ChoicePosition, onDismiss,
         if (below) TransformOrigin(1f, 0f) else TransformOrigin(start, 1f)) { pivot ->
-        app.renotion.ui.theme.MorphColumn(pivot,
+        app.renotion.ui.theme.MenuColumn(pivot,
             Modifier.width(220.dp).heightIn(max = 280.dp).clip(ItemShape).background(Am.PanelInset)
                 .verticalScroll(rememberScrollState()),
         ) {

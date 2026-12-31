@@ -173,9 +173,9 @@ internal fun MenuPopup(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val width = if (deskLayout) 240.dp else 250.dp
-    app.renotion.ui.theme.MorphPopup(position, onDismiss, origin) { pivot ->
+    app.renotion.ui.theme.MenuWindow(position, onDismiss, origin) { pivot ->
         app.renotion.ui.editor.panels.NativeOverlayLayer {
-            app.renotion.ui.theme.MorphColumn(pivot, Modifier.deskCursor().then(if (fit) Modifier.widthIn(min = width).width(IntrinsicSize.Max) else Modifier.width(width)).clip(MenuShape).background(MenuBg).then(if (deskLayout) Modifier.border(1.dp, ListLine, MenuShape) else Modifier), content = content)
+            app.renotion.ui.theme.MenuColumn(pivot, Modifier.deskCursor().then(if (fit) Modifier.widthIn(min = width).width(IntrinsicSize.Max) else Modifier.width(width)).clip(MenuShape).background(MenuBg).then(if (deskLayout) Modifier.border(1.dp, ListLine, MenuShape) else Modifier), content = content)
         }
     }
 }

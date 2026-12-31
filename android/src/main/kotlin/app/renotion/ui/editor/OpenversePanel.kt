@@ -59,7 +59,7 @@ private fun FilterButton(name: String, values: List<String>, value: String, choo
     var open by remember { mutableStateOf(false) }
     Box {
         Choice(value.ifEmpty { name } + " ▾", value.isNotEmpty()) { open = true }
-        app.renotion.ui.home.MorphDropdown(open, { open = false }, Modifier.heightIn(max = 300.dp), containerColor = Am.Panel) {
+        app.renotion.ui.home.AppDropdown(open, { open = false }, Modifier.heightIn(max = 300.dp), containerColor = Am.Panel) {
             (listOf("") + values).forEach { item ->
                 DropdownMenuItem(text = { Text(item.ifEmpty { "Semua" },color = Am.OnDark) },
                     onClick = { open = false; choose(item) })

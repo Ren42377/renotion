@@ -72,6 +72,9 @@ internal fun InlineChoice(
     app.renotion.platform.BackHandler(expanded) { active.value = null }
     DisposableEffect(active) { onDispose { if (active.value === id) active.value = null } }
     val c = MaterialTheme.colorScheme
+    val light = !app.renotion.platform.PlatformFeatures.desktop && app.renotion.ui.theme.Am.homeIsLight
+    val menuColor = if (light) c.surfaceContainerLow else c.surface
+    val optionColor = if (light) c.surface else c.surfaceContainer
     val inline = LocalOpenChoice.current != null
     val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(200, easing = Snappy), label = "chevron")
     val shape = RoundedCornerShape(if (inline) 6.dp else 16.dp)
@@ -86,7 +89,7 @@ internal fun InlineChoice(
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             labels.forEachIndexed { i, label ->
                 val chosen = i == selected
-                val color = if (chosen) c.primary else c.surfaceContainer
+                val color = if (chosen) c.primary else optionColor
                 val ink = if (chosen) c.onPrimary else c.onSurface
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).menuItemReveal(i - first)
                     .clip(RoundedCornerShape(14.dp)).background(color)
@@ -137,7 +140,7 @@ internal fun InlineChoice(
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(scroll), content = options)
             }
         }
-        if (!inline) RefMenu(expanded, { active.value = null }, c.surface, shape,
+        if (!inline) RefMenu(expanded, { active.value = null }, menuColor, shape,
             Modifier.width(triggerWidth), maxHeight = 320.dp, scroll = scroll, content = options)
     }
 }

@@ -14,11 +14,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import app.renotion.ui.home.MorphDropdown as DropdownMenu
+import app.renotion.ui.home.AppDropdown as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
@@ -85,20 +100,78 @@ internal fun PlaybackControl(state: EditorState, modifier: Modifier = Modifier, 
             ) { state.togglePlayback() }
         }
         if (settings.countIn != 0 || settings.playbackSpeed != 4) Box(Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp).background(Am.Accent, CircleShape))
-        val inverted = prominent || desktop && !app.renotion.platform.PlatformFeatures.desktop
-        val menuInk = if (inverted) Am.OnAccent else Am.OnDark
-        val colors = MenuDefaults.itemColors(textColor = menuInk)
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = if (inverted) Am.Accent else Am.Field) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.play_count_in), color = menuInk.copy(alpha = .75f), fontSize = 12.sp) }, onClick = {}, enabled = false)
-            listOf(0 to R.string.play_count_off, 1 to R.string.play_count_one, 2 to R.string.play_count_two, 3 to R.string.play_count_three).forEach { (value, label) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.countIn == value) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.countIn = value; open = false })
+        if (!app.renotion.platform.PlatformFeatures.desktop) {
+            if (open) PlaybackDialog(state, desktop) { open = false }
+        } else {
+            val menuInk = if (prominent) Am.OnAccent else Am.OnDark
+            val colors = MenuDefaults.itemColors(textColor = menuInk)
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = if (prominent) Am.Accent else Am.Field) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.play_count_in), color = menuInk.copy(alpha = .75f), fontSize = 12.sp) }, onClick = {}, enabled = false)
+                countOptions.forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.countIn == value) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.countIn = value; open = false })
+                }
+                DropdownMenuItem(text = { Text(stringResource(R.string.a11y_speed), color = menuInk.copy(alpha = .75f), fontSize = 12.sp) }, onClick = {}, enabled = false)
+                speedOptions.forEach { (value, label) ->
+                    DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.playbackSpeed == value) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.playbackSpeed = value; open = false })
+                }
+                if (!desktop) DropdownMenuItem(text = { Text(stringResource(R.string.desk_loop)) }, trailingIcon = { if (settings.loopingPlay) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.loopingPlay = !settings.loopingPlay; open = false })
+                if (desktop && app.renotion.ui.adaptive.deskLayout) ShortcutItems(app.renotion.desk.Shortcut.PlayPause, divider = true) { open = false }
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.a11y_speed), color = menuInk.copy(alpha = .75f), fontSize = 12.sp) }, onClick = {}, enabled = false)
-            listOf(1 to R.string.play_speed_quarter, 2 to R.string.play_speed_half, 4 to R.string.play_speed_normal).forEach { (value, label) ->
-                DropdownMenuItem(text = { Text(stringResource(label)) }, trailingIcon = { if (settings.playbackSpeed == value) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.playbackSpeed = value; open = false })
+        }
+    }
+}
+
+private val countOptions = listOf(0 to R.string.play_count_off, 1 to R.string.play_count_one,
+    2 to R.string.play_count_two, 3 to R.string.play_count_three)
+private val speedOptions = listOf(1 to R.string.play_speed_quarter, 2 to R.string.play_speed_half, 4 to R.string.play_speed_normal)
+
+@Composable
+private fun PlaybackDialog(state: EditorState, desktop: Boolean, dismiss: () -> Unit) {
+    val settings = state.settings
+    Dialog(onDismissRequest = dismiss) {
+        app.renotion.ui.editor.panels.NativeOverlayLayer {
+            Surface(Modifier.width(304.dp), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlaybackChoices(R.string.play_count_in, countOptions, settings.countIn) {
+                        settings.countIn = it
+                        dismiss()
+                    }
+                    PlaybackChoices(R.string.a11y_speed, speedOptions, settings.playbackSpeed) {
+                        settings.playbackSpeed = it
+                        dismiss()
+                    }
+                    if (!desktop) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(settings.loopingPlay, role = Role.Switch) {
+                            settings.loopingPlay = it
+                            dismiss()
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.desk_loop), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = settings.loopingPlay, onCheckedChange = null)
+                        }
+                    } else if (app.renotion.ui.adaptive.deskLayout) {
+                        ShortcutItems(app.renotion.desk.Shortcut.PlayPause, divider = true, onDone = dismiss)
+                    }
+                }
             }
-            if (!desktop) DropdownMenuItem(text = { Text(stringResource(R.string.desk_loop)) }, trailingIcon = { if (settings.loopingPlay) Text("✓", color = menuInk) }, colors = colors, onClick = { settings.loopingPlay = !settings.loopingPlay; open = false })
-            if (desktop && app.renotion.ui.adaptive.deskLayout) ShortcutItems(app.renotion.desk.Shortcut.PlayPause, divider = true) { open = false }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackChoices(title: Int, options: List<Pair<Int, Int>>, selected: Int, choose: (Int) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Text(stringResource(title), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEach { (value, label) ->
+            val active = value == selected
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (active) colors.primary else colors.surface)
+                .selectable(active, role = Role.RadioButton) { choose(value) }.padding(4.dp),
+                contentAlignment = Alignment.Center) {
+                Text(stringResource(label), color = if (active) colors.onPrimary else colors.onSurface,
+                    style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            }
         }
     }
 }

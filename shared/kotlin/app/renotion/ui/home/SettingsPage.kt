@@ -210,7 +210,7 @@ private fun Header(title: String, onBack: (() -> Unit)?) {
 @Composable
 internal fun panelBrush(): Brush {
     val colors = MaterialTheme.colorScheme
-    val surface = colors.surface
+    val surface = if (app.renotion.platform.PlatformFeatures.desktop) colors.surface else colors.surfaceContainerLow
     return Brush.verticalGradient(listOf(
         lerp(surface, colors.primaryContainer, 0.14f).copy(alpha = 0.96f),
         surface.copy(alpha = 0.88f),

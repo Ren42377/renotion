@@ -372,7 +372,7 @@ fun NewProjectSheet(
             Surface(
                 Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.ime))
                     .padding(horizontal = if (wide) 24.dp else 8.dp, vertical = 8.dp)
-                    .widthIn(max = 480.dp).fillMaxWidth()
+                    .widthIn(max = if (wide && !PlatformFeatures.desktop) 800.dp else 480.dp).fillMaxWidth()
                     .graphicsLayer {
                         val distance = if (wide) windowHeight else size.height + 72.dp.toPx()
                         translationY = distance * (1f - drawer.value) + drag * drawer.value
@@ -417,7 +417,11 @@ private fun ProjectForm(
         Column(Modifier.weight(1f, fill = false).padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large)
             .background(colors.surfaceContainer).verticalScroll(scroll)) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides colors.onSurface) {
-                ProjectFields(form, settings, card = true)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val split = if (PlatformFeatures.desktop) LocalAdaptiveSpace.current?.wide == true
+                        else maxWidth >= 680.dp && LocalDensity.current.fontScale <= 1.15f
+                    ProjectFields(form, settings, split)
+                }
             }
         }
         if (failed) {
@@ -436,11 +440,11 @@ private fun ProjectForm(
 }
 
 @Composable
-private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: Boolean) {
+private fun ProjectFields(form: Form, settings: AppSettings, split: Boolean) {
     var savedPages by remember { mutableStateOf(emptyList<List<SavedSize>>()) }
     val pages = if (PlatformFeatures.desktop) null else rememberPagerState { 1 + savedPages.size }
     val identity: @Composable ColumnScope.() -> Unit = {
-        Spacer(Modifier.height(if (card) 12.dp else 30.dp))
+        Spacer(Modifier.height(12.dp))
         TypeToggle(form)
         Spacer(Modifier.height(12.dp))
         NameField(form)
@@ -448,7 +452,7 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
         if (pages == null) AspectRow(form) else BoxWithConstraints(Modifier.fillMaxWidth()) {
             val chunks = savedPagesFor(settings.savedSizes, maxWidth)
             androidx.compose.runtime.SideEffect { if (savedPages != chunks) savedPages = chunks }
-            HorizontalPager(pages, Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.Top, flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pages, snapPositionalThreshold = 0.25f)) { page ->
+            HorizontalPager(pages, Modifier.fillMaxWidth().height(72.dp), verticalAlignment = Alignment.CenterVertically, flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pages, snapPositionalThreshold = 0.25f)) { page ->
                 if (page == 0) AspectRow(form) else SavedPage(form, settings, chunks.getOrElse(page - 1) { emptyList() })
             }
         }
@@ -478,14 +482,16 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
             enabled = !form.previewElement, decoration = { Swatch(Backgrounds[it].argb) }) { form.background = Backgrounds[it].argb }
         Spacer(Modifier.height(16.dp))
     }
-    if (LocalAdaptiveSpace.current?.wide == true) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    if (split) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (PlatformFeatures.desktop) 24.dp else 8.dp)) {
             Column(Modifier.weight(1f), content = identity)
-            Column(Modifier.weight(1f), content = dimensions)
+            Column(Modifier.weight(1f).padding(top = if (PlatformFeatures.desktop) 0.dp else 12.dp), content = dimensions)
         }
     } else {
-        identity()
-        dimensions()
+        Column(Modifier.fillMaxWidth()) {
+            identity()
+            dimensions()
+        }
     }
 }
 
@@ -493,7 +499,7 @@ private fun ColumnScope.ProjectFields(form: Form, settings: AppSettings, card: B
 @Composable
 private fun TypeToggle(form: Form) {
     GlassSegmentedSelector(listOf(stringResource(R.string.newproject_segment_project), stringResource(R.string.newproject_segment_asset)),
-        if (form.element) 1 else 0, { form.switchType(it == 1) }, Modifier.padding(horizontal = 24.dp), onScrub = form.typeScrub::bind)
+        if (form.element) 1 else 0, { form.switchType(it == 1) }, Modifier.padding(horizontal = if (PlatformFeatures.desktop) 24.dp else 12.dp), onScrub = form.typeScrub::bind)
 }
 
 @Composable
@@ -501,7 +507,7 @@ private fun NameField(form: Form) {
     OutlinedTextField(
         value = form.previewName,
         onValueChange = { form.name = it },
-        modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth(),
+        modifier = Modifier.padding(horizontal = if (PlatformFeatures.desktop) 24.dp else 12.dp).fillMaxWidth(),
         label = { Text(stringResource(R.string.home_sort_name)) },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
@@ -530,7 +536,8 @@ private fun AspectRow(form: Form) {
 
 @Composable
 private fun AspectButton(w: Dp, h: Dp, selected: Boolean, name: String = "", onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
-    Box(Modifier.height(56.dp).clickable(onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+    val touchArea = if (PlatformFeatures.desktop) Modifier else Modifier.widthIn(min = 48.dp)
+    Box(touchArea.height(56.dp).clickable(onClick = onClick).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
         HoldName(name)
         Box(Modifier.size(w, h).frameLook(selected), contentAlignment = Alignment.Center, content = content)
     }
@@ -571,7 +578,7 @@ private fun savedPagesFor(sizes: List<SavedSize>, width: Dp): List<List<SavedSiz
 @Composable
 private fun SavedPage(form: Form, settings: AppSettings, sizes: List<SavedSize>) {
     var renaming by remember { mutableStateOf<SavedSize?>(null) }
-    Row(Modifier.fillMaxSize().padding(start = 27.dp, end = 18.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = 27.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         sizes.forEach { size ->
             SavedTile(size, form.shows(size), settings.vibration, { form.pick(size) }, { renaming = size }) {
                 settings.savedSizes = SavedSizes.without(settings.savedSizes, size)
@@ -820,7 +827,7 @@ private fun NumberField(value: String, onChange: (String) -> Unit, onLeave: () -
 private fun SavedSizeStrip(form: Form, settings: AppSettings, chips: Boolean, onSaved: () -> Unit) {
     var naming by remember { mutableStateOf<Pair<SavedSize?, String>?>(null) }
     Row(
-        Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 32.dp),
+        Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = if (PlatformFeatures.desktop) 32.dp else 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(

@@ -55,7 +55,7 @@ class AppearanceTest {
         }
     }
 
-    @Test fun monochromeRemainsLegibleAndPoppinsIsBundled() {
+    @Test fun monochromeRemainsLegibleAndGoogleSansIsBundled() {
         assertEquals(Color.Black, monochromePalette(1f).HomeBg)
         assertEquals(Color(0xFF303030), monochromePalette(1f).Card)
         assertEquals(Color(0xFFFAFAFA), monochromePalette(0f).HomeBg)
@@ -65,8 +65,10 @@ class AppearanceTest {
             assertTrue(Accents.contrast(p.OnAccent, p.Accent) >= 4.5f)
             assertEquals(p.HomeAccent, p.Accent)
         }
-        assertEquals("Poppins", UiFonts.androidDefault.family)
-        assertTrue(UiFonts.bundled().any { it.family == UiFonts.androidDefault.family })
+        val res = TestData.project.resolve("android/src/main/res")
+        assertTrue(res.resolve("font/google_sans.ttf").length() > 0)
+        assertTrue(res.resolve("raw/google_sans_ofl.txt").readText().contains("Google Sans"))
+        assertEquals(GoogleSans, UiFonts.typography(androidx.compose.material3.Typography(), GoogleSans).bodyLarge.fontFamily)
     }
 
     @Test fun migrationRespectsForcedModesAndCustomBrightness() {
