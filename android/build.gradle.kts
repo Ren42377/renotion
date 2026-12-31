@@ -39,7 +39,7 @@ android {
         versionCode = appVersion.getProperty("versionCode").toInt()
         versionName = appVersion.getProperty("versionName")
         buildConfigField("boolean", "TOOL_VERIFY_OFF", "false")
-        buildConfigField("boolean", "MCP_ENABLED", "false")
+        buildConfigField("boolean", "MCP_ENABLED", "true")
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_static") }
         }
@@ -55,8 +55,6 @@ android {
     // GitHub Actions signs both APKs on a separate runner after Gradle finishes.
     buildTypes {
         debug {
-            manifestPlaceholders["mcpWidgetEnabled"] = "true"
-            buildConfigField("boolean", "MCP_ENABLED", "true")
             signingConfig = null
             buildConfigField("boolean", "TOOL_VERIFY_OFF", toolVerificationOff.toString())
         }
@@ -173,9 +171,7 @@ val widgetFonts = tasks.register<WidgetFonts>("widgetFonts") {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(packLanguages, PackLanguages::output)
-        if (variant.buildType == "debug") {
-            variant.sources.res?.addGeneratedSourceDirectory(widgetFonts, WidgetFonts::output)
-        }
+        variant.sources.res?.addGeneratedSourceDirectory(widgetFonts, WidgetFonts::output)
     }
 }
 

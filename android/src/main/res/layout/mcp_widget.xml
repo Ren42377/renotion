@@ -7,7 +7,7 @@
         <FrameLayout android:layout_width="48dp" android:layout_height="48dp">
             <ImageView android:id="@+id/mw_open" android:layout_width="48dp" android:layout_height="48dp"
                 android:layout_gravity="center" android:minHeight="48dp"
-                android:padding="9dp" android:scaleType="fitCenter" android:src="@drawable/renotion_mark" android:tint="@color/mw_ink"
+                android:padding="9dp" android:scaleType="fitCenter" android:src="@drawable/renotion_mark" android:tint="@color/logo_foreground"
                 android:background="@drawable/mw_logo" android:contentDescription="@string/mw_open"/>
             <TextView android:id="@+id/mw_status" android:layout_width="16dp" android:layout_height="16dp"
                 android:layout_gravity="bottom|end" android:gravity="center" android:includeFontPadding="false"

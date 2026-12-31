@@ -1,4 +1,4 @@
 <resources>
-    <color name="logo_background">#FFF7FF</color>
-    <color name="logo_foreground">#1D1B20</color>
+    <color name="logo_background">#FFFFFF</color>
+    <color name="logo_foreground">#000000</color>
 </resources>

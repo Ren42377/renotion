@@ -141,13 +141,12 @@ internal object McpWidgetUpdates {
             if (Build.VERSION.SDK_INT >= 31) {
                 fun background(id: Int, color: Int) = setColorStateList(id, "setBackgroundTintList", ColorStateList.valueOf(color))
                 background(android.R.id.background, surface)
-                background(R.id.mw_open, ctx.getColor(R.color.mw_chip))
+                background(R.id.mw_open, ctx.getColor(R.color.logo_background))
                 background(R.id.mw_status, surface)
                 background(R.id.mw_primary, ink)
                 background(R.id.mw_secondary, ctx.getColor(R.color.mw_chip))
-                for (id in listOf(R.id.mw_open, R.id.mw_refresh)) {
-                    setColorStateList(id, "setImageTintList", ColorStateList.valueOf(ink))
-                }
+                setColorStateList(R.id.mw_open, "setImageTintList", ColorStateList.valueOf(ctx.getColor(R.color.logo_foreground)))
+                setColorStateList(R.id.mw_refresh, "setImageTintList", ColorStateList.valueOf(ink))
             }
             setTextColor(R.id.mw_primary, surface)
             setTextColor(R.id.mw_state, ink)

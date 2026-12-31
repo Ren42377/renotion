@@ -2,7 +2,7 @@
     <item>
         <shape>
             <corners android:radius="17dp"/>
-            <solid android:color="@color/mw_chip"/>
+            <solid android:color="@color/logo_background"/>
         </shape>
     </item>
 </ripple>

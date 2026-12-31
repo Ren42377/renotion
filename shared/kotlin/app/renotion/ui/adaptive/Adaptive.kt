@@ -22,7 +22,6 @@ import androidx.compose.ui.draw.clip
 import app.renotion.ui.theme.softShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import app.renotion.R
 import app.renotion.ui.theme.Am
@@ -83,12 +82,9 @@ fun AdaptiveWindow(maxCardWidth: Dp, maxCardHeight: Dp, heightRatio: Float? = nu
 
 @Composable
 fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
-    val background = Am.HomeBg
-    val ink = Am.HomeInk
-    val bg = background.luminance()
-    val fg = ink.luminance()
-    val contrast = (maxOf(bg, fg) + 0.05f) / (minOf(bg, fg) + 0.05f)
-    val mark = if (contrast >= 4.5f) ink else if (bg > 0.179f) Color.Black else Color.White
+    val light = Am.homeIsLight
+    val background = if (light) Color.White else Color.Black
+    val mark = if (light) Color.Black else Color.White
     Box(
         modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(background),
         contentAlignment = Alignment.Center,

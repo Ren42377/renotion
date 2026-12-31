@@ -394,8 +394,8 @@ async function call(name, args, signal) {
     value.assetFolders = roots
     value.profile = active
     value.downloadFolder = downloads
-    if (!value.connection?.version && value.protocol===2) value.compatibility='Single-client APK. Update Renotion debug for Wi-Fi, multiple editors and downloads.'
-    if (value.protocol !== 2) value.compatibility = 'Legacy APK. Update the MCP debug build for independent collaboration. Do not edit if mode is not independent.'
+    if (!value.connection?.version && value.protocol===2) value.compatibility='Single-client APK. Update Renotion for Wi-Fi, multiple editors and downloads.'
+    if (value.protocol !== 2) value.compatibility = 'Legacy APK. Update Renotion for independent collaboration. Do not edit if mode is not independent.'
   }
   if (value.actions) for (const key of Object.keys(value.actions)) if (manual.test(key)) delete value.actions[key]
   const { png, ...meta } = value

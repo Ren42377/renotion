@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
 
@@ -180,5 +181,19 @@
             android:name=".export.ImportService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <receiver android:name="app.absentmotion.mcp.McpWidget"
+            android:exported="false"
+            android:label="@string/mcp_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/mcp_widget" />
+        </receiver>
+        <service android:name="app.renotion.mcp.McpService" android:exported="false"
+            android:stopWithTask="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started independent editor sessions for approved local and Wi-Fi clients with notification disconnect" />
+        </service>
     </application>
 </manifest>

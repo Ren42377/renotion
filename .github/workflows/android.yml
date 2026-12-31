@@ -129,7 +129,6 @@ jobs:
           unzip -t "$RUNNER_TEMP/unsigned.apk" assets/langpacks/id.pack assets/help/index.html
 
       - name: Package the standalone MCP connector and skill
-        if: env.VARIANT == 'debug'
         run: |
           zip -q "$RUNNER_TEMP/ren-motion-mcp.zip" tools/ren-motion-mcp.mjs tools/ren-motion-network.mjs tools/install-mcp.mjs skills/ren-motion/SKILL.md
           unzip -t "$RUNNER_TEMP/ren-motion-mcp.zip"
@@ -194,6 +193,9 @@ jobs:
             echo "::error::APK still declares an in-app updater"
             exit 1
           fi
+          grep -Fq 'app.renotion.mcp.McpService' "$RUNNER_TEMP/manifest"
+          grep -Fq 'app.absentmotion.mcp.McpWidget' "$RUNNER_TEMP/manifest"
+          grep -Fq 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' "$RUNNER_TEMP/manifest"
           sha256sum "$apk"
           echo "Verified $apk with the expected signing certificate." >> "$GITHUB_STEP_SUMMARY"
 
@@ -209,7 +211,7 @@ jobs:
           notes="Build #$GITHUB_RUN_NUMBER · $GITHUB_SHA"
           if [[ "$VARIANT" == release ]]; then
             tag="${TAG:-v$GITHUB_RUN_NUMBER}"
-            gh release create "$tag" "$apk" --target "$GITHUB_SHA" --title "Renotion $tag" --notes "$notes"
+            gh release create "$tag" "$apk" ren-motion-mcp.zip --target "$GITHUB_SHA" --title "Renotion $tag" --notes "$notes"
           else
             tag=debug
             title="Renotion Debug"
@@ -232,10 +234,10 @@ jobs:
             else
               gh release create debug "$apk" ren-motion-mcp.zip --target "$GITHUB_SHA" --title "$title" --notes "$notes" --prerelease --latest=false
             fi
-            expected="sha256:$(sha256sum ren-motion-mcp.zip | cut -d' ' -f1)"
-            actual=$(gh release view debug --json assets --jq '.assets[] | select(.name == "ren-motion-mcp.zip") | .digest')
-            [[ "$actual" == "$expected" ]] || { echo "::error::Connector checksum mismatch"; exit 1; }
           fi
+          expected="sha256:$(sha256sum ren-motion-mcp.zip | cut -d' ' -f1)"
+          actual=$(gh release view "$tag" --json assets --jq '.assets[] | select(.name == "ren-motion-mcp.zip") | .digest')
+          [[ "$actual" == "$expected" ]] || { echo "::error::Connector checksum mismatch"; exit 1; }
           echo "[$apk]($GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag/$apk)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Remove temporary transfer
