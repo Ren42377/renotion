@@ -1,11 +1,11 @@
 <resources>
-    <color name="mw_surface">#0</color>
-    <color name="mw_ink">#0</color>
-    <color name="mw_muted">#0</color>
-    <color name="mw_chip">#0</color>
-    <color name="mw_live">#0</color>
-    <color name="mw_waiting">#0</color>
-    <color name="mw_danger"># </color>
-    <color name="mw_ripple">#F</color>
-    <color name="mw_inverse_ripple">#F</color>
+    <color name="mw_surface">#000000</color>
+    <color name="mw_ink">#FFFFFF</color>
+    <color name="mw_muted">#B7B7BF</color>
+    <color name="mw_chip">#262628</color>
+    <color name="mw_live">#65DDBB</color>
+    <color name="mw_waiting">#FFB454</color>
+    <color name="mw_danger">#FFAAAC</color>
+    <color name="mw_ripple">#26FFFFFF</color>
+    <color name="mw_inverse_ripple">#24000000</color>
 </resources>
