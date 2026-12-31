@@ -2075,7 +2075,7 @@ bool EffectRuntime::grabs(const std::vector<Layer>& layers, double timeMs) const
             const Definition* d = find(e.id);
             if (e.id == "absent.pixelsort") return SortShows(e, d ? &d->defaults : nullptr, lt);
             return pieces3d::IsEffect(e.id) || (d && d->shader && d->palette && d->matrix && method(e, d, lt) >= kDiffuse);
-        }) || grabs(l.inner(), NestedTime(l, timeMs));
+        }) || (!l.inner().empty() && grabs(l.inner(), NestedTime(l, timeMs)));
     });
 }
 

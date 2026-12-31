@@ -483,19 +483,31 @@ void LinkAnims(Layer& l, const std::function<void(Anim&)>& visit) {
 
 void BindLinks(std::vector<Layer>& layers) {
     bool linked = false;
+    bool parented = false;
     for (auto& l : layers) {
         if (l.children) BindLinks(*l.children);
+        parented |= l.parent != 0;
         LinkAnims(l, [&](Anim& a) {
             a.linkStart = l.startTime;
             a.linkEnd = l.endTime;
             linked |= !a.links.empty();
         });
     }
+    if (!linked && !parented) return;
+    // Rebuild indices even for retained layers after a reorder or deletion.
+    std::unordered_map<int64_t, size_t> ids;
+    ids.reserve(layers.size());
+    for (size_t i = 0; i < layers.size(); i++) ids.emplace(layers[i].id, i);
+    if (parented) for (Layer& l : layers) {
+        if (!l.parent) continue;
+        const auto it = ids.find(l.parent);
+        l.parentIndex = it == ids.end() ? -1 : (int)it->second;
+    }
     if (!linked) return;
     auto context = std::make_shared<LinkContext>();
     context->layers = layers;
     for (auto& l : context->layers) LinkAnims(l, [](Anim& a) { a.linkContext.reset(); });
-    for (size_t i = 0; i < layers.size(); i++) context->ids.emplace(layers[i].id, i);
+    context->ids = std::move(ids);
     for (auto& l : layers) LinkAnims(l, [&](Anim& a) { if (!a.links.empty()) a.linkContext = context; });
 }
 
@@ -744,6 +756,16 @@ bool ParseLayer(const XmlNode& node, int fps, Layer* out) {
     }
     ParseSteps(&l);
     ParseStyle(*n, &l);
+    l.mayHaveDepth = MayHaveDepth(l);
+    // Keep immutable local geometry across frames, even during transform animation.
+    // Restrict this to small primitives so cold scenes don't retain complex paths.
+    if (l.kind == "shape" && !l.keyedPoints && l.contours.empty() && l.outline.isEmpty() &&
+        (l.shape == ".rect" || l.shape == ".circle" || l.shape == ".ellipse" || l.shape == ".roundrect") &&
+        std::all_of(l.props.begin(), l.props.end(), [](const Property& p) {
+            return p.anim.keys.empty() && p.anim.links.empty();
+        })) {
+        l.staticShape = std::make_shared<const SkPath>(ShapePath(l, 0));
+    }
     return true;
 }
 

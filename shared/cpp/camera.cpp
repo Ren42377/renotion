@@ -437,10 +437,21 @@ float DepthPerPixel(const Layer& l, double timeMs) {
     return (v.orthographic ? std::max(-v.eyeZ, kNearest) : std::max(depth, kNearest)) / v.focal;
 }
 
+// Only bypass projection when the entire list (including parents) is planar.
+// Motion effects can introduce Z even with no depth keyframes.
+bool MayHaveDepth(const Layer& l) {
+    return l.kind == "model" || !l.location.links.empty() || !l.tilt.links.empty() ||
+           HasComponent(l.location, 2) || HasComponent(l.tilt, 0) || HasComponent(l.tilt, 1) ||
+           std::any_of(l.effects.begin(), l.effects.end(), [](const LayerEffect& e) {
+               return !e.hidden && MotionEffect(e.id);
+           });
+}
+
 bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top, int fps, double timeMs, bool depthOrder, std::vector<Layer>* seen,
                bool pieces) {
     const Layer* camera = top && gCameraView ? ActiveCamera(layers, timeMs) : nullptr;
     if (!camera) {
+        if (!pieces && std::none_of(layers.begin(), layers.end(), [](const Layer& l) { return l.mayHaveDepth; })) return false;
         bool flat = true;
         for (const Layer& l : layers) {
             const Placement p = EffectivePlacement(layers, l, timeMs);
@@ -451,68 +462,57 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
     }
     const double beforeMs = timeMs - 1000.0 / std::max(fps, 1);
     const View now = camera ? LayerView(layers, *camera, width, height, timeMs, depthOrder) : DefaultView(width, height);
-    const View before = camera ? LayerView(layers, *camera, width, height, beforeMs, depthOrder) : now;
     const bool smears = camera && MotionBlurTune(*camera, camera->localTime(timeMs)) > 0;
+    const View before = smears ? LayerView(layers, *camera, width, height, beforeMs, depthOrder) : now;
     const View flat = DefaultView(width, height);
 
-    std::vector<Layer> copies;
-    std::vector<float> depth;
-    std::vector<bool> dropped;
-    static thread_local std::vector<bool> spatial;
-    spatial.clear();
-    copies.reserve(layers.size());
+    // Sort lightweight projection data first. A Layer owns animations and
+    // effect lists, so copy it only once, directly into its final slot.
+    struct Projection {
+        SkPoint location{}, previous{};
+        float depth = 0;
+        int run = 0;
+        bool dropped = false, projected = false, spatial = false;
+    };
+    std::vector<Projection> projections;
+    projections.reserve(layers.size());
+    std::vector<size_t> starts;
+    starts.reserve(layers.size());
     for (const Layer& l : layers) {
+        if (projections.empty() || !l.clippingMask) starts.push_back(projections.size());
+        Projection& view = projections.emplace_back();
         const Placement p = EffectivePlacement(layers, l, timeMs);
-        Layer copy = l;
-        copy.parent = 0;
-        copy.placed = true;
-        copy.sight = {&layers, &l, camera, width, height, depthOrder};
-        float d = 0;
-        bool drop = false;
         const Layer* eye = l.ignoresCamera ? nullptr : camera;
-        copy.sight.camera = eye;
+        const bool tilted = eye && now.tilt != SkM44();
+        if (depthOrder || tilted) view.spatial = Spatial(l, p, timeMs);
         if (l.kind != "camera") {
             const Seen s = Look(eye ? now : flat, p);
-            d = s.depth;
             if (l.kind == "model") {
                 const float sx = std::fabs(p.scale.fX), sy = std::fabs(p.scale.fY), sz = std::sqrt(sx * sy);
                 const float reach = std::fabs(l.value("size", 0, l.localTime(timeMs), 200)) * std::max({sx, sy, sz}) + std::hypot(p.pivot.fX * sx, p.pivot.fY * sy);
-                drop = !(d + reach >= kNearest);
+                view.dropped = !(s.depth + reach >= kNearest);
             } else {
-                drop = !s.visible;
+                view.dropped = !s.visible;
             }
-            if (camera && !eye) d = Look(now, p).depth;
-            copy.projected = Solid(l, p) || (eye && now.tilt != SkM44() && Spatial(l, p, timeMs));
-            if (eye) {
-                SkPoint was = s.location;
-                if (smears) {
-                    const Seen earlier = Look(before, EffectivePlacement(layers, l, beforeMs));
-                    if (earlier.visible) was = earlier.location;
-                }
-                AddCameraEffects(*camera, timeMs, d, was, s.location, &copy);
+            view.depth = camera && !eye ? Look(now, p).depth : s.depth;
+            view.projected = Solid(l, p) || (tilted && view.spatial);
+            view.location = view.previous = s.location;
+            if (eye && smears && !view.dropped) {
+                const Seen earlier = Look(before, EffectivePlacement(layers, l, beforeMs));
+                if (earlier.visible) view.previous = earlier.location;
             }
         }
-        copy.sight.depth = d;
-        copies.push_back(std::move(copy));
-        depth.push_back(d);
-        dropped.push_back(drop);
-        if (depthOrder) spatial.push_back(Spatial(l, p, timeMs));
-    }
-
-    std::vector<size_t> starts;
-    for (size_t i = 0; i < copies.size(); i++) {
-        if (i == 0 || !copies[i].clippingMask) starts.push_back(i);
     }
     std::vector<size_t> order(starts.size());
     std::iota(order.begin(), order.end(), 0);
     const auto farther = [&](size_t a, size_t b) {
-        const float da = depth[starts[a]], db = depth[starts[b]];
+        const float da = projections[starts[a]].depth, db = projections[starts[b]].depth;
         if (std::isnan(da) || std::isnan(db)) return !std::isnan(da) && std::isnan(db);
         return da > db;
     };
     const auto mark = [&](size_t k, int run) {
-        const size_t end = k + 1 < starts.size() ? starts[k + 1] : copies.size();
-        for (size_t i = starts[k]; i < end; i++) copies[i].sight.run = run;
+        const size_t end = k + 1 < starts.size() ? starts[k + 1] : layers.size();
+        for (size_t i = starts[k]; i < end; i++) projections[i].run = run;
     };
     if (!depthOrder || !camera) {
         std::stable_sort(order.begin(), order.end(), farther);
@@ -526,7 +526,7 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
             sorted.clear();
             for (size_t slot : slots) sorted.push_back(order[slot]);
             std::sort(sorted.begin(), sorted.end(), [&](size_t a, size_t b) {
-                const float da = depth[starts[a]], db = depth[starts[b]];
+                const float da = projections[starts[a]].depth, db = projections[starts[b]].depth;
                 const bool fa = std::isfinite(da), fb = std::isfinite(db);
                 if (fa != fb) return fa;
                 if (fa && da != db) return da > db;
@@ -538,7 +538,7 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
         for (size_t i = 0; i < starts.size(); i++) {
             const Layer& layer = layers[starts[i]];
             if (layer.kind == "camera" || layer.kind == "nullobj" || layer.kind == "light") continue;
-            if (spatial[starts[i]]) slots.push_back(i);
+            if (projections[starts[i]].spatial) slots.push_back(i);
             else flush();
         }
         flush();
@@ -549,7 +549,7 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
         for (size_t k : order) {
             const Layer& layer = layers[starts[k]];
             if (layer.kind == "camera" || layer.kind == "nullobj" || layer.kind == "light") continue;
-            if (!spatial[starts[k]]) {
+            if (!projections[starts[k]].spatial) {
                 open = false;
                 continue;
             }
@@ -559,11 +559,22 @@ bool SeeLayers(const std::vector<Layer>& layers, int width, int height, bool top
         }
     }
     seen->clear();
+    seen->reserve(layers.size());
     for (size_t k : order) {
-        const size_t first = starts[k], end = k + 1 < starts.size() ? starts[k + 1] : copies.size();
-        if (dropped[first]) continue;
+        const size_t first = starts[k], end = k + 1 < starts.size() ? starts[k + 1] : layers.size();
+        if (projections[first].dropped) continue;
         for (size_t i = first; i < end; i++) {
-            if (!dropped[i]) seen->push_back(std::move(copies[i]));
+            const Projection& view = projections[i];
+            if (view.dropped) continue;
+            const Layer& l = layers[i];
+            const Layer* eye = l.ignoresCamera ? nullptr : camera;
+            Layer& copy = seen->emplace_back(l);
+            copy.parent = 0;
+            copy.placed = true;
+            copy.sight = {&layers, &l, eye, width, height, depthOrder, view.run, view.depth};
+            if (l.kind == "camera") continue;
+            copy.projected = view.projected;
+            if (eye) AddCameraEffects(*eye, timeMs, view.depth, view.previous, view.location, &copy);
         }
     }
     return true;

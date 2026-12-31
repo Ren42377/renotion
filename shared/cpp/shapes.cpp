@@ -961,6 +961,7 @@ SkPath Parametric(const Params& p) {
 }
 
 SkPath ShapePath(const Layer& layer, float t, bool rounded) {
+    if (rounded && layer.staticShape) return *layer.staticShape;
     if (layer.text) return TextPath(layer, t);
     if (layer.kind == "embedScene") return SkPath::Rect(SkRect::MakeXYWH(-layer.innerWidth / 2.0f, -layer.innerHeight / 2.0f, (float)layer.innerWidth, (float)layer.innerHeight));
     if (layer.kind == "drawing") return DrawingBounds(layer);

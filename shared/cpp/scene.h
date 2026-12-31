@@ -224,6 +224,10 @@ struct Layer {
     bool clippingMask = false;
     bool ignoresCamera = false;
     int64_t parent = 0;
+    // Resolved within the original sibling list. Camera passes can reorder copies.
+    int parentIndex = -1;
+    bool mayHaveDepth = true;
+    std::shared_ptr<const SkPath> staticShape;
     int64_t pathLayer = 0;
     std::shared_ptr<std::vector<Layer>> children;
     const std::vector<Layer>& inner() const;
@@ -392,6 +396,7 @@ Anim ParseAnimNode(const XmlNode* node);
 void ParseStyle(const XmlNode& node, Layer* layer);
 Placement EffectivePlacement(const std::vector<Layer>& siblings, const Layer& layer, double timeMs);
 const Layer* ActiveCamera(const std::vector<Layer>& layers, double timeMs);
+bool MayHaveDepth(const Layer& layer);
 double NestedTime(const Layer& group, double timeMs);
 double RetimedTime(const Retiming& r, int startTime, int endTime, double at);
 void SetCameraView(bool on);

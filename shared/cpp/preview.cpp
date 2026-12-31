@@ -139,6 +139,7 @@ static void DrawGrid(SkCanvas* canvas, const SkISize& size, const Scene& scene, 
 static void DrawCameraFrames(SkCanvas* canvas, const Scene& scene, double timeMs, bool seenThrough, int64_t selectedId,
                              const SkMatrix& toTarget, float px) {
     const Layer* active = ActiveCamera(scene.layers, timeMs);
+    if (!active) return;
     const SkColor line = SkColorSetARGB(0xdc, 0x3a, 0x3a, 0x3a);
     SkPaint paint;
     paint.setAntiAlias(true);

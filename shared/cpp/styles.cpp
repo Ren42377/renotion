@@ -262,7 +262,7 @@ Placement OwnAt(const Layer& l, double timeMs) {
                 l.location.get(2, t, 0)};
     const float tx = l.tilt.get(0, t, 0), ty = l.tilt.get(1, t, 0);
     if (tx != 0 || ty != 0) p.tilt = SkM44::Rotate({0, 1, 0}, -ty * kRadians) * SkM44::Rotate({1, 0, 0}, -tx * kRadians);
-    ApplyMotion(l, timeMs, &p);
+    if (!l.effects.empty()) ApplyMotion(l, timeMs, &p);
     return p;
 }
 
@@ -284,6 +284,42 @@ SkM44 Turn(float degrees) { return SkM44::Rotate({0, 0, 1}, degrees * kRadians);
 
 constexpr int kMaxParentDepth = 16;
 
+const Layer* FindParent(const std::vector<Layer>& siblings, const Layer& l) {
+    if (!l.parent) return nullptr;
+    if ((size_t)l.parentIndex < siblings.size()) {
+        const Layer& p = siblings[l.parentIndex];
+        if (p.id == l.parent && &p != &l) return &p;
+    }
+    for (const Layer& p : siblings) if (p.id == l.parent && &p != &l) return &p;
+    return nullptr;
+}
+
+// Siblings often share a whole parent chain. Keep the last parent at each
+// recursion depth so cycles still obey kMaxParentDepth. Never reuse across
+// draw lists, link evaluations, or shutter samples.
+struct ParentPlacements {
+    struct Entry {
+        uint64_t list = 0;
+        const Layer* parent = nullptr;
+        Placement value;
+    };
+    const std::vector<Layer>& siblings;
+    double timeMs;
+    ParentPlacements* previous;
+    // Keep the matrix storage off the recursive DrawGroup stack.
+    static thread_local std::array<Entry, kMaxParentDepth> entries;
+    static thread_local uint64_t sequence;
+    const uint64_t list = ++sequence;
+    static thread_local ParentPlacements* current;
+
+    ParentPlacements(const std::vector<Layer>& list, double time)
+        : siblings(list), timeMs(time), previous(current) { current = this; }
+    ~ParentPlacements() { current = previous; }
+};
+thread_local ParentPlacements* ParentPlacements::current = nullptr;
+thread_local uint64_t ParentPlacements::sequence = 0;
+thread_local std::array<ParentPlacements::Entry, kMaxParentDepth> ParentPlacements::entries;
+
 SkMatrix MatrixOf(const Placement& p, const Layer& l, float t, bool flat = false);
 int Fps();
 
@@ -300,15 +336,18 @@ const Layer* PathSource(const std::vector<Layer>& siblings, const Layer& l) {
 Placement Effective(const std::vector<Layer>& siblings, const Layer& l, double timeMs, int depth, bool followPath = true) {
     Placement own = Own(l, timeMs);
     if (depth >= kMaxParentDepth) return own;
-    const Layer* parent = nullptr;
-    if (l.parent != 0) {
-        for (const Layer& s : siblings) {
-            if (s.id == l.parent && &s != &l) { parent = &s; break; }
-        }
-    }
+    const Layer* parent = FindParent(siblings, l);
     Placement p{};
     if (parent) {
-        p = Effective(siblings, *parent, timeMs, depth + 1);
+        auto* scope = ParentPlacements::current;
+        auto* entry = scope && &scope->siblings == &siblings && scope->timeMs == timeMs &&
+                      !gFrozen && !ShutterAnyTime() ? &scope->entries[depth] : nullptr;
+        if (entry && entry->list == scope->list && entry->parent == parent) {
+            p = entry->value;
+        } else {
+            p = Effective(siblings, *parent, timeMs, depth + 1);
+            if (entry) *entry = {scope->list, parent, p};
+        }
         const SkV4 offset = Turn(p.rotation) * p.tilt * SkV4{own.location.fX * p.scale.fX, own.location.fY * p.scale.fY, own.z, 0};
         own.location = p.location + SkVector{offset.x, offset.y};
         SkPoint followScale;
@@ -593,7 +632,7 @@ int Fps() { return gScene ? gScene->fps : 30; }
 thread_local const std::vector<Layer>* gEffectList = nullptr;
 
 bool EffectsApply(const std::vector<Layer>& siblings, const Layer& l) {
-    return gEffects && gScene && &siblings == gEffectList && gEffects->active(l);
+    return !l.effects.empty() && gEffects && gScene && &siblings == gEffectList && gEffects->active(l);
 }
 
 bool SeesPrevious(const std::vector<Layer>& siblings, const Layer& l) {
@@ -1301,11 +1340,22 @@ void DrawContent(SkCanvas* canvas, const std::vector<Layer>& siblings, const Lay
                  bool decorate, const MediaPictures& pictures, const std::vector<LayerCopy>* copies) {
     const float t = l.localTime(timeMs);
     const SkMatrix seen = SiblingMatrix(siblings, l, timeMs);
+    if (!decorate && !copies && l.effects.empty()) {
+        // Plain text and groups draw their own contents. Their shape is only
+        // needed when painting, stroking or applying a layer effect.
+        const bool needsPath = !l.paint.empty() || (l.stroke.present && l.stroke.enabled) ||
+                               !(l.kind == "embedScene" || (l.text && l.fillType == "color"));
+        const SkPath path = needsPath ? BodyPath(l, t) : SkPath();
+        if (l.staticShape && !(l.stroke.present && l.stroke.enabled) && l.paint.empty() &&
+            !seen.hasPerspective() && canvas->quickReject(seen.mapRect(path.getBounds()))) return;
+        DrawBody(canvas, l, timeMs, t, seen, path, alpha, pictures, false);
+        return;
+    }
     SkMatrix m = seen;
     const SkPath path = BodyPath(l, t);
     Drawn drawn;
-    const SkPath scenePath = path.makeTransform(m);
     const bool effects = EffectsApply(siblings, l);
+    const SkPath scenePath = effects ? path.makeTransform(m) : SkPath();
     const bool pixelEdged = decorate && EdgedByPixels(siblings, l, pictures);
     const bool bordered = decorate && std::any_of(l.borders.begin(), l.borders.end(), [&](const Edge& e) { return ShaderBorder(l, e, t, pixelEdged); });
     const bool early = pixelEdged && bordered && SeesPrevious(siblings, l) && !gEffects->lifted(l);
@@ -1633,11 +1683,9 @@ bool SteadyPlacement(const std::vector<Layer>& siblings, const Layer& l, double 
     for (const Anim* anim : {&l.location, &l.pivot, &l.scale, &l.rotation, &l.tilt}) {
         if (!anim->steady(a, b)) return false;
     }
-    if (l.parent == 0 || depth >= kMaxParentDepth) return true;
-    for (const Layer& s : siblings) {
-        if (s.id == l.parent && &s != &l) return SteadyPlacement(siblings, s, from, to, depth + 1);
-    }
-    return true;
+    if (depth >= kMaxParentDepth) return true;
+    const Layer* parent = FindParent(siblings, l);
+    return !parent || SteadyPlacement(siblings, *parent, from, to, depth + 1);
 }
 
 static bool StillGroup(const std::vector<Layer>& siblings, const Layer& l, double from, double to) {
@@ -1648,11 +1696,8 @@ static bool StillGroup(const std::vector<Layer>& siblings, const Layer& l, doubl
     for (const Anim* anim : {&l.location, &l.pivot, &l.scale, &l.rotation, &l.tilt}) {
         if (!anim->steady(a, b)) return false;
     }
-    if (l.parent == 0) return true;
-    for (const Layer& s : siblings) {
-        if (s.id == l.parent && &s != &l) return SteadyPlacement(siblings, s, from, to, 1);
-    }
-    return true;
+    const Layer* parent = FindParent(siblings, l);
+    return !parent || SteadyPlacement(siblings, *parent, from, to, 1);
 }
 
 bool Steady(const std::vector<Layer>& siblings, const Layer& l, double from, double to) {
@@ -2106,12 +2151,10 @@ void DrawOne(SkCanvas* canvas, const std::vector<Layer>& siblings, const Layer& 
             const double want = timeMs - 1000.0 * echo.seconds * i / echo.count;
             const double at = std::clamp(want, (double)l.startTime, (double)l.endTime);
             SkVector early = echo.standard && want < at ? LeadOffset(l, std::max(want, at - 2000.0 / Fps()) - at) : SkVector{0, 0};
-            for (const Layer& s : siblings) {
-                if (l.parent == 0 || s.id != l.parent || &s == &l || early.isZero()) continue;
-                const Placement p = Effective(siblings, s, at, 1);
+            if (const Layer* parent = early.isZero() ? nullptr : FindParent(siblings, l)) {
+                const Placement p = Effective(siblings, *parent, at, 1);
                 const SkV4 o = Turn(p.rotation) * p.tilt * SkV4{early.fX * p.scale.fX, early.fY * p.scale.fY, 0, 0};
                 early = {o.x, o.y};
-                break;
             }
             canvas->save();
             canvas->translate(early.fX, early.fY);
@@ -2135,10 +2178,11 @@ void DrawOne(SkCanvas* canvas, const std::vector<Layer>& siblings, const Layer& 
     if (!(opacity > 0)) return;
     const bool group = l.kind == "embedScene";
     bool decorated = false;
-    const bool pixelEdged = EdgedByPixels(siblings, l, pictures);
+    const bool pixelEdged = !l.borders.empty() && EdgedByPixels(siblings, l, pictures);
     for (const Edge& e : l.borders) decorated |= ShaderBorder(l, e, t, pixelEdged);
     const bool shadow = ShadowOn(l);
-    decorated = decorated || shadow || EffectsApply(siblings, l);
+    const bool effects = EffectsApply(siblings, l);
+    decorated = decorated || shadow || effects;
     const bool blended = ov.blend || !IsNormal(l.blending);
     const bool centred = ShapeKind(l) && !pixelEdged && std::any_of(l.borders.begin(), l.borders.end(), [](const Edge& e) { return e.enabled && e.direction == "centered"; });
     const bool repeated = HasRepeat(l);
@@ -2163,7 +2207,7 @@ void DrawOne(SkCanvas* canvas, const std::vector<Layer>& siblings, const Layer& 
             }
         }
     };
-    const bool spilled = EffectsApply(siblings, l) && gEffects->spills && gEffects->spills(l, timeMs);
+    const bool spilled = effects && gEffects->spills && gEffects->spills(l, timeMs);
     if (!group && !decorated && !blended && !spilled && (opacity >= 1 || !overlaps)) {
         DrawContent(canvas, siblings, l, timeMs, opacity, false, pictures, repeated ? &copies : nullptr);
         centredBorders(canvas, opacity);
@@ -2180,8 +2224,8 @@ void DrawOne(SkCanvas* canvas, const std::vector<Layer>& siblings, const Layer& 
             layerPaint.setImageFilter(SkImageFilters::DropShadow(s.offset.get(0, t, 3), s.offset.get(1, t, 3), sigma, sigma,
                                                                  color, nullptr, nullptr));
         }
-        const bool sees = SeesPrevious(siblings, l);
-        if (!group && !sees && !spilled && !repeated && !EffectsApply(siblings, l)) {
+        const bool sees = effects && (gEffects->lifted(l) || gEffects->behind(l));
+        if (!group && !sees && !spilled && !repeated && !effects) {
             const SkRect area = SkRect::MakeLTRB(-1e6f, -1e6f, 1e6f, 1e6f);
             const Recorded r = RecordInDevice(canvas, area, [&](SkCanvas* c) {
                 DrawContent(c, siblings, l, timeMs, 1, decorated, pictures, repeated ? &copies : nullptr);
@@ -2623,13 +2667,15 @@ bool InheritEffects(const std::vector<Layer>& layers, std::vector<Layer>* out) {
         return false;
     *out = layers;
     for (Layer& l : *out) {
-        int64_t up = l.parent;
-        std::vector<int64_t> seen{l.id};
-        for (int depth = 0; up != 0 && depth < kMaxParentDepth; depth++) {
-            if (std::find(seen.begin(), seen.end(), up) != seen.end()) break;
-            seen.push_back(up);
-            auto parent = std::find_if(layers.begin(), layers.end(), [&](const Layer& p) { return p.id == up; });
-            if (parent == layers.end()) break;
+        if (!l.parent) continue;
+        const Layer* child = &l;
+        std::array<int64_t, kMaxParentDepth> seen;
+        for (int depth = 0; child->parent && depth < kMaxParentDepth; depth++) {
+            seen[depth] = child->id;
+            const auto end = seen.begin() + depth + 1;
+            if (std::find(seen.begin(), end, child->parent) != end) break;
+            const Layer* parent = FindParent(layers, *child);
+            if (!parent) break;
             const double from = parent->startTime, span = parent->endTime - parent->startTime, own = std::max(1, l.endTime - l.startTime);
             const auto retime = [&](float t) { return (float)((from + t * span - l.startTime) / own); };
             for (const LayerEffect& e : parent->effects) {
@@ -2645,7 +2691,7 @@ bool InheritEffects(const std::vector<Layer>& layers, std::vector<Layer>* out) {
                     p.anim.linkEnd = l.startTime + (int)own;
                 }
             }
-            up = parent->parent;
+            child = parent;
         }
     }
     return true;
@@ -2708,6 +2754,7 @@ void DrawList(SkCanvas* canvas, const std::vector<Layer>& listed, int width, int
               const MediaPictures& pictures) {
     std::vector<Layer> inherited, storage;
     const std::vector<Layer>& source = InheritEffects(listed, &inherited) ? inherited : listed;
+    ParentPlacements placements(source, timeMs);
     const bool pieces = gScene && gScene->depthOrder && gScene->pieceOrder;
     const bool seen = SeeLayers(source, width, height, top, gScene ? gScene->fps : 30, timeMs, gScene && gScene->depthOrder, &storage, pieces);
     if (seen) FaceForward(&storage);
@@ -2719,7 +2766,7 @@ void DrawList(SkCanvas* canvas, const std::vector<Layer>& listed, int width, int
         const Layer& base = layers[i];
         if (end == i + 1) {
             DrawOne(canvas, layers, base, timeMs, pictures, Override());
-            if (EffectsApply(layers, base)) Pulse();
+            if (!base.effects.empty() && base.activeAt(timeMs) && EffectsApply(layers, base)) Pulse();
             return;
         }
         if (!base.activeAt(timeMs)) return;

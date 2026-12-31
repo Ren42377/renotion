@@ -55,13 +55,28 @@ struct TextLine {
     long start = -1;
     std::unique_ptr<Paragraph> paragraph;
 };
+struct TextRun {
+    SkFont font;
+    SkPoint origin;
+    std::vector<SkGlyphID> glyphs;
+    std::vector<SkPoint> positions;
+};
+struct TextRuns {
+    std::vector<TextRun> plain, color;
+    std::optional<SkPoint> first;
+};
+struct LayoutFonts {
+    sk_sp<SkTypeface> face, emoji, flags;
+    sk_sp<FontCollection> collection;
+};
 struct TextLayout {
     std::string content, family, path, align, emoji, flags, locale, variation;
     float size = 54, width = 512, height = 0, letterSpacing = 0, lineSpacing = 1;
     int weight = 400, index = 0;
     bool italic = false, imported = false, axes = false, wrap = true, pixel = false, androidLayout = false, keyedSpacing = false;
-    sk_sp<FontCollection> fonts;
+    std::shared_ptr<LayoutFonts> fonts;
     std::vector<TextLine> lines;
+    std::unique_ptr<TextRuns> runs;
     bool inked = false;
     SkRect ink = SkRect::MakeEmpty();
     std::map<std::string, std::unique_ptr<Paragraph>> shown;
@@ -252,7 +267,7 @@ std::unique_ptr<Paragraph> paragraph(TextLayout& text, const std::string& conten
     settings.setTextAlign(prepared ? TextAlign::kLeft : text.align == "center" ? TextAlign::kCenter : text.align == "right" ? TextAlign::kEnd :
         text.align == "justify" && !prepared ? TextAlign::kJustify : TextAlign::kStart);
     const sk_sp<SkUnicode> unicode = SkUnicodes::ICU::Make();
-    auto builder = ParagraphBuilder::make(settings, text.fonts, unicode);
+    auto builder = ParagraphBuilder::make(settings, text.fonts->collection, unicode);
     TextStyle emoji = style;
     emoji.setFontFamilies({SkString(kEmojiFamily), SkString(kFlagFamily)});
     size_t done = 0;
@@ -467,11 +482,17 @@ void Stack(TextLayout& text, SkFontMetrics m, const SkTypeface* face) {
     }
     text.height = v;
 }
-void layout(TextLayout& text) {
-    if (text.fonts) return;
-    auto manager = systemFonts();
-    text.fonts = sk_make_sp<FontCollection>();
-    text.fonts->setDefaultFontManager(manager,
+// Consecutive subtitles often use the same faces. Share Skia's font lookup
+// cache on the render thread without retaining it after the last layout dies.
+std::shared_ptr<LayoutFonts> FontsFor(TextLayout& text, const sk_sp<SkFontMgr>& manager) {
+    const sk_sp<SkTypeface> face = text.path.empty() ? nullptr : TextFace(text, manager);
+    const sk_sp<SkTypeface> emoji = EmojiFace(text.emoji), flags = text.flags.empty() ? nullptr : EmojiFace(text.flags);
+    if (face) text.family = "light-motion-text";
+    thread_local std::weak_ptr<LayoutFonts> previous;
+    if (auto cached = previous.lock(); cached && cached->face == face && cached->emoji == emoji && cached->flags == flags)
+        return cached;
+    auto collection = sk_make_sp<FontCollection>();
+    collection->setDefaultFontManager(manager,
 #ifdef __APPLE__
         "Helvetica"
 #elif defined(_WIN32)
@@ -480,16 +501,20 @@ void layout(TextLayout& text) {
         "sans-serif"
 #endif
     );
-    sk_sp<SkTypeface> face = text.path.empty() ? nullptr : TextFace(text, manager);
-    const sk_sp<SkTypeface> emoji = EmojiFace(text.emoji), flags = text.flags.empty() ? nullptr : EmojiFace(text.flags);
     auto provider = sk_make_sp<EmojiFonts>(std::vector<sk_sp<SkTypeface>>{emoji, flags});
-    if (face) {
-        text.family = "light-motion-text";
-        provider->registerTypeface(face, SkString(text.family));
-    }
+    if (face) provider->registerTypeface(face, SkString(text.family));
     if (emoji) provider->registerTypeface(emoji, SkString(kEmojiFamily));
     if (flags) provider->registerTypeface(flags, SkString(kFlagFamily));
-    text.fonts->setAssetFontManager(provider);
+    collection->setAssetFontManager(provider);
+    auto fonts = std::make_shared<LayoutFonts>(LayoutFonts{face, emoji, flags, std::move(collection)});
+    previous = fonts;
+    return fonts;
+}
+void layout(TextLayout& text) {
+    if (text.fonts) return;
+    auto manager = systemFonts();
+    text.fonts = FontsFor(text, manager);
+    sk_sp<SkTypeface> face = text.fonts->face;
     if (!face) face = manager->matchFamilyStyle(text.family.c_str(), SkFontStyle(text.weight, 5,
         text.italic ? SkFontStyle::kItalic_Slant : SkFontStyle::kUpright_Slant));
     SkFont font(face, text.size);
@@ -626,23 +651,41 @@ bool Colored(const SkFont& font, SkGlyphID glyph) {
     if (fresh) entry->second = FindColorGlyphs(face);
     return entry->second.all || (glyph < entry->second.some.size() && entry->second.some[glyph]);
 }
-void DrawRuns(SkCanvas* canvas, TextLayout& text, bool colored, const SkPaint& paint) {
+// The paragraph layout stays fixed until the text layer is rebuilt. Keep
+// positions in local space so transforms and tints still update every frame.
+const TextRuns& PreparedRuns(TextLayout& text) {
+    if (text.runs) return *text.runs;
+    auto runs = std::make_unique<TextRuns>();
     EachParagraph(text, [&](Paragraph& paragraph, float x, float y) {
         paragraph.visit([&](int, const Paragraph::VisitorInfo* info) {
-            if (!info) return;
-            std::vector<SkGlyphID> glyphs;
-            std::vector<SkPoint> positions;
+            if (!info || !info->count) return;
+            const SkPoint origin = {x + info->origin.fX, y + info->origin.fY};
+            if (!runs->first) runs->first = origin + info->positions[0];
+            TextRun* plain = nullptr;
+            TextRun* color = nullptr;
             for (int i = 0; i < info->count; i++) {
-                if (Colored(info->font, info->glyphs[i]) != colored) continue;
-                glyphs.push_back(info->glyphs[i]);
-                positions.push_back(info->positions[i]);
+                const bool colored = Colored(info->font, info->glyphs[i]);
+                TextRun*& run = colored ? color : plain;
+                if (!run) {
+                    run = &(colored ? runs->color : runs->plain).emplace_back();
+                    run->font = info->font;
+                    run->font.setBaselineSnap(false);
+                    run->origin = origin;
+                    run->glyphs.reserve(info->count);
+                    run->positions.reserve(info->count);
+                }
+                run->glyphs.push_back(info->glyphs[i]);
+                run->positions.push_back(info->positions[i]);
             }
-            if (glyphs.empty()) return;
-            SkFont font = info->font;
-            font.setBaselineSnap(false);
-            canvas->drawGlyphs({glyphs.data(), glyphs.size()}, {positions.data(), positions.size()}, {x + info->origin.fX, y + info->origin.fY}, font, paint);
         });
     });
+    text.runs = std::move(runs);
+    return *text.runs;
+}
+void DrawRuns(SkCanvas* canvas, const std::vector<TextRun>& runs, const SkPaint& paint) {
+    for (const TextRun& run : runs) {
+        canvas->drawGlyphs({run.glyphs.data(), run.glyphs.size()}, {run.positions.data(), run.positions.size()}, run.origin, run.font, paint);
+    }
 }
 const SkRect& InkBounds(TextLayout& text) {
     if (text.inked) return text.ink;
@@ -1365,19 +1408,12 @@ void DrawText(SkCanvas* canvas, const Layer& layer, float t, const SkPaint& pain
         if (alight && part == TextPart::kAll) DrawGlyphs(canvas, glyphs, paint.getColor4f(), TextPart::kColor);
         return;
     }
-    if (part != TextPart::kColor) {
+    const TextRuns& runs = PreparedRuns(text);
+    if (part != TextPart::kColor && !runs.plain.empty()) {
         SkPaint tint;
         const sk_sp<SkColorFilter> color = SkColorFilters::Blend(paint.getColor4f(), nullptr, SkBlendMode::kSrcIn);
         tint.setColorFilter(layer.alight ? AlightEdges()->makeComposed(color) : color);
-        if (text.androidLayout) {
-            SkPoint first = {0, 0};
-            bool found = false;
-            EachGlyph(text, [&](const SkFont&, SkGlyphID, float x, float y) {
-                if (!found) first = {x, y};
-                found = true;
-            });
-            if (found) tint.setImageFilter(AlightLift(canvas->getTotalMatrix(), first));
-        }
+        if (text.androidLayout && runs.first) tint.setImageFilter(AlightLift(canvas->getTotalMatrix(), *runs.first));
         const float scale = canvas->getTotalMatrix().getMinScale();
         if (scale > 0) {
             const float room = 2 / scale;
@@ -1388,10 +1424,10 @@ void DrawText(SkCanvas* canvas, const Layer& layer, float t, const SkPaint& pain
         }
         SkPaint white;
         white.setColor(SK_ColorWHITE);
-        DrawRuns(canvas, text, false, white);
+        DrawRuns(canvas, runs.plain, white);
         canvas->restore();
     }
-    if (part != TextPart::kPlain) DrawRuns(canvas, text, true, paint);
+    if (part != TextPart::kPlain) DrawRuns(canvas, runs.color, paint);
 }
 sk_sp<SkTypeface> MonoFace(int32_t character) {
     static const sk_sp<SkTypeface> mono = [] {

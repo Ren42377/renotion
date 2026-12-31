@@ -25,6 +25,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 #include <unistd.h>
@@ -259,6 +260,18 @@ private:
     int glFrame(Target*, int64_t presentTimeNs, bool sync, const std::function<void(SkCanvas*)>& paint);
     sk_sp<SkSurface> wrapSwapchainImage(VkImage, VkFormat, VkImageUsageFlags, int w, int h);
     using MediaKey = std::pair<std::string, int64_t>;
+    // Own the URI on insertion, borrow it for repeated per-layer lookups.
+    using MediaView = std::pair<std::string_view, int64_t>;
+    struct MediaLess {
+        using is_transparent = void;
+        bool operator()(MediaView a, MediaView b) const { return a < b; }
+    };
+    using ImageMap = std::map<MediaKey, sk_sp<SkImage>, MediaLess>;
+    static sk_sp<SkImage> lookup(const ImageMap& images, std::string_view uri, int64_t id) {
+        auto found = images.find(MediaView{uri, id});
+        if (found == images.end() && id != 0) found = images.find(MediaView{uri, 0});
+        return found == images.end() ? nullptr : found->second;
+    }
     sk_sp<SkImage> importFrame(AHardwareBuffer*, bool opaque = true, int colorStandard = 0, int colorRange = 0, bool* rawYuv = nullptr,
                                const MediaKey* key = nullptr);
     skgpu::graphite::BackendTexture importTexture(AHardwareBuffer*, int colorStandard, bool* rawYuv);
@@ -271,11 +284,7 @@ private:
         return [this](const std::string& uri, int64_t id) { return this->picture(uri, id); };
     }
     MediaPictures masks() const {
-        return [this](const std::string& uri, int64_t id) {
-            auto found = fMasks.find({uri, id});
-            if (found == fMasks.end()) found = fMasks.find({uri, 0});
-            return found == fMasks.end() ? nullptr : found->second;
-        };
+        return [this](const std::string& uri, int64_t id) { return lookup(fMasks, uri, id); };
     }
     int frame(Target*, int64_t presentTimeNs, bool sync, const std::function<void(SkCanvas*)>& paint, double timeMs = 0);
     bool grab(int width, int height, const std::function<void(SkCanvas*)>& paint, std::vector<uint8_t>* rgba);
@@ -368,8 +377,7 @@ private:
     std::vector<std::unique_ptr<Target>> fTargets;
     Scene fScene;
     SceneKeys fSceneKeys;
-    std::map<std::pair<std::string, int64_t>, sk_sp<SkImage>> fPictures;
-    std::map<std::pair<std::string, int64_t>, sk_sp<SkImage>> fMasks;
+    ImageMap fPictures, fMasks;
     struct VideoFrames {
         std::map<int64_t, sk_sp<SkImage>> frames;
         std::map<std::pair<int64_t, int64_t>, sk_sp<SkImage>> flows;
@@ -1038,9 +1046,7 @@ sk_sp<SkImage> EngineImpl::importFrame(AHardwareBuffer* buffer, bool opaque, int
 }
 
 sk_sp<SkImage> EngineImpl::picture(const std::string& uri, int64_t layerId) const {
-    auto found = fPictures.find({uri, layerId});
-    if (found == fPictures.end()) found = fPictures.find({uri, 0});
-    return found == fPictures.end() ? nullptr : found->second;
+    return lookup(fPictures, uri, layerId);
 }
 
 sk_sp<SkImage> EngineImpl::copyFrame(AHardwareBuffer* buffer, bool opaque, int colorStandard, int colorRange, const FrameCrop& crop,
@@ -1176,7 +1182,7 @@ Trails::Shrink EngineImpl::shrink() {
 }
 
 std::vector<int64_t> EngineImpl::videoTrail(const std::string& uri, int64_t layerId, int64_t shown, const std::vector<int64_t>& tags, float step) {
-    const auto found = fPictures.find({uri, layerId});
+    const auto found = fPictures.find(MediaView{uri, layerId});
     return fTrails.plan({uri, layerId}, shown, tags, step, found == fPictures.end() ? nullptr : found->second, this->shrink());
 }
 
