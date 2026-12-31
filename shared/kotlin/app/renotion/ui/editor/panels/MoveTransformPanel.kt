@@ -558,10 +558,7 @@ private fun RotationTab(state: EditorState, layer: Layer) {
                     style = Stroke(strokeWidth, cap = StrokeCap.Round),
                 )
             }
-            val radians = Math.toRadians(angle.toDouble())
-            val knob = centre + Offset((radius * cos(radians)).toFloat(), (-radius * sin(radians)).toFloat())
-            drawCircle(Color.Black.copy(alpha = 0.25f), 49.px.toPx(), knob + Offset(0f, 2.px.toPx()))
-            drawCircle(Am.OnDark, 49.px.toPx(), knob)
+            drawDialKnob(centre, radius, angle)
         }
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.height(48.px), contentAlignment = Alignment.BottomCenter) {
@@ -627,10 +624,7 @@ private fun LegacyRotationTab(state: EditorState, layer: Layer) {
                 PanelGreen, startAngle = 0f, sweepAngle = sweep, useCenter = false,
                 topLeft = centre - Offset(radius, radius), size = Size(radius * 2, radius * 2), style = Stroke(6.px.toPx()),
             )
-            val radians = Math.toRadians(angle.toDouble())
-            val knob = centre + Offset((radius * cos(radians)).toFloat(), (-radius * sin(radians)).toFloat())
-            drawCircle(Color.Black.copy(alpha = 0.25f), 49.px.toPx(), knob + Offset(0f, 2.px.toPx()))
-            drawCircle(Am.OnDark, 49.px.toPx(), knob)
+            drawDialKnob(centre, radius, angle)
         }
         Box(
             Modifier.align(Alignment.Center).height(140.px).widthIn(min = 267.px).clip(PanelShape).background(Am.Field).typeOnDoubleTap {
@@ -1077,4 +1071,11 @@ private fun TrackpadHint(text: String, modifier: Modifier) {
         text, modifier.padding(horizontal = 8.dp), color = PanelCaption, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 17.sp,
         autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(9.sp, 15.sp, 0.5.sp),
     )
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDialKnob(centre: Offset, radius: Float, angle: Float) {
+    val radians = Math.toRadians(angle.toDouble())
+    val knob = centre + Offset((radius * cos(radians)).toFloat(), (-radius * sin(radians)).toFloat())
+    drawCircle(Color.Black.copy(alpha = 0.25f), 49.px.toPx(), knob + Offset(0f, 2.px.toPx()))
+    drawCircle(Am.OnDark, 49.px.toPx(), knob)
 }

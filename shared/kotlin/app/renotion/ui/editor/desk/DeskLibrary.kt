@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupPositionProvider
 import app.renotion.R
 import app.renotion.editor.*
-import app.renotion.library.ProjectInfo
 import app.renotion.library.ProjectStore
 import app.renotion.library.SavedTemplate
 import app.renotion.library.TemplateStore
@@ -349,15 +348,9 @@ private fun DeskElementPicker(state: EditorState) {
     val context = LocalContext.current
     val store = remember { ProjectStore(context.applicationContext) }
     val scope = LocalEditorScope.current
-    var items by remember { mutableStateOf<List<ProjectInfo>?>(null) }
-    LaunchedEffect(Unit) {
-        items = withContext(Dispatchers.IO) {
-            store.list().filter { it.id != state.projectId }.sortedWith(compareByDescending<ProjectInfo> { it.isElement }.thenByDescending { it.modified })
-        }
-    }
     var search by remember { mutableStateOf("") }
     val query = debounced(search)
-    val list = items
+    val list = rememberElementProjects(store, state.projectId)
     val shown = remember(list, query) { list?.filter { matchesSearch(query, it.title) } }
     Column(Modifier.fillMaxSize()) {
         SearchField(search, { search = it }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().height(36.dp), hint = stringResource(R.string.element_search_hint))

@@ -37,16 +37,20 @@ internal fun DeskTemplateEmbed(state: EditorState) {
                     Toast.makeText(context, context.getString(R.string.template_add_failed), Toast.LENGTH_LONG).show()
                     return@launch
                 }
-                val start = state.scene.frameStart(state.frame)
-                val layerId = Layer.newId()
-                val copied = local.withCopiedLayerIds().node
-                val inner = copied.copy(children = copied.children.filterNot { it.name == "media" })
-                val layer = Layer(XmlNode("embedScene", linkedMapOf("id" to "$layerId", "label" to local.title.ifBlank { context.getString(R.string.template) }, "startTime" to "$start", "endTime" to "${start + local.totalTime}"),
-                    listOf(XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(state.scene.width / 2f, state.scene.height / 2f, 0f)))))), inner)))
-                state.edit { it.add(layer, local.media) }
-                state.selectedId = layerId
+                state.insertTemplate(local, context.getString(R.string.template))
                 end()
             }
         }
     }
+}
+
+internal fun EditorState.insertTemplate(local: app.renotion.model.Scene, defaultTitle: String) {
+    val start = scene.frameStart(frame)
+    val layerId = Layer.newId()
+    val copied = local.withCopiedLayerIds().node
+    val inner = copied.copy(children = copied.children.filterNot { it.name == "media" })
+    val layer = Layer(XmlNode("embedScene", linkedMapOf("id" to "$layerId", "label" to local.title.ifBlank { defaultTitle }, "startTime" to "$start", "endTime" to "${start + local.totalTime}"),
+        listOf(XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(scene.width / 2f, scene.height / 2f, 0f)))))), inner)))
+    edit { it.add(layer, local.media) }
+    selectedId = layerId
 }

@@ -25,7 +25,6 @@ object Tier {
 
     fun has(feature: Feature): Boolean = !openGl || feature.supportsOpenGl
 
-
     fun reason(feature: Feature): UiText? = if (has(feature)) null else txt(R.string.tier_needs_vulkan)
 
     fun <T> choice(value: T, feature: Feature): Choice<T> = Choice(value, reason(feature), risky = !has(feature))

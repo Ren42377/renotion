@@ -95,15 +95,9 @@ internal fun ElementPicker(state: EditorState, modifier: Modifier) {
     val context = LocalContext.current
     val store = rememberStore()
     val scope = LocalEditorScope.current
-    var items by remember { mutableStateOf<List<ProjectInfo>?>(null) }
-    LaunchedEffect(Unit) {
-        items = withContext(Dispatchers.IO) {
-            store.list().filter { it.id != state.projectId }.sortedWith(compareByDescending<ProjectInfo> { it.isElement }.thenByDescending { it.modified })
-        }
-    }
     var search by remember { mutableStateOf("") }
     val query = debounced(search)
-    val list = items
+    val list = rememberElementProjects(store, state.projectId)
     val shown = remember(list, query) { list?.filter { matchesSearch(query, it.title) } }
     Column(modifier) {
         SearchField(search, { search = it }, Modifier.padding(start = 8.5.dp, end = 8.dp, top = 6.dp).fillMaxWidth().height(32.dp), hint = stringResource(R.string.element_search_hint))
@@ -200,4 +194,15 @@ private fun PropertyButton(label: String, modifier: Modifier, enabled: Boolean =
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier).padding(5.dp),
         Alignment.Center,
     ) { Text(label, color = Am.OnDark, fontSize = 12.sp, maxLines = 2, lineHeight = 14.sp, textAlign = TextAlign.Center) }
+}
+
+@Composable
+internal fun rememberElementProjects(store: ProjectStore, projectId: String): List<ProjectInfo>? {
+    var items by remember(store, projectId) { mutableStateOf<List<ProjectInfo>?>(null) }
+    LaunchedEffect(store, projectId) {
+        items = withContext(Dispatchers.IO) {
+            store.list().filter { it.id != projectId }.sortedWith(compareByDescending<ProjectInfo> { it.isElement }.thenByDescending { it.modified })
+        }
+    }
+    return items
 }

@@ -52,8 +52,8 @@ private const val AHEAD = 2
 private const val POOL = AHEAD + 3
 private const val TAG = "AMCache"
 
-fun previewCacheBudget(memoryClassMb: Int, lowRam: Boolean, compatible: Boolean): Long {
-    val percent = when { lowRam -> 8; compatible -> 12; else -> 15 }
+fun previewCacheBudget(memoryClassMb: Int, lowRam: Boolean): Long {
+    val percent = if (lowRam) 8 else 15
     return minOf(MAX_BUDGET, memoryClassMb.coerceAtLeast(16) * MIB * percent / 100)
 }
 
@@ -392,7 +392,7 @@ object PreviewCache {
             val manager = context.applicationContext.getSystemService(ActivityManager::class.java)
             val raw = PlatformFeatures.desktop
             val budget = if (raw) rawStoreBudget(Runtime.getRuntime().maxMemory(), ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }.totalMem)
-                else storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, false), width, height)
+                else storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true), width, height)
             store = FrameStore(0, budget, raw = raw)
             player = FramePlayer(store!!, width, height)
             automatic = true
@@ -476,7 +476,7 @@ object PreviewCache {
         val divisor = state.settings.previewQuality.divisor
         val (width, height) = cacheFrameSize(scene.width, scene.height, fit, divisor)
         val manager = app.getSystemService(ActivityManager::class.java)
-        val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true, false), width, height)
+        val memory = storeBudget(previewCacheBudget(manager?.memoryClass ?: 128, manager?.isLowRamDevice == true), width, height)
         val folder = app.cacheDir
         val onDisk = runCatching { diskBudget(folder.usableSpace) }.getOrDefault(0L)
         val budget = maxOf(memory, onDisk)

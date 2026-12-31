@@ -385,11 +385,7 @@ internal fun ClosedDialog(
     val recovering = recoveryTitle != null
     if (adaptiveWindowIsWide()) {
         SafetyNotice(stringResource(R.string.renotion_closed_unexpectedly), { if (!recovering) onClose() }, body = {
-            if (crash != null) Text(closedText(crash.time, locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).text() + " " + stringResource(crash.reason.sentence), color = Am.Navy)
-            if (recoveryTitle != null) Text(
-                stringResource(R.string.safety_recovery_body, recoveryTitle.ifBlank { stringResource(R.string.recovery_your_project) }),
-                Modifier.padding(top = if (crash != null) 12.dp else 0.dp), color = Am.Navy,
-            )
+            RecoveryMessage(crash, recoveryTitle)
         }, actions = {
             if (recovering) DialogPill(stringResource(R.string.discard), primary = false, onClick = onDiscard)
             if (recovering) DialogPill(stringResource(R.string.restore), onClick = onRestore)
@@ -402,11 +398,7 @@ internal fun ClosedDialog(
         title = { Text(stringResource(R.string.renotion_closed_unexpectedly), color = Am.Navy) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (crash != null) Text(closedText(crash.time, locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).text() + " " + stringResource(crash.reason.sentence), color = Am.Navy)
-                if (recoveryTitle != null) Text(
-                    stringResource(R.string.safety_recovery_body, recoveryTitle.ifBlank { stringResource(R.string.recovery_your_project) }),
-                    Modifier.padding(top = if (crash != null) 12.dp else 0.dp), color = Am.Navy,
-                )
+                RecoveryMessage(crash, recoveryTitle)
             }
         },
         dismissButton = if (!recovering) null else {
@@ -461,4 +453,13 @@ private fun SafetyNotice(title: String, onDismiss: () -> Unit, body: @Composable
             }
         }
     }
+}
+
+@Composable
+private fun RecoveryMessage(crash: CrashEntry?, recoveryTitle: String?) {
+    if (crash != null) Text(closedText(crash.time, locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).text() + " " + stringResource(crash.reason.sentence), color = Am.Navy)
+    if (recoveryTitle != null) Text(
+        stringResource(R.string.safety_recovery_body, recoveryTitle.ifBlank { stringResource(R.string.recovery_your_project) }),
+        Modifier.padding(top = if (crash != null) 12.dp else 0.dp), color = Am.Navy,
+    )
 }

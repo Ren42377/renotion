@@ -17,7 +17,7 @@ on:
         type: string
         required: false
       verify_only:
-        description: 'Build dan periksa saja, tanpa menandatangani atau menerbitkan APK'
+        description: 'Verifikasi build dan tanda tangan tanpa menerbitkan APK atau mengubah tag'
         type: boolean
         default: false
 
@@ -135,7 +135,6 @@ jobs:
           unzip -t "$RUNNER_TEMP/ren-motion-mcp.zip"
 
       - name: Pass unsigned APK to isolated signing runner
-        if: ${{ !inputs.verify_only }}
         id: transfer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -147,13 +146,12 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  publish:
+  sign:
     needs: build
-    if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
-      group: publish-${{ inputs.variant == 'debug' && 'debug' || github.run_id }}
+      group: sign-${{ !inputs.verify_only && inputs.variant == 'debug' && 'debug' || github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -197,8 +195,10 @@ jobs:
             exit 1
           fi
           sha256sum "$apk"
+          echo "Verified $apk with the expected signing certificate." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish signed APK to GitHub Releases
+        if: ${{ !inputs.verify_only }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -238,7 +238,8 @@ jobs:
           fi
           echo "[$apk]($GITHUB_SERVER_URL/$GH_REPO/releases/download/$tag/$apk)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Remove temporary transfer after publishing
+      - name: Remove temporary transfer
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_ID: ${{ needs.build.outputs.artifact }}

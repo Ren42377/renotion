@@ -160,17 +160,7 @@ internal fun EffectsPanel(state: EditorState, modifier: Modifier) {
                     val expanded = i == index
                     val itemDef = if (expanded) definition else catalog.find(effect["id"] ?: "")
                     EffectAccordionItem(state, reorder, i, effects.size, effect, itemDef, expanded, rail = true, move = { from, to ->
-                        if (from in effects.indices && to in effects.indices) {
-                            val sel = state.effectIndex
-                            val next = when {
-                                sel == from -> to
-                                from < sel && sel <= to -> sel - 1
-                                to <= sel && sel < from -> sel + 1
-                                else -> sel
-                            }
-                            state.edit { it.update(layer.id, state.sampleMs) { l -> l.moveEffect(from, to) } }
-                            if (next != sel) state.effectIndex = next
-                        }
+                        state.movePanelEffect(layer.id, effects.indices, from, to)
                     }) {
                         if (itemDef != null) EffectSettings(state, layer, effect, itemDef, if (expanded) active else null, { active = it; pin = null }, scroll = null, effectIndex = i)
                         else Text(effect["id"] ?: "", Modifier.padding(12.dp).dimmed(), color = Am.OnDark, fontSize = 14.sp)
@@ -224,17 +214,7 @@ internal fun EffectsPanel(state: EditorState, modifier: Modifier) {
                     val expanded = i == index
                     val itemDef = if (expanded) definition else catalog.find(effect["id"] ?: "")
                     EffectAccordionItem(state, reorder, i, effects.size, effect, itemDef, expanded, rail = false, move = { from, to ->
-                        if (from in effects.indices && to in effects.indices) {
-                            val sel = state.effectIndex
-                            val next = when {
-                                sel == from -> to
-                                from < sel && sel <= to -> sel - 1
-                                to <= sel && sel < from -> sel + 1
-                                else -> sel
-                            }
-                            state.edit { it.update(id, state.sampleMs) { l -> l.moveEffect(from, to) } }
-                            if (next != sel) state.effectIndex = next
-                        }
+                        state.movePanelEffect(id, effects.indices, from, to)
                     }) {
                         if (itemDef != null) EffectSettings(state, layer, effect, itemDef, if (expanded) active else null, { active = it; pin = null }, scroll = null, effectIndex = i)
                         else Text(effect["id"] ?: "", Modifier.padding(12.dp).dimmed(), color = Am.OnDark, fontSize = 12.sp)
@@ -510,4 +490,17 @@ private fun EffectFrameButton(icon: ImageVector, description: String, modifier: 
         Icon(icon, description, Modifier.size(24.dp), tint = Am.OnDark)
         HoldName(description)
     }
+}
+
+private fun EditorState.movePanelEffect(layerId: Long, indices: IntRange, from: Int, to: Int) {
+    if (from !in indices || to !in indices) return
+    val selected = effectIndex
+    val next = when {
+        selected == from -> to
+        from < selected && selected <= to -> selected - 1
+        to <= selected && selected < from -> selected + 1
+        else -> selected
+    }
+    edit { it.update(layerId, sampleMs) { layer -> layer.moveEffect(from, to) } }
+    if (next != selected) effectIndex = next
 }

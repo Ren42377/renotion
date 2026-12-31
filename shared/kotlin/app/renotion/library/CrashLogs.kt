@@ -12,7 +12,6 @@ import app.renotion.R
 import app.renotion.export.StorageFullException
 import app.renotion.platform.Context
 import app.renotion.platform.versionName
-import app.renotion.BuildConfig
 import app.renotion.media.MediaReader
 import app.renotion.model.Scene
 import app.renotion.platform.PlatformFeatures
@@ -312,9 +311,8 @@ object CrashLogs {
             ).joinToString(", ", "Device: ")
             lines += "GPU: ${gpu.ifEmpty { "not started yet" }}"
             val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
-            val flavour = when (BuildConfig.FLAVOR) { "foss" -> "Latest"; "compat" -> "Compatible"; "compat32" -> "Compatible 32-bit"; else -> BuildConfig.FLAVOR }
             val reader = if (runCatching { MediaReader.ffamp(app) }.getOrDefault(false)) "FFamp" else "system decoder"
-            lines += "App: $flavour, media reader $reader, preview ${PreviewQuality.of(settings.getString("previewQuality", null), settings.getBoolean("lowQualityPreview", false)).name}"
+            lines += "App: Latest, media reader $reader, preview ${PreviewQuality.of(settings.getString("previewQuality", null), settings.getBoolean("lowQualityPreview", false)).name}"
         }
         memoryLine(memory.toList())?.let { lines += it }
         runCatching { project() }.getOrNull()?.let { scene ->

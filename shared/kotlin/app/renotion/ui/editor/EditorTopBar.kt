@@ -259,17 +259,9 @@ internal fun typedName(typed: String, shown: String, clearable: Boolean = false)
 
 @Composable
 private fun NameField(state: EditorState, value: String, modifier: Modifier, clearable: Boolean = false, end: Boolean = false, onCommit: (String) -> Unit) {
-    var text by remember(value, clearable) { mutableStateOf(value) }
-    var shown by remember(value, clearable) { mutableStateOf(value) }
+    val name = rememberEditableName(value, clearable, onCommit)
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    fun commit() {
-        val name = typedName(text, shown, clearable)
-        text = name ?: shown
-        if (name != null) { shown = name; onCommit(name) }
-    }
-    val commitNow by rememberUpdatedState(::commit)
-    DisposableEffect(Unit) { onDispose { commitNow() } }
     Box(
         modifier.drawBehind {
             if (end && !focused) return@drawBehind
@@ -278,10 +270,10 @@ private fun NameField(state: EditorState, value: String, modifier: Modifier, cle
         },
     ) {
         BasicTextField(
-            text, { text = it; state.typing = commitNow },
+            name.text, { name.text = it; state.typing = name.commit },
             Modifier.align(Alignment.CenterStart).fillMaxWidth().padding(horizontal = 4.dp)
                 .onFocusChanged {
-                    if (focused && !it.isFocused) commit()
+                    if (focused && !it.isFocused) name.commit()
                     focused = it.isFocused
                 },
             textStyle = TextStyle(color = Am.OnDark, fontSize = 15.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content, textAlign = if (end) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Unspecified).withUiFont(),
@@ -291,4 +283,26 @@ private fun NameField(state: EditorState, value: String, modifier: Modifier, cle
             keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         )
     }
+}
+
+internal class EditableName(initial: String, private val clearable: Boolean, private val onCommit: (String) -> Unit) {
+    var text by mutableStateOf(initial)
+    private var shown = initial
+    val commit: () -> Unit = {
+        val next = typedName(text, shown, clearable)
+        text = next ?: shown
+        if (next != null) {
+            shown = next
+            onCommit(next)
+        }
+    }
+}
+
+@Composable
+internal fun rememberEditableName(value: String, clearable: Boolean, onCommit: (String) -> Unit): EditableName {
+    val latest by rememberUpdatedState(onCommit)
+    val name = remember(value, clearable) { EditableName(value, clearable) { latest(it) } }
+    val current by rememberUpdatedState(name)
+    DisposableEffect(Unit) { onDispose { current.commit() } }
+    return name
 }

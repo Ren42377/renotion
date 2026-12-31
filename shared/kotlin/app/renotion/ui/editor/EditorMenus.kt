@@ -515,10 +515,7 @@ internal const val MIN_SIDE = 32
 internal const val MAX_SIDE = 4096
 internal const val CUSTOM = "custom"
 
-internal val Resolutions = listOf(
-    2160 to "2160p (4k)", 1440 to "1440p (QHD)", 1080 to "1080p (FHD)", 720 to "720p (HD)",
-    540 to "540p (SD)", 360 to "360p", 270 to "270p", 180 to "180p",
-)
+internal val Resolutions = app.renotion.ui.home.Resolutions
 internal val FrameRates = app.renotion.ui.home.FrameRates
 
 internal class BackgroundChoice(@StringRes val name: Int, val argb: Int)
@@ -529,12 +526,8 @@ internal val Backgrounds = listOf(
     BackgroundChoice(R.string.menu_bg_blue, 0xFF0047BB.toInt()), BackgroundChoice(R.string.menu_bg_transparent, 0x00000000),
 )
 
-internal class Aspect(val key: String, val w: Int, val h: Int, val boxW: Dp, val boxH: Dp)
-
-internal val Aspects = listOf(
-    Aspect("16:9", 16, 9, 55.dp, 31.dp), Aspect("9:16", 9, 16, 31.dp, 55.dp), Aspect("4:5", 4, 5, 31.dp, 39.dp),
-    Aspect("1:1", 1, 1, 31.dp, 31.dp), Aspect("4:3", 4, 3, 41.dp, 31.dp),
-)
+internal typealias Aspect = app.renotion.ui.home.AspectDef
+internal val Aspects = app.renotion.ui.home.Aspects
 
 internal fun sizeFor(aspect: Aspect, resolution: Int): Pair<Int, Int> {
     val short = minOf(aspect.w, aspect.h)

@@ -80,17 +80,14 @@ import app.renotion.library.MediaKeeper
 import app.renotion.library.MediaRelink
 import app.renotion.library.ProjectStore
 import app.renotion.library.TemplateStore
-import app.renotion.model.Layer
-import app.renotion.model.XmlNode
-import app.renotion.model.formatFloats
 import kotlinx.coroutines.job
 import app.renotion.ui.home.EmbedRequest
 import app.renotion.ui.home.TemplateEditor
 import app.renotion.model.Scene
-import app.renotion.model.withCopiedLayerIds
 import app.renotion.model.ShapeCatalog
 import app.renotion.ui.editor.effects.AddedEffectDialogs
 import app.renotion.ui.editor.effects.AddedEffectImport
+import app.renotion.ui.editor.insertTemplate
 import app.renotion.ui.editor.EditorScreen
 import app.renotion.ui.export.ExportScreen
 import app.renotion.ui.home.HomeScreen
@@ -834,14 +831,7 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this@MainActivity, getString(R.string.template_add_failed), Toast.LENGTH_LONG).show()
                 return@launch
             } finally { opening = false }
-            val start = state.scene.frameStart(state.frame)
-            val id = Layer.newId()
-            val copied = local.withCopiedLayerIds().node
-            val inner = copied.copy(children = copied.children.filterNot { it.name == "media" })
-            val layer = Layer(XmlNode("embedScene", linkedMapOf("id" to "$id", "label" to local.title.ifBlank { getString(R.string.template) }, "startTime" to "$start", "endTime" to "${start + local.totalTime}"),
-                listOf(XmlNode("transform", children = listOf(XmlNode("location", mapOf("value" to formatFloats(floatArrayOf(state.scene.width / 2f, state.scene.height / 2f, 0f)))))), inner)))
-            state.edit { it.add(layer, local.media) }
-            state.selectedId = id
+            state.insertTemplate(local, getString(R.string.template))
             endEmbed(state)
         }
     }
