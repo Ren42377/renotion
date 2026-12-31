@@ -14,7 +14,7 @@ val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")
 require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }
 // Only CI supplies a verified set of libraries for the selected variant.
 val nativeBundle = providers.gradleProperty("renotionNativeBundle").orNull
-val engineOnly = providers.gradleProperty("renotionEngineOnly").isPresent
+val engineOnly = providers.environmentVariable("REN_CI_ENGINE_ONLY").orNull == "1"
 require(!engineOnly || nativeBundle != null) { "An engine-only build needs the other JNI libraries" }
 val toolVerificationOff = providers.gradleProperty("toolVerificationOff").orNull == "true"
 if (toolVerificationOff && gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true) || it == "build" || it == "assemble" }) {
@@ -47,7 +47,6 @@ android {
         if (nativeBundle == null || engineOnly) externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static")
-                if (engineOnly) arguments += "-DREN_ENGINE_ONLY=ON"
             }
         }
     }

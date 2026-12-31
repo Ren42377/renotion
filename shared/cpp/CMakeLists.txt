@@ -64,7 +64,7 @@ target_link_libraries(amengine PRIVATE
     rnnoise absent_bg motion_tracker face_detector deep_filter m vulkan android nativewindow jnigraphics mediandk EGL GLESv3 log)
 
 # In this mode Gradle packages the other JNI libraries from a matching cache.
-if(REN_ENGINE_ONLY)
+if("$ENV{REN_CI_ENGINE_ONLY}" STREQUAL "1")
     return()
 endif()
 

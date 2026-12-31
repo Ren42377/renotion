@@ -195,7 +195,8 @@ jobs:
             args+=("-PrenotionNativeBundle=$VARIANT")
           fi
           if [[ "$NATIVE_MODE" == engine ]]; then
-            args+=("-PrenotionEngineOnly=true")
+            # Keep the CMake arguments and AGP build directory stable for ccache.
+            export REN_CI_ENGINE_ONLY=1
           fi
           if [[ "$NATIVE_MODE" != cached ]]; then
             ccache --zero-stats
